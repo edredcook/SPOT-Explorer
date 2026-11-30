@@ -283,7 +283,7 @@
         if (keys[event.key]) { event.preventDefault(); keys[event.key](); }
       });
       if (window.SPOTMunicipalTiles) tiles = window.SPOTMunicipalTiles.create({container: tileHost, view: tileView,
-        onIdle() { if (s.level === 'municipal') status(''); chart.setAttribute('aria-busy', 'false'); },
+        onIdle() { if (s.level === 'municipal') status(''); chart.setAttribute('aria-busy', 'false'); if (s.labels) { tones.clear(); schedule(); } },
         onError() { status('Some municipal map squares could not be loaded. They will retry.', true); chart.setAttribute('aria-busy', 'false'); },
         onStale() { tilesets.delete(s.country); refresh(); }});
     }
@@ -318,34 +318,176 @@
       return {camera: camera(), width, height, bounds: s.municipal?.bounds || s.tileset?.bounds};
     }
 
-    // Optional street base map and place labels: Esri Light Gray Canvas raster tiles, which need no API key.
+    // Optional street base map: Esri Light Gray Canvas raster tiles, which need no API key.
     // Esri asks for "Powered by Esri" plus the service's data sources (its copyrightText) on the map.
-    // These legacy services have data to zoom 16 and are due to retire in December 2029.
-    const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/', BASEMAP_MAX_ZOOM = 16;
+    // This legacy service has data to zoom 16 and is due to retire in December 2029.
+    const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/', BASEMAP_MAX_ZOOM = 16;
     const BASEMAP_SOURCES = 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
     const basemapTiles = new Map();
     function drawBasemap() {
-      const layers = [[basemapHost, s.basemap ? 'World_Light_Gray_Base' : null], [labelHost, s.labels ? 'World_Light_Gray_Reference' : null]];
-      const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(BASEMAP_MAX_ZOOM, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
-      const left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale;
-      for (const [host, style] of layers) {
-        if (!host) continue;
-        host.hidden = !style; if (!style) continue;
-        const wanted = new Set(), x0 = Math.floor((0 - left) / size), x1 = Math.floor((width - left) / size), y0 = Math.max(0, Math.floor((0 - top) / size)), y1 = Math.min(n - 1, Math.floor((height - top) / size));
-        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-          const wx = ((x % n) + n) % n, key = style + '/' + z + '/' + x + '/' + y;
-          wanted.add(key);
-          let img = basemapTiles.get(key);
-          if (!img) {
-            img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
-            img.src = BASEMAP_URL + style + '/MapServer/tile/' + z + '/' + y + '/' + wx;
-            basemapTiles.set(key, img); host.append(img);
+      if (basemapHost) {
+        basemapHost.hidden = !s.basemap;
+        const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(BASEMAP_MAX_ZOOM, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
+        const left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale, wanted = new Set();
+        if (s.basemap) {
+          const x0 = Math.floor((0 - left) / size), x1 = Math.floor((width - left) / size), y0 = Math.max(0, Math.floor((0 - top) / size)), y1 = Math.min(n - 1, Math.floor((height - top) / size));
+          for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+            const wx = ((x % n) + n) % n, key = z + '/' + x + '/' + y;
+            wanted.add(key);
+            let img = basemapTiles.get(key);
+            if (!img) {
+              img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+              img.src = BASEMAP_URL + z + '/' + y + '/' + wx;
+              basemapTiles.set(key, img); basemapHost.append(img);
+            }
+            img.style.cssText = `left:${left + x * size}px;top:${top + y * size}px;width:${size + .5}px;height:${size + .5}px`;
           }
-          img.style.cssText = `left:${left + x * size}px;top:${top + y * size}px;width:${size + .5}px;height:${size + .5}px`;
         }
-        for (const [key, img] of basemapTiles) if (key.startsWith(style + '/') && !wanted.has(key)) { img.remove(); basemapTiles.delete(key); }
+        for (const [key, img] of basemapTiles) if (!wanted.has(key)) { img.remove(); basemapTiles.delete(key); }
       }
       chart.classList.toggle('has-basemap', s.basemap);
+      drawLabels();
+    }
+
+    // Optional place names, drawn here rather than taken from map tiles: the
+    // points go through the map's own projection, so names sit on their places
+    // and line up with the shapes, and text is drawn at the screen's resolution
+    // at every zoom. Natural Earth (public domain) gives the country label points
+    // and populated places with a suggested zoom; municipal maps also name their
+    // own units at the label points used for circles. Labels are placed in
+    // priority order, skipping any that would overlap one already drawn.
+    const LABEL_INK = '#16273a', LABEL_HALO = 'rgba(255,255,255,.88)';
+    const LABEL_FONTS = {country: '600 11px Poppins, system-ui, sans-serif', capital: '600 13px Poppins, system-ui, sans-serif', city: '400 12px Poppins, system-ui, sans-serif', unit: '400 11px Poppins, system-ui, sans-serif'};
+    let places = null, placesLoading = null, unitLabels = null, labelCanvas = null, labelsShown = false;
+    const labelWidths = new Map();
+    function loadPlaces() {
+      if (placesLoading) return;
+      placesLoading = json('/static/assets/map_places.json').then(data => {
+        const prepare = list => list.map(([name, lon, lat, low, extra]) => ({name, X: lon * RAD, Y: mercatorY(lat), low, extra}));
+        places = {countries: prepare(data.countries), places: prepare(data.places)};
+        document.fonts?.ready.then(() => { labelWidths.clear(); schedule(); });
+        schedule();
+      }).catch(() => { placesLoading = null; });
+    }
+    function loadUnitLabels() {
+      const country = s.country, rows = s.municipalRows;
+      if (!country || !rows || unitLabels?.country === country && unitLabels.rows === rows) return;
+      unitLabels = {country, rows, items: []};
+      anchorsFor(country).then(payload => {
+        if (unitLabels?.country !== country || !payload?.available) return;
+        const items = [];
+        for (const row of rows.values()) {
+          const point = payload.anchors?.[row.id];
+          if (row.name && !/^n\.a\./i.test(row.name) && Array.isArray(point) && point.every(finite)) items.push({name: row.name, X: point[0] * RAD, Y: mercatorY(point[1]), population: finite(row.population) ? row.population : 0});
+        }
+        unitLabels.items = items.sort((a, b) => b.population - a.population);
+        schedule();
+      });
+    }
+    function textWidth(ctx, kind, text) {
+      const key = kind + '|' + text;
+      if (!labelWidths.has(key)) labelWidths.set(key, ctx.measureText(text).width);
+      return labelWidths.get(key);
+    }
+    // A name over a dark fill is drawn white on a dark halo, otherwise dark on
+    // a white halo. The fill under a place moves with it, so each sample is
+    // kept until the colours change or more municipal squares finish loading.
+    const tones = new Map();
+    let tileColour = null;
+    const luminance = (r, g, b) => [r, g, b].reduce((sum, v, i) => { v /= 255; return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
+    function toneAt(item, x, y, area) {
+      if (tones.has(item)) return tones.get(item);
+      let rgb = null, known = true;
+      const unit = municipalAt(x, y);
+      if (unit && tileColour) rgb = tileColour(unit.row);
+      else {
+        const el = document.elementFromPoint(area.left + x, area.top + y);
+        if (!el || !chart.contains(el)) known = false;
+        else if (el.classList?.contains('map-country')) {
+          const style = getComputedStyle(el), c = d3.rgb(style.fill), o = Number(style.fillOpacity);
+          if (c && Number.isFinite(c.r) && o > 0) { const under = s.basemap ? 233 : 214; rgb = [c.r, c.g, c.b].map(v => v * o + under * (1 - o)); }
+        }
+      }
+      const tone = rgb && luminance(...rgb) < .225 ? 'dark' : 'light';
+      if (known) tones.set(item, tone);
+      return tone;
+    }
+    function drawLabels() {
+      if (!labelHost) return;
+      labelHost.hidden = !s.labels;
+      if (!labelCanvas || labelCanvas.parentNode !== labelHost) { labelCanvas = document.createElement('canvas'); labelHost.replaceChildren(labelCanvas); }
+      const ratio = window.devicePixelRatio || 1, W = Math.max(1, Math.round(width * ratio)), H = Math.max(1, Math.round(height * ratio));
+      if (!s.labels) { if (labelsShown) { labelCanvas.getContext('2d').clearRect(0, 0, labelCanvas.width, labelCanvas.height); labelsShown = false; } return; }
+      if (!places) { loadPlaces(); return; }
+      if (s.level === 'municipal') loadUnitLabels();
+      if (labelCanvas.width !== W || labelCanvas.height !== H) { labelCanvas.width = W; labelCanvas.height = H; }
+      const ctx = labelCanvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.lineJoin = 'round'; ctx.textBaseline = 'middle'; labelsShown = true;
+      const cam = camera(), z = Math.log2(cam.scale * TAU / 256), boxes = [], named = new Map(), pad = 2;
+      const free = b => b.x0 >= 2 && b.y0 >= 2 && b.x1 <= width - 2 && b.y1 <= height - 2 && !boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+      const at = item => [cam.tx + cam.scale * item.X, cam.ty + cam.scale * item.Y];
+      // Keep names out from under the legend, the tools and the credit line.
+      const area = chart.getBoundingClientRect();
+      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools')]) {
+        const r = el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null;
+        if (r && r.width) boxes.push({x0: r.left - area.left - 2, x1: r.right - area.left + 2, y0: r.top - area.top - 2, y1: r.bottom - area.top + 2});
+      }
+      const write = (text, x, y, align, fill, tone) => {
+        const dark = tone === 'dark';
+        ctx.textAlign = align; ctx.strokeStyle = dark ? 'rgba(22,39,58,.72)' : LABEL_HALO; ctx.lineWidth = 2.6; ctx.strokeText(text, x, y);
+        ctx.fillStyle = dark ? '#fff' : fill; ctx.fillText(text, x, y);
+      };
+      // Towns and cities, with a dot on the place and the name beside it.
+      const placeLabel = item => {
+        const [x, y] = at(item);
+        if (x < -40 || y < -20 || x > width + 40 || y > height + 20) return;
+        const capital = item.extra === 1, kind = capital ? 'capital' : 'city', r = capital ? 3.2 : 2.4;
+        ctx.font = LABEL_FONTS[kind];
+        const w = textWidth(ctx, kind, item.name), h = capital ? 17 : 15, dot = {x0: x - r - 1, x1: x + r + 1, y0: y - r - 1, y1: y + r + 1};
+        if (!free(dot)) return;
+        const spots = [[x + r + 4, y, 'left', x + r + 2, x + r + 6 + w], [x - r - 4, y, 'right', x - r - 6 - w, x - r - 2],
+          [x, y - r - h / 2 - 1, 'center', x - w / 2 - pad, x + w / 2 + pad], [x, y + r + h / 2 + 1, 'center', x - w / 2 - pad, x + w / 2 + pad]];
+        for (const [tx, ty, align, x0, x1] of spots) {
+          const box = {x0, x1, y0: ty - h / 2, y1: ty + h / 2};
+          if (!free(box)) continue;
+          boxes.push(box, dot); named.set(item.name.toLowerCase(), [x, y]);
+          ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+          ctx.fillStyle = capital ? '#fff' : LABEL_INK; ctx.fill(); ctx.lineWidth = capital ? 1.6 : 1.2; ctx.strokeStyle = capital ? LABEL_INK : '#fff'; ctx.stroke();
+          if (capital) { ctx.beginPath(); ctx.arc(x, y, 1.2, 0, TAU); ctx.fillStyle = LABEL_INK; ctx.fill(); }
+          write(item.name, tx, ty, align, LABEL_INK, toneAt(item, x, y, area));
+          return;
+        }
+      };
+      const shown = item => item.low <= z + 1;
+      // National capitals first, then country names (spaced capitals, between
+      // their suggested zooms), then other towns and cities.
+      for (const item of places.places) { if (!shown(item)) break; if (item.extra === 1) placeLabel(item); }
+      ctx.font = LABEL_FONTS.country; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+      for (const item of places.countries) {
+        if (z < item.low - .5 || z > item.extra + .5) continue;
+        const [x, y] = at(item), text = item.name.toUpperCase(), w = textWidth(ctx, 'country', text);
+        const box = {x0: x - w / 2 - pad, x1: x + w / 2 + pad, y0: y - 8, y1: y + 8};
+        if (!free(box)) continue;
+        boxes.push(box); write(text, x, y, 'center', '#3b4b5c', toneAt(item, x, y, area));
+      }
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      for (const item of places.places) { if (!shown(item)) break; if (item.extra !== 1) placeLabel(item); }
+      // Municipal unit names, largest population first, centred on the unit,
+      // skipping a unit named like a town just labelled beside it.
+      if (s.level === 'municipal' && unitLabels?.country === s.country) {
+        ctx.font = LABEL_FONTS.unit;
+        for (const item of unitLabels.items) {
+          const [x, y] = at(item);
+          if (x < 0 || y < 0 || x > width || y > height) continue;
+          const twin = named.get(item.name.toLowerCase());
+          if (twin && Math.hypot(twin[0] - x, twin[1] - y) < 160) continue;
+          // A wider margin than towns get keeps the area names sparse over the colours.
+          const w = textWidth(ctx, 'unit', item.name), box = {x0: x - w / 2 - 30, x1: x + w / 2 + 30, y0: y - 22, y1: y + 22};
+          if (!free(box)) continue;
+          boxes.push({x0: box.x0 + 28, x1: box.x1 - 28, y0: box.y0 + 14, y1: box.y1 - 14}); write(item.name, x, y, 'center', '#46556a', toneAt(item, x, y, area));
+        }
+      }
     }
 
     // ---------- colours ----------
@@ -367,6 +509,7 @@
       return s.countryRows?.get(id) || null;
     }
     function paint() {
+      tones.clear();
       if (!paths) return;
       const inFocus = id => !s.focus || s.focus.members.includes(id);
       paths.attr('fill', f => {
@@ -806,6 +949,7 @@
       // two-variable map colours each unit by its coverage and emissions thirds.
       const bivariate = row => { const x = classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); if (x == null || y == null) return MUNICIPAL_MISSING; const c = d3.rgb(BIVARIATE[y][x]); return [c.r, c.g, c.b]; };
       const colour = s.style === 'bivariate' ? bivariate : symbolStyle() ? row => finite(row.stats.mean) ? MUNICIPAL_BASE : MUNICIPAL_MISSING : row => rgb(row.stats.mean);
+      tileColour = colour; tones.clear();
       tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour, selected: s.selected?.kind === 'municipality' ? s.selected.id : null, selectedColour: [31, 42, 68], d3}));
       if (s.selected?.kind !== 'municipality') tiles.setSelection(0);
     }
@@ -870,7 +1014,7 @@
         '</fieldset><fieldset><legend>Background</legend>' +
         `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
-        '<p class="layers-note">Base map and place names powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '</p></fieldset>' +
+        '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data.</p></fieldset>' +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
       panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); });
@@ -880,9 +1024,11 @@
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
-      if (!s.basemap && !s.labels) return;
-      const esri = document.createElement('a'); esri.href = 'https://www.esri.com'; esri.target = '_blank'; esri.rel = 'noopener'; esri.textContent = 'Esri';
-      el.append('Powered by ', esri, ' · Sources: ' + BASEMAP_SOURCES);
+      if (s.basemap) {
+        const esri = document.createElement('a'); esri.href = 'https://www.esri.com'; esri.target = '_blank'; esri.rel = 'noopener'; esri.textContent = 'Esri';
+        el.append('Powered by ', esri, ' · Sources: ' + BASEMAP_SOURCES);
+      }
+      if (s.labels) el.append((s.basemap ? ' · ' : '') + 'Place names: Natural Earth');
     }
     function togglePanel(button, panel) {
       const open = panel.hidden;
