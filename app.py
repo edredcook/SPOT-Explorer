@@ -79,7 +79,9 @@ def create_app(data_path: str | Path | None = None) -> Flask:
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        if response.status_code == 200 and request.path.startswith('/api/') and not request.path.startswith('/api/auth/'):
+        # Routes may set a longer policy themselves (versioned map tiles never change).
+        if (response.status_code == 200 and request.path.startswith('/api/') and
+                not request.path.startswith('/api/auth/') and 'Cache-Control' not in response.headers):
             response.headers['Cache-Control'] = 'public, max-age=300'
         return response
 

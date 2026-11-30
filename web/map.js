@@ -324,7 +324,7 @@
       s.svg=svg;s.layer=layer;s.paths=paths;s.projection=projection;
       bindInspection(paths,featureRow,feature=>feature);
       if(bubbles)drawSymbols(layer,projection);
-      const zoom=d3.zoom().scaleExtent([1,60]).extent([[0,0],[width,height]]).translateExtent([[-width*.3,-height*.3],[width*1.3,height*1.3]]).filter(event=>!event.button&&(event.type!=='wheel'||event.ctrlKey)).on('zoom',event=>applyZoom(event.transform));
+      const zoom=d3.zoom().scaleExtent([1,60]).extent([[0,0],[width,height]]).translateExtent([[-width*.3,-height*.3],[width*1.3,height*1.3]]).filter(event=>!event.button&&(event.type==='wheel'||!event.ctrlKey)).on('zoom',event=>applyZoom(event.transform));
       s.zoom=zoom;svg.call(zoom).on('dblclick.zoom',null);svg.call(zoom.transform,transform);
       svg.on('keydown.map',event=>{
         if(event.target!==svg.node())return;const t=d3.zoomTransform(svg.node());

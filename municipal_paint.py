@@ -210,19 +210,23 @@ class PaintStore:
         if self.status in ('stale', 'invalid'):
             LOGGER.warning('Private projected map cache is stale or invalid; using verified source geometry.')
 
-    def load(self, country, tolerance, native_assignments, area):
+    def arrays(self, country, tolerance, native_assignments):
+        """Validated typed arrays for one country/level, or None for the fallback."""
         key = f'{country}:{tolerance:.3f}'
         if self.manifest is None or key in self.bad_keys:
             return None
         try:
             entry = self.manifest['files'][key]
-            arrays = load_arrays(self.root / safe_filename(entry), entry, native_assignments)
-            return unpack(arrays, area)
+            return load_arrays(self.root / safe_filename(entry), entry, native_assignments)
         except CACHE_ERRORS:
             self.bad_keys.add(key)
             self.status = 'degraded'
             LOGGER.warning('Private projected map cache failed validation; using verified source geometry.')
             return None
+
+    def load(self, country, tolerance, native_assignments, area):
+        arrays = self.arrays(country, tolerance, native_assignments)
+        return None if arrays is None else unpack(arrays, area)
 
 
 def atomic_replace(source, target):
