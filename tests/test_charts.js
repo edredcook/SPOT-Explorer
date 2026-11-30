@@ -11,6 +11,17 @@ const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'resu
 const processIds = new Set(data.metrics.filter(m => m.family === 'processes').map(m => m.id));
 const profile = id => ({...(data.national[id] || data.aggregated[id])});
 
+test('the Sankey uses released processes, and each split adds up exactly to its parent mean', () => {
+  for (const node of K.SANKEY) assert.ok(processIds.has(node.id), node.id);
+  for (const id of ['IND', 'GBR', 'NGA', 'world:world']) {
+    const p = profile(id), mean = pid => p.processes[pid].Mean;
+    for (const parent of K.SANKEY.filter(n => K.SANKEY.some(c => c.parent === n.id))) {
+      const children = K.SANKEY.filter(c => c.parent === parent.id).reduce((a, c) => a + mean(c.id), 0);
+      assert.ok(Math.abs(children - mean(parent.id)) <= 1e-6 * Math.max(1, mean(parent.id)), `${id} ${parent.id}`);
+    }
+  }
+});
+
 test('MFA flows name released processes; plastic flows the release does not publish stay unnamed', () => {
   for (const [id] of K.MSW_FLOWS) assert.ok(processIds.has(id), id);
   for (const [id] of K.PLASTIC_FLOWS) if (id) assert.ok(processIds.has(id), id);
