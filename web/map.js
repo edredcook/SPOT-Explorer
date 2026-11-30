@@ -172,10 +172,13 @@
       basemapHost = document.createElement('div'); basemapHost.className = 'map-basemap'; basemapHost.setAttribute('aria-hidden', 'true');
       tileHost = document.createElement('div'); tileHost.className = 'map-tiles-host';
       labelHost = document.createElement('div'); labelHost.className = 'map-basemap map-labels'; labelHost.setAttribute('aria-hidden', 'true');
-      chart.append(basemapHost, tileHost);
+      chart.append(basemapHost);
       svg = d3.select(chart).append('svg').attr('class', 'world-map-svg').attr('role', 'application').attr('tabindex', 0)
         .attr('aria-label', 'Map. Drag to pan, use the mouse wheel or the plus and minus buttons to zoom, click a place to go one level down. Use Search to find a place by name.');
-      chart.append(labelHost);
+      // Municipal tiles sit above the coarse Natural Earth countries, so those
+      // outlines never cross the detailed coastline. Pointer events still reach
+      // the SVG underneath (the tile layer ignores them).
+      chart.append(tileHost, labelHost);
       const defs = svg.append('defs'), pattern = defs.append('pattern').attr('id', 'map-missing').attr('width', 6).attr('height', 6).attr('patternUnits', 'userSpaceOnUse');
       pattern.append('rect').attr('width', 6).attr('height', 6).attr('fill', '#eceeea');
       pattern.append('path').attr('d', 'M-1,1l2,-2M0,6l6,-6M5,7l2,-2').attr('stroke', '#c2c7c0').attr('stroke-width', .8);
@@ -286,6 +289,9 @@
         return colourOf(rowForFeature(f)) || '#e6e8e4';
       }).classed('map-country-outside', f => s.level === 'national' && s.focus && !inFocus(f.properties?.spot_id))
         .classed('map-country-active', f => s.level === 'municipal' && f.properties?.spot_id === s.country)
+        // The tiles draw this country's own coastline and borders; a second,
+        // coarser outline would sit offset from them.
+        .classed('map-country-tiled', f => s.level === 'municipal' && f.properties?.spot_id === s.country && Boolean(s.tileset?.available))
         .classed('map-country-selected', f => isSelected(f.properties?.spot_id));
       paths.filter(f => isSelected(f.properties?.spot_id)).raise();
     }
