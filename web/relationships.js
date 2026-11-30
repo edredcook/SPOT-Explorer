@@ -1,124 +1,172 @@
 'use strict';
+// Relationships: one released output against another across countries, using
+// means. Kept to a moderate size, with the less-used options folded away.
 (function () {
-  const finite=v=>typeof v==='number'&&Number.isFinite(v);
-  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const fmt=v=>finite(v)?new Intl.NumberFormat('en-GB',Math.abs(v)>0&&Math.abs(v)<.01?{maximumSignificantDigits:3}:{maximumFractionDigits:3}).format(v):'Unavailable';
-  const labels={col_cov_pct_gen_exc_lit:'Collection service coverage',plas_em_per_cap:'Plastic emissions / person',pwg_per_cap:'Plastic waste generated / person',wg_per_cap:'Municipal waste generated / person',plas_debris_em_per_cap:'Plastic debris / person',plas_burn_em_per_cap:'Openly burned plastic / person',plas_em:'Plastic emissions',pwg:'Plastic waste generated',wg:'Municipal waste generated',plas_debris_em:'Plastic debris',plas_burn_em:'Openly burned plastic',plas_em_pct_pwg:'Plastic emitted / generated',recy_pct_gen:'Collected for recycling',man_cont_pct_gen:'Managed in controlled facilities'};
-  const incomeColours={LIC:'#6C85BC',LMC:'#DC99C4',UMC:'#707C40',HIC:'#DF753F'};
-  const incomeNames={LIC:'Low income',LMC:'Lower middle income',UMC:'Upper middle income',HIC:'High income'};
-  const regionColours={Africa:'#707C40',Americas:'#DF753F',Asia:'#6C85BC',Europe:'#4A8484',Oceania:'#DC99C4',NA:'#968C8C'};
-  const presets={coverage:{x:'col_cov_pct_gen_exc_lit',y:'plas_em_per_cap',logX:false,logY:true},generation:{x:'pwg_per_cap',y:'plas_em_per_cap',logX:true,logY:true},mix:{x:'plas_debris_em_per_cap',y:'plas_burn_em_per_cap',logX:true,logY:true},scale:{x:'plas_em',y:'plas_em_per_cap',logX:true,logY:true}};
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const INCOME_COLOURS = {LIC: '#B84C97', LMC: '#F8941C', UMC: '#58A9DC', HIC: '#5D9844'};
+  const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
+  const PRESETS = {
+    generation: {label: 'Generation and emissions per person', x: ['plastic', 'per_person'], y: ['plas_em', 'per_person'], logX: true, logY: true},
+    coverage: {label: 'Collection and emissions', x: ['coverage', 'pct_gen'], y: ['plas_em', 'per_person'], logX: false, logY: true},
+    mix: {label: 'Debris and burning per person', x: ['debris', 'per_person'], y: ['burned', 'per_person'], logX: true, logY: true},
+    scale: {label: 'Total and per person emissions', x: ['plas_em', 'mass'], y: ['plas_em', 'per_person'], logX: true, logY: true},
+  };
+  async function json(url) {
+    const response = await fetch(url, {headers: {Accept: 'application/json'}});
+    if (!response.ok) throw Error('Country values could not be loaded.');
+    return response.json();
+  }
 
   function create(options) {
-    const root=document.getElementById('relationships-panel');
-    const state={atlas:null,selected:null,x:'col_cov_pct_gen_exc_lit',y:'plas_em_per_cap',logX:false,logY:true,statistic:'Mean',colour:'income',size:'equal',region:'all',income:'all',blob:null,visible:[]};
-    root.classList.add('relationships-workspace');
-    root.innerHTML=`<aside class="rel-controls" aria-label="Country comparison controls">
-      <label>Comparison<select id="rel-preset"><option value="coverage">Collection &amp; emissions</option><option value="generation">Plastic generation &amp; emissions</option><option value="mix">Debris &amp; burning</option><option value="scale">Total &amp; per person</option><option value="custom">Custom axes</option></select></label>
-      <label>Horizontal axis<select id="rel-x"></select></label><label>Vertical axis<select id="rel-y"></select></label>
-      <div class="rel-checks"><label><input id="rel-log-x" type="checkbox"> Log horizontal</label><label><input id="rel-log-y" type="checkbox" checked> Log vertical</label></div>
-      <label>Statistic<select id="rel-statistic"><option>Mean</option><option>Median</option></select></label>
-      <label>Colour<select id="rel-colour"><option value="income">Income category</option><option value="region">Region</option></select></label>
-      <label>Circle area<select id="rel-size"><option value="equal">Equal markers</option><option value="plas_em">Total plastic emissions</option><option value="population">Population</option></select></label>
-      <label>Region<select id="rel-region"><option value="all">All regions</option></select></label>
-      <label>Income category<select id="rel-income"><option value="all">All categories</option></select></label>
-      <form id="rel-search-form"><label for="rel-search">Find a country</label><div class="rel-search-row"><select id="rel-search" data-country-picker="national" aria-label="Country / territory"></select><button aria-label="Select comparison country" type="submit">→</button></div></form>
-      <div class="rel-actions"><button id="rel-table-button" type="button">Data table</button><a id="rel-csv" href="#">CSV</a></div>
-    </aside><div class="rel-display"><div id="rel-status" role="status" aria-live="polite">Loading country estimates…</div><div id="rel-legend" class="rel-legend"></div><div id="rel-plot" class="rel-plot" aria-busy="true"><div id="rel-tooltip" class="rel-tooltip" role="tooltip" hidden></div></div><div id="rel-selection" class="rel-selection" aria-live="polite">Select a country</div></div>
-    <dialog id="rel-table-dialog" class="rel-table-dialog"><div class="rel-dialog-heading"><h2>Country comparison data · 2020</h2><button id="rel-table-close" type="button">Close</button></div><div class="table-scroll"><table><caption id="rel-table-caption"></caption><thead><tr><th>Country / territory</th><th>Code</th><th id="rel-table-x"></th><th id="rel-table-y"></th><th>Income category</th><th>Region</th></tr></thead><tbody id="rel-table-body"></tbody></table></div><p class="rel-source">Cottom, Cook &amp; Velis (2026), <a href="https://doi.org/10.5281/zenodo.22231994">SPOT V1.4.1-G-0426</a>. Modelled 2020 estimates.</p></dialog>`;
-    const $=id=>root.querySelector('#'+id),tooltip=$('rel-tooltip'),plot=$('rel-plot');
-    let definitions=new Map(),groups=null,svg=null,focusId=null;
-    const definition=id=>definitions.get(id);
-    const label=id=>labels[id]||definition(id)?.name||id;
-    const unit=id=>definition(id)?.display_unit||definition(id)?.unit||'';
-    const value=(row,id)=>{const entry=row.values[id];return entry?entry[state.statistic==='Mean'?'mean':'median']:null;};
-    const colour=row=>state.colour==='income'?(incomeColours[row.income]||'#968C8C'):(regionColours[row.region]||'#968C8C');
-    const filtered=()=>state.atlas?state.atlas.rows.filter(row=>(state.region==='all'||row.region===state.region)&&(state.income==='all'||row.income===state.income)):[];
-    function hideTip(){tooltip.hidden=true;}
-    function summary(row) {return row.name+' ('+row.id+') · '+label(state.x)+': '+fmt(value(row,state.x))+' '+unit(state.x)+' · '+label(state.y)+': '+fmt(value(row,state.y))+' '+unit(state.y);}
-    function updateSelection(){
-      const row=state.atlas?.rows.find(row=>row.id===state.selected);
-      $('rel-selection').textContent=row?summary(row)+(state.visible.some(r=>r.id===row.id)?'':' · Outside current filters'): 'Select a country';
-      if(groups){const current=state.visible.some(row=>row.id===focusId)?focusId:state.visible.some(row=>row.id===state.selected)?state.selected:state.visible[0]?.id;
-        groups.classed('rel-point-selected',row=>row.id===state.selected).attr('aria-pressed',row=>String(row.id===state.selected)).attr('tabindex',row=>row.id===current?0:-1);
-        groups.select('.rel-point-label').text(row=>row.id===state.selected?row.name+' ('+row.id+')':'');
-        groups.filter(row=>row.id===state.selected).raise();}
+    const C = window.SPOTCatalog, root = document.getElementById('relationships-panel');
+    const release = options.release || {}, edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    const s = {preset: 'generation', x: [...PRESETS.generation.x], y: [...PRESETS.generation.y], logX: true, logY: true, colour: 'income', size: 'equal', region: 'all', income: 'all', selected: null, rows: [], revision: 0};
+    const cache = new Map();
+    root.innerHTML = `
+      <div class="rel-card">
+        <div class="rel-head"><h1>Relationships</h1><p class="muted">Each circle is a country or territory, placed by its released means · ${esc(edition)}</p></div>
+        <div class="rel-controls">
+          <div class="control"><label for="rel-preset">Comparison</label><select id="rel-preset">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('')}<option value="custom">Choose my own axes</option></select></div>
+          <fieldset class="rel-axis"><legend>Across (horizontal)</legend><select id="rel-x-output" aria-label="Horizontal output"></select><select id="rel-x-unit" aria-label="Horizontal unit"></select></fieldset>
+          <fieldset class="rel-axis"><legend>Up (vertical)</legend><select id="rel-y-output" aria-label="Vertical output"></select><select id="rel-y-unit" aria-label="Vertical unit"></select></fieldset>
+        </div>
+        <details class="rel-more"><summary>More options</summary><div class="rel-more-grid">
+          <label class="check"><input type="checkbox" id="rel-log-x" checked> Log scale across</label>
+          <label class="check"><input type="checkbox" id="rel-log-y" checked> Log scale up</label>
+          <div class="control"><label for="rel-colour">Colour</label><select id="rel-colour"><option value="income">Income group</option><option value="region">UN region</option></select></div>
+          <div class="control"><label for="rel-size">Circle size</label><select id="rel-size"><option value="equal">All the same</option><option value="plas_em">Plastic emissions</option><option value="population">Population</option></select></div>
+          <div class="control"><label for="rel-region">Region</label><select id="rel-region"><option value="all">All regions</option></select></div>
+          <div class="control"><label for="rel-income">Income group</label><select id="rel-income"><option value="all">All income groups</option></select></div>
+          <div class="control"><label for="rel-find">Find a country</label><select id="rel-find"><option value="">Choose…</option></select></div>
+        </div></details>
+        <div class="rel-legend" id="rel-legend"></div>
+        <div class="rel-plot" id="rel-plot" aria-busy="true"><div id="rel-tooltip" class="rel-tooltip" role="tooltip" hidden></div></div>
+        <p id="rel-status" class="view-note" role="status" aria-live="polite">Loading…</p>
+        <details class="chart-data"><summary>Data <a id="rel-csv" class="download-link" href="#">Download CSV ↓</a></summary><div class="table-scroll"><table><thead><tr><th scope="col">Country / territory</th><th scope="col" class="number" id="rel-th-x"></th><th scope="col" class="number" id="rel-th-y"></th><th scope="col">Income group</th><th scope="col">Region</th></tr></thead><tbody id="rel-table"></tbody></table></div></details>
+      </div>`;
+    const $ = id => root.querySelector('#' + id), plot = $('rel-plot'), tip = $('rel-tooltip');
+
+    function fillOutputs(select) {
+      select.replaceChildren();
+      for (const group of C.GROUPS) { const og = document.createElement('optgroup'); og.label = group.label; group.outputs.forEach(o => og.append(new Option(o.label, o.id))); select.append(og); }
     }
-    function choose(id){state.selected=id;updateSelection();hideTip();options.onSelect(id);}
-    function inspect(event,row){
-      const fields=[state.x,state.y].map(id=>{const v=row.values[id];return '<p>'+esc(label(id))+': <b>'+esc(fmt(value(row,id)))+'</b> '+esc(unit(id))+'</p><p class="rel-tooltip-range">5th–95th: '+esc(fmt(v?.low))+'–'+esc(fmt(v?.high))+'</p>';}).join('');
-      tooltip.innerHTML='<strong>'+esc(row.name)+' ('+esc(row.id)+')</strong>'+fields;tooltip.hidden=false;
-      const bounds=plot.getBoundingClientRect(),anchor=event.currentTarget?.getBoundingClientRect(),pointer=event.type?.startsWith('pointer');
-      const x=pointer?event.clientX-bounds.left:anchor?anchor.left-bounds.left+anchor.width/2:20,y=pointer?event.clientY-bounds.top:anchor?anchor.top-bounds.top:20;
-      tooltip.style.left=Math.max(4,Math.min(x+12,bounds.width-tooltip.offsetWidth-4))+'px';tooltip.style.top=Math.max(4,Math.min(y+12,bounds.height-tooltip.offsetHeight-4))+'px';
+    function fillUnits(select, axis) {
+      select.replaceChildren();
+      for (const spec of C.unitsFor(axis[0], 'national')) { const o = new Option(spec.missing ? spec.label + ' (not in the release)' : C.unitLabel(spec), spec.unit); o.disabled = !spec.available; select.append(o); }
+      const chosen = C.resolve(axis[0], axis[1], 'national'); if (chosen) { select.value = chosen.unit; axis[1] = chosen.unit; }
     }
-    function keyboard(event,row){
-      if(event.key==='Enter'||event.key===' '){event.preventDefault();choose(row.id);return;}
-      const sorted=state.visible.slice().sort((a,b)=>a.name.localeCompare(b.name)),index=sorted.findIndex(r=>r.id===row.id);let next;
-      if(event.key==='ArrowRight'||event.key==='ArrowDown')next=sorted[(index+1)%sorted.length];
-      if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=sorted[(index-1+sorted.length)%sorted.length];
-      if(event.key==='Home')next=sorted[0];if(event.key==='End')next=sorted.at(-1);
-      if(next){event.preventDefault();focusId=next.id;updateSelection();groups.filter(r=>r.id===next.id).node()?.focus();}
+    function syncAxes() {
+      $('rel-x-output').value = s.x[0]; $('rel-y-output').value = s.y[0]; fillUnits($('rel-x-unit'), s.x); fillUnits($('rel-y-unit'), s.y);
+      $('rel-log-x').checked = s.logX; $('rel-log-y').checked = s.logY; $('rel-preset').value = s.preset;
     }
-    function updateTable(rows){
-      $('rel-table-x').textContent=label(state.x)+' · 2020 ('+unit(state.x)+')';$('rel-table-y').textContent=label(state.y)+' · 2020 ('+unit(state.y)+')';
-      $('rel-table-caption').textContent=state.statistic+' · '+rows.length+' reporting entities in the selected region/income filters. Values excluded by a log axis remain in this table.';
-      $('rel-table-body').innerHTML=rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(row=>'<tr><th scope="row"><button data-rel-country="'+esc(row.id)+'">'+esc(row.name)+'</button></th><td>'+esc(row.id)+'</td><td class="number">'+esc(fmt(value(row,state.x)))+'</td><td class="number">'+esc(fmt(value(row,state.y)))+'</td><td>'+esc(row.income)+'</td><td>'+esc(row.region)+'</td></tr>').join('');
-      $('rel-table-body').querySelectorAll('[data-rel-country]').forEach(button=>button.addEventListener('click',()=>{choose(button.dataset.relCountry);$('rel-table-dialog').close();}));
-      const csvCell=v=>{if(v===null||v===undefined)return '';return '"'+String(v).replace(/"/g,'""')+'"';};
-      const header=['release','model_year','entity_id','entity_name','statistic','x_metric','x_value','x_unit','x_5th','x_95th','y_metric','y_value','y_unit','y_5th','y_95th','population','income','region'];
-      const release=state.atlas.release.version||state.atlas.release.model_version||'V1.4.1-G-0426';
-      const lines=[header,...rows.map(row=>[release,2020,row.id,row.name,state.statistic,state.x,value(row,state.x),unit(state.x),row.values[state.x]?.low,row.values[state.x]?.high,state.y,value(row,state.y),unit(state.y),row.values[state.y]?.low,row.values[state.y]?.high,row.population,row.income,row.region])];
-      if(state.blob)URL.revokeObjectURL(state.blob);state.blob=URL.createObjectURL(new Blob(['\ufeff'+lines.map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
-      $('rel-csv').href=state.blob;$('rel-csv').download='SPOT_2020_'+state.x+'_vs_'+state.y+'_'+state.statistic+'.csv';
+    fillOutputs($('rel-x-output')); fillOutputs($('rel-y-output')); syncAxes();
+    const entities = options.entities;
+    [...new Set(entities.map(e => e.region))].filter(r => r && r !== 'NA').sort().forEach(r => $('rel-region').append(new Option(r, r)));
+    ['LIC', 'LMC', 'UMC', 'HIC'].forEach(k => $('rel-income').append(new Option(C.INCOME[k], k)));
+    [...entities].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => $('rel-find').append(new Option(e.name, e.id)));
+    $('rel-preset').addEventListener('change', () => { const p = PRESETS[$('rel-preset').value]; s.preset = $('rel-preset').value; if (p) { s.x = [...p.x]; s.y = [...p.y]; s.logX = p.logX; s.logY = p.logY; } syncAxes(); refresh(); });
+    for (const axis of ['x', 'y']) {
+      $(`rel-${axis}-output`).addEventListener('change', () => { s[axis][0] = $(`rel-${axis}-output`).value; s.preset = 'custom'; const spec = C.resolve(s[axis][0], s[axis][1], 'national'); if (spec) s[axis === 'x' ? 'logX' : 'logY'] = spec.kind !== 'pct'; syncAxes(); refresh(); });
+      $(`rel-${axis}-unit`).addEventListener('change', () => { s[axis][1] = $(`rel-${axis}-unit`).value; s.preset = 'custom'; const spec = C.resolve(s[axis][0], s[axis][1], 'national'); if (spec) s[axis === 'x' ? 'logX' : 'logY'] = spec.kind !== 'pct'; syncAxes(); refresh(); });
     }
-    function draw(){
-      if(!state.atlas)return;const rows=filtered();
-      state.visible=rows.filter(row=>{const x=value(row,state.x),y=value(row,state.y);return finite(x)&&finite(y)&&(!state.logX||x>0)&&(!state.logY||y>0);});
-      updateTable(rows);updateSelection();
-      $('rel-status').textContent=state.visible.length+' of '+rows.length+' countries / territories shown'+(state.visible.length<rows.length?' · Missing or non-positive log values omitted':'');
-      const categories=Array.from(new Set(rows.map(row=>row[state.colour]))).sort((a,b)=>state.colour==='income'?['LIC','LMC','UMC','HIC'].indexOf(a)-['LIC','LMC','UMC','HIC'].indexOf(b):String(a).localeCompare(String(b)));
-      $('rel-legend').innerHTML=categories.map(category=>'<span><i style="background:'+(state.colour==='income'?(incomeColours[category]||'#968C8C'):(regionColours[category]||'#968C8C'))+'"></i>'+esc(state.colour==='income'?(incomeNames[category]||category):category)+'</span>').join('')+'<span class="rel-size-label">'+(state.size==='equal'?'Equal markers':state.size==='population'?'Area: population':'Area: total plastic emissions')+'</span>';
-      const bounds=plot.getBoundingClientRect();if(bounds.width<100||bounds.height<100)return;
-      hideTip();plot.querySelector('svg')?.remove();
-      const width=bounds.width,height=bounds.height,left=70,right=26,top=24,bottom=62;
-      svg=d3.select(plot).insert('svg',':first-child').attr('viewBox','0 0 '+width+' '+height).attr('role','group').attr('aria-label',label(state.x)+' versus '+label(state.y)+', '+state.statistic+', modelled 2020').attr('data-x-metric',state.x).attr('data-y-metric',state.y).attr('data-statistic',state.statistic).attr('data-count',state.visible.length);
-      if(!state.visible.length){svg.append('text').attr('x',width/2).attr('y',height/2).attr('text-anchor','middle').text('No estimates for these filters');plot.setAttribute('aria-busy','false');return;}
-      function scale(id,log,range){const vals=state.visible.map(row=>value(row,id));let min=d3.min(vals),max=d3.max(vals);if(log){if(min===max){min/=1.2;max*=1.2;}return d3.scaleLog().domain([min/1.5,max*1.5]).range(range);}if(min===max)max=min===0?1:min*1.1;if(unit(id)==='%'&&min>=0&&max<=100)return d3.scaleLinear().domain([0,100]).range(range);return d3.scaleLinear().domain([Math.min(0,min),max*1.07]).range(range).nice();}
-      const x=scale(state.x,state.logX,[left,width-right]),y=scale(state.y,state.logY,[height-bottom,top]);
-      const axisFormat=v=>Math.abs(v)>=1e6?fmt(v/1e6)+'m':Math.abs(v)>=1e3?fmt(v/1e3)+'k':fmt(v);
-      function ticks(scale,log,count,spacing){if(!log)return scale.ticks(count);const [lo,hi]=scale.domain(),values=[];for(let power=Math.floor(Math.log10(lo));power<=Math.ceil(Math.log10(hi));power++){for(const factor of [1,2,5]){const v=factor*10**power;if(v>=lo&&v<=hi&&(!values.length||Math.abs(scale(v)-scale(values.at(-1)))>=spacing))values.push(v);}}return values;}
-      const xTicks=ticks(x,state.logX,Math.max(3,Math.floor(width/120)),55),yTicks=ticks(y,state.logY,Math.max(3,Math.floor(height/85)),28);
-      svg.append('g').attr('class','rel-grid').attr('transform','translate('+left+',0)').call(d3.axisLeft(y).tickValues(yTicks).tickSize(-(width-left-right)).tickFormat('')).call(g=>g.select('.domain').remove());
-      svg.append('g').attr('class','rel-axis').attr('transform','translate(0,'+(height-bottom)+')').call(d3.axisBottom(x).tickValues(xTicks).tickFormat(axisFormat));
-      svg.append('g').attr('class','rel-axis').attr('transform','translate('+left+',0)').call(d3.axisLeft(y).tickValues(yTicks).tickFormat(axisFormat));
-      svg.append('text').attr('class','rel-axis-title').attr('x',(left+width-right)/2).attr('y',height-15).attr('text-anchor','middle').text(label(state.x)+' ('+unit(state.x)+')'+(state.logX?' · log':''));
-      svg.append('text').attr('class','rel-axis-title').attr('transform','translate(17,'+((top+height-bottom)/2)+') rotate(-90)').attr('text-anchor','middle').text(label(state.y)+' ('+unit(state.y)+')'+(state.logY?' · log':''));
-      const sizeValue=row=>state.size==='population'?row.population:value(row,'plas_em');
-      const radius=d3.scaleSqrt().domain([0,d3.max(state.visible,row=>Math.max(0,sizeValue(row)||0))||1]).range([0,Math.min(30,width*.055,height*.075)]);
-      groups=svg.append('g').selectAll('g').data(state.visible.slice().sort((a,b)=>(sizeValue(b)||0)-(sizeValue(a)||0))).join('g').attr('class','rel-point').attr('data-country',row=>row.id).attr('transform',row=>'translate('+x(value(row,state.x))+','+y(value(row,state.y))+')').attr('role','button').attr('aria-label',summary).on('pointerenter',inspect).on('pointermove',inspect).on('pointerleave',hideTip).on('focus',inspect).on('blur',hideTip).on('click',(event,row)=>choose(row.id)).on('keydown',keyboard);
-      groups.append('circle').attr('class','rel-hit').attr('r',row=>Math.max(7,state.size==='equal'?4.5:radius(sizeValue(row)))).attr('fill','transparent');
-      groups.append('circle').attr('class','rel-mark').attr('r',row=>state.size==='equal'?4.5:radius(sizeValue(row))).attr('fill',colour).attr('fill-opacity',.72).attr('stroke','#fff').attr('stroke-width',.6).attr('data-value',row=>state.size==='equal'?null:sizeValue(row));
-      groups.append('circle').attr('class','rel-selected-ring').attr('r',row=>Math.max(5.5,(state.size==='equal'?4.5:radius(sizeValue(row)))+2));
-      groups.append('text').attr('class','rel-point-label').attr('x',row=>x(value(row,state.x))>width*.6?-6:6).attr('text-anchor',row=>x(value(row,state.x))>width*.6?'end':'start').attr('y',-9);
-      updateSelection();plot.setAttribute('aria-busy','false');
+    $('rel-log-x').addEventListener('change', () => { s.logX = $('rel-log-x').checked; draw(); });
+    $('rel-log-y').addEventListener('change', () => { s.logY = $('rel-log-y').checked; draw(); });
+    ['colour', 'size', 'region', 'income'].forEach(k => $('rel-' + k).addEventListener('change', () => { s[k] = $('rel-' + k).value; k === 'size' ? refresh() : draw(); }));
+    $('rel-find').addEventListener('change', () => { const id = $('rel-find').value; if (id) choose(id); });
+
+    function load(spec) {
+      const metric = C.source(spec), url = '/api/values?' + new URLSearchParams({level: 'national', family: metric.family, metric: metric.id});
+      if (!cache.has(url)) cache.set(url, json(url).catch(e => { cache.delete(url); throw e; }));
+      return cache.get(url);
     }
-    function controlsToState(){state.x=$('rel-x').value;state.y=$('rel-y').value;state.statistic=$('rel-statistic').value;state.colour=$('rel-colour').value;state.size=$('rel-size').value;state.region=$('rel-region').value;state.income=$('rel-income').value;state.logX=$('rel-log-x').checked;state.logY=$('rel-log-y').checked;draw();}
-    ['rel-x','rel-y'].forEach(id=>$(id).addEventListener('change',()=>{$('rel-preset').value='custom';controlsToState();}));
-    ['rel-statistic','rel-colour','rel-size','rel-region','rel-income','rel-log-x','rel-log-y'].forEach(id=>$(id).addEventListener('change',controlsToState));
-    $('rel-preset').addEventListener('change',()=>{const preset=presets[$('rel-preset').value];if(!preset)return;Object.assign(state,preset);$('rel-x').value=state.x;$('rel-y').value=state.y;$('rel-log-x').checked=state.logX;$('rel-log-y').checked=state.logY;draw();});
-    $('rel-search-form').addEventListener('submit',event=>{event.preventDefault();const needle=$('rel-search').value.trim().toLowerCase(),row=state.atlas?.rows.find(r=>r.id.toLowerCase()===needle||r.name.toLowerCase()===needle||(r.name+' ('+r.id+')').toLowerCase()===needle);if(row)choose(row.id);else $('rel-status').textContent='Select a country name or code from the released data.';});
-    $('rel-table-button').addEventListener('click',()=>$('rel-table-dialog').showModal());$('rel-table-close').addEventListener('click',()=>$('rel-table-dialog').close());
-    $('rel-table-dialog').addEventListener('click',event=>{if(event.target===$('rel-table-dialog')){const b=event.target.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)event.target.close();}});
-    fetch('/api/atlas?statistic=Mean',{headers:{Accept:'application/json'}}).then(response=>{if(!response.ok)throw Error('Country comparisons could not be loaded.');return response.json();}).then(atlas=>{
-      state.atlas=atlas;definitions=new Map(atlas.metrics.map(metric=>[metric.id,metric]));
-      const choices=Object.keys(labels).filter(id=>definitions.has(id));
-      ['rel-x','rel-y'].forEach(id=>{$(id).innerHTML=choices.map(key=>'<option value="'+key+'">'+esc(label(key))+'</option>').join('');});$('rel-x').value=state.x;$('rel-y').value=state.y;
-      $('rel-region').innerHTML+=[...new Set(atlas.rows.map(row=>row.region))].sort().map(key=>'<option value="'+esc(key)+'">'+esc(key)+'</option>').join('');
-      $('rel-income').innerHTML+=['LIC','LMC','UMC','HIC',...[...new Set(atlas.rows.map(row=>row.income))].filter(key=>!incomeNames[key])].map(key=>'<option value="'+esc(key)+'">'+esc(incomeNames[key]||key)+'</option>').join('');draw();
-    }).catch(error=>{$('rel-status').textContent=error.message;plot.setAttribute('aria-busy','false');});
-    let timer;window.addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(draw,150);});
-    return {resize:draw,select(id){state.selected=id;updateSelection();}};
+    async function refresh() {
+      const revision = ++s.revision, xs = C.resolve(s.x[0], s.x[1], 'national'), ys = C.resolve(s.y[0], s.y[1], 'national');
+      if (!xs || !ys) return;
+      plot.setAttribute('aria-busy', 'true');
+      try {
+        const [xp, yp, sp] = await Promise.all([load(xs), load(ys), s.size === 'plas_em' ? load(C.resolve('plas_em', 'mass', 'national')) : null]);
+        if (revision !== s.revision) return;
+        const yBy = new Map(yp.rows.map(r => [r.id, r])), sBy = sp ? new Map(sp.rows.map(r => [r.id, r.v.mean])) : null;
+        s.xs = xs; s.ys = ys;
+        s.rows = xp.rows.map(r => ({id: r.id, name: r.name, income: r.income, region: r.region, population: r.population,
+          x: C.statistics(r.v, xs, r.population).mean, y: C.statistics(yBy.get(r.id)?.v, ys, r.population).mean,
+          size: s.size === 'population' ? r.population : sBy ? sBy.get(r.id) : null}));
+        draw();
+      } catch (error) { if (revision === s.revision) { $('rel-status').textContent = error.message; plot.setAttribute('aria-busy', 'false'); } }
+    }
+    const colourOf = r => (s.colour === 'income' ? INCOME_COLOURS[r.income] : REGION_COLOURS[r.region]) || '#9aa3ad';
+    const axisName = (axis, spec) => C.output(axis[0]).label + ' (' + (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ', calculated' : '') + ')';
+    function draw() {
+      if (!s.xs || root.closest('[hidden]')) return;
+      const filtered = s.rows.filter(r => (s.region === 'all' || r.region === s.region) && (s.income === 'all' || r.income === s.income));
+      const shown = filtered.filter(r => finite(r.x) && finite(r.y) && (!s.logX || r.x > 0) && (!s.logY || r.y > 0));
+      const keys = s.colour === 'income' ? Object.keys(INCOME_COLOURS).map(k => [C.INCOME[k], INCOME_COLOURS[k]]) : Object.entries(REGION_COLOURS);
+      $('rel-legend').innerHTML = keys.map(([label, colour]) => `<span><i style="background:${colour}"></i>${esc(label)}</span>`).join('') + (s.size !== 'equal' ? `<span class="muted">Circle area: ${s.size === 'population' ? 'population' : 'plastic emissions'}</span>` : '');
+      const width = Math.min(900, Math.max(300, plot.clientWidth || 900)), height = Math.round(Math.min(560, Math.max(280, width * .62)));
+      const left = 64, right = 20, top = 16, bottom = 52;
+      tip.hidden = true; plot.querySelector('svg')?.remove();
+      $('rel-status').textContent = `${shown.length} of ${filtered.length} countries and territories shown` + (shown.length < filtered.length ? '. Unavailable values, and zero or negative values on a log scale, are left out of the chart but kept in the table.' : '.');
+      const svg = d3.select(plot).insert('svg', ':first-child').attr('viewBox', `0 0 ${width} ${height}`).attr('width', width).attr('height', height).attr('role', 'img')
+        .attr('aria-label', `${axisName(s.x, s.xs)} across, ${axisName(s.y, s.ys)} up, means for ${shown.length} countries. The data table lists every value.`);
+      if (!shown.length) { svg.append('text').attr('x', width / 2).attr('y', height / 2).attr('text-anchor', 'middle').text('No values to show for these choices'); plot.setAttribute('aria-busy', 'false'); return; }
+      const scale = (values, log, range) => {
+        let lo = d3.min(values), hi = d3.max(values);
+        if (log) { if (lo === hi) { lo /= 2; hi *= 2; } return d3.scaleLog().domain([lo / 1.4, hi * 1.4]).range(range); }
+        if (lo === hi) hi = lo + 1;
+        return d3.scaleLinear().domain([Math.min(0, lo), hi * 1.05]).nice().range(range);
+      };
+      const x = scale(shown.map(r => r.x), s.logX, [left, width - right]), y = scale(shown.map(r => r.y), s.logY, [height - bottom, top]);
+      const ticks = (sc, log, n) => log ? sc.ticks(n).filter(t => [1, 2, 5].includes(Math.round(t / 10 ** Math.floor(Math.log10(t))))) : sc.ticks(n);
+      const xt = ticks(x, s.logX, Math.max(3, Math.floor(width / 110))), yt = ticks(y, s.logY, Math.max(3, Math.floor(height / 70)));
+      svg.append('g').attr('class', 'chart-grid').selectAll('line').data(yt).join('line').attr('x1', left).attr('x2', width - right).attr('y1', y).attr('y2', y);
+      svg.append('g').attr('class', 'chart-grid').selectAll('line').data(xt).join('line').attr('y1', top).attr('y2', height - bottom).attr('x1', x).attr('x2', x);
+      svg.append('g').attr('class', 'chart-axis').selectAll('text').data(xt).join('text').attr('x', x).attr('y', height - bottom + 16).attr('text-anchor', 'middle').text(t => C.compact(t));
+      svg.append('g').attr('class', 'chart-axis').selectAll('text').data(yt).join('text').attr('x', left - 8).attr('y', t => y(t) + 4).attr('text-anchor', 'end').text(t => C.compact(t));
+      svg.append('text').attr('class', 'chart-axis-title').attr('x', (left + width - right) / 2).attr('y', height - 12).attr('text-anchor', 'middle').text(axisName(s.x, s.xs) + (s.logX ? ', log scale' : ''));
+      svg.append('text').attr('class', 'chart-axis-title').attr('transform', `translate(14,${(top + height - bottom) / 2}) rotate(-90)`).attr('text-anchor', 'middle').text(axisName(s.y, s.ys) + (s.logY ? ', log scale' : ''));
+      const maxSize = d3.max(shown, r => finite(r.size) ? r.size : 0) || 1, radius = r => s.size === 'equal' || !finite(r.size) ? 4.2 : Math.max(2, 22 * Math.sqrt(Math.max(0, r.size) / maxSize));
+      const points = svg.append('g').selectAll('g').data(shown.slice().sort((a, b) => radius(b) - radius(a))).join('g').attr('class', 'rel-point')
+        .attr('transform', r => `translate(${x(r.x)},${y(r.y)})`).attr('tabindex', 0).attr('role', 'button')
+        .attr('aria-label', r => `${r.name}: ${C.format(r.x, s.xs.kind)} across, ${C.format(r.y, s.ys.kind)} up`)
+        .on('pointerenter pointermove focus', (event, r) => show(event, r)).on('pointerleave blur', () => { tip.hidden = true; })
+        .on('click', (event, r) => choose(r.id)).on('keydown', (event, r) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(r.id); } });
+      points.append('circle').attr('r', r => Math.max(8, radius(r))).attr('fill', 'transparent');
+      points.append('circle').attr('class', 'rel-mark').attr('r', radius).attr('fill', colourOf).attr('fill-opacity', .75).attr('stroke', '#fff').attr('stroke-width', .7);
+      const sel = shown.find(r => r.id === s.selected);
+      if (sel) {
+        const g = svg.append('g').attr('transform', `translate(${x(sel.x)},${y(sel.y)})`).attr('pointer-events', 'none');
+        g.append('circle').attr('r', radius(sel) + 3).attr('class', 'rel-ring');
+        g.append('text').attr('x', x(sel.x) > width * .7 ? -8 : 8).attr('y', -8).attr('text-anchor', x(sel.x) > width * .7 ? 'end' : 'start').attr('class', 'rel-label').text(sel.name);
+      }
+      plot.setAttribute('aria-busy', 'false');
+      table(filtered);
+    }
+    function show(event, r) {
+      tip.innerHTML = `<strong>${esc(r.name)}</strong><p>${esc(C.output(s.x[0]).label)}: <b>${esc(C.withUnit(r.x, s.xs))}</b></p><p>${esc(C.output(s.y[0]).label)}: <b>${esc(C.withUnit(r.y, s.ys))}</b></p><p class="muted">Means · click to open its profile</p>`;
+      tip.hidden = false;
+      const box = plot.getBoundingClientRect(), target = event.currentTarget.getBoundingClientRect();
+      const px = (event.clientX ?? target.left + target.width / 2) - box.left, py = (event.clientY ?? target.top) - box.top;
+      tip.style.left = Math.max(4, Math.min(px + 14, box.width - tip.offsetWidth - 4)) + 'px';
+      tip.style.top = Math.max(4, Math.min(py + 12, box.height - tip.offsetHeight - 4)) + 'px';
+    }
+    function choose(id) { s.selected = id; draw(); options.onSelect?.(id); }
+    let blobURL = null;
+    function table(rows) {
+      $('rel-th-x').textContent = axisName(s.x, s.xs); $('rel-th-y').textContent = axisName(s.y, s.ys);
+      $('rel-table').innerHTML = rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')).map(r => `<tr><th scope="row">${esc(r.name)}</th><td class="number">${esc(C.format(r.x, s.xs.kind))}</td><td class="number">${esc(C.format(r.y, s.ys.kind))}</td><td>${esc(C.INCOME[r.income] || r.income)}</td><td>${esc(r.region)}</td></tr>`).join('');
+      const q = v => v == null ? '' : '"' + String(v).replace(/"/g, '""') + '"';
+      const lines = [['release', 'model_year', 'entity_id', 'entity_name', 'x_output', 'x_unit', 'x_mean', 'y_output', 'y_unit', 'y_mean', 'income', 'region'],
+        ...rows.map(r => [release.version || '', release.model_year || 2020, r.id, r.name, s.x[0], s.xs.suffix + (s.xs.calculated ? ' (calculated)' : ''), r.x, s.y[0], s.ys.suffix + (s.ys.calculated ? ' (calculated)' : ''), r.y, r.income, r.region])];
+      if (blobURL) URL.revokeObjectURL(blobURL);
+      blobURL = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(q).join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}));
+      $('rel-csv').href = blobURL; $('rel-csv').download = `SPOT_2020_${s.x[0]}_${s.x[1]}_vs_${s.y[0]}_${s.y[1]}_means.csv`;
+    }
+    refresh();
+    return {resize: draw, select(id) { s.selected = id; draw(); }};
   }
-  window.SPOTRelationships={create};
+
+  const api = {create, PRESETS};
+  if (typeof window !== 'undefined') window.SPOTRelationships = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

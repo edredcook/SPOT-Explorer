@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),zlib=require('node:zlib');
-const tiles=require('../web/municipal_tiles.js'),municipal=require('../web/multiscale.js'),d3=require('../web/vendor/d3.v7.9.0.min.js');
+const tiles=require('../web/municipal_tiles.js'),map=require('../web/map.js'),d3=require('../web/vendor/d3.v7.9.0.min.js');
 const TAU=2*Math.PI;
 
 // A reference encoder for this server's tile format, using each PNG filter.
@@ -27,8 +27,8 @@ test('tile zoom keeps 512 px tiles within about 15% of their native sharpness',(
 });
 
 test('visible tiles cover the viewport inside the country, nearest the centre first',()=>{
-  const width=900,height=600,bounds=[20.26,43.62,29.72,48.27],k=3,base=municipal.fitMercator(bounds,width,height);
-  const camera=municipal.camera(base,{k,x:width/2-k*width/2,y:height/2-k*height/2}),z=tiles.tileZoom(camera.scale,2,20);
+  const width=900,height=600,bounds=[20.26,43.62,29.72,48.27],k=3,base=map.fitBounds(bounds,width,height);
+  const camera=map.cameraOf(base,{k,x:width/2-k*width/2,y:height/2-k*height/2}),z=tiles.tileZoom(camera.scale,2,20);
   const list=tiles.visibleTiles(camera,width,height,z,bounds),box=tiles.projectedBounds(bounds);
   assert.ok(list.length>0);
   for(const tile of list){

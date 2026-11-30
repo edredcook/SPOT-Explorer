@@ -1,48 +1,63 @@
 'use strict';
+// The Maps tab: one Web Mercator map from the world down to municipalities.
+// Regional, national and municipal values are each the release's own values
+// for that level; nothing on the map is summed from the level below.
 (function () {
-  const $ = id => document.getElementById(id);
-  const finite = value => typeof value === 'number' && Number.isFinite(value);
-  const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const number = value => finite(value) ? new Intl.NumberFormat('en-GB', value !== 0 && Math.abs(value) < .01 ? {maximumSignificantDigits:4} : {maximumFractionDigits:3}).format(value) : 'Unavailable';
-  const brief = value => !finite(value) ? 'Unavailable' : Math.abs(value) >= 1e6 ? number(value / 1e6) + 'm' : Math.abs(value) >= 1e3 ? number(value / 1e3) + 'k' : number(value);
-  const PAIRS = {plas_em:'plas_em_per_cap', plas_debris_em:'plas_debris_em_per_cap', plas_burn_em:'plas_burn_em_per_cap', wg:'wg_per_cap', pwg:'pwg_per_cap'};
-  const MODES = {choropleth:'Shaded countries', symbols:'Proportional circles', composition:'Emissions mix', bivariate:'Collection and emissions'};
-  const BIVARIATE = [['#e8e8e8','#ace4e4','#5ac8c8'],['#dfb0d6','#a5add3','#5698b9'],['#be64ac','#8c62aa','#3b4994']];
-  const DEBRIS = '#227c7b', BURNING = '#da7648';
+  const RAD = Math.PI / 180, TAU = 2 * Math.PI;
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const mercatorY = lat => -Math.log(Math.tan(Math.PI / 4 + Math.max(-85.05112878, Math.min(85.05112878, lat)) * RAD / 2));
+  const WORLD = [-180, -56, 180, 78];
+  const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World'];
+  const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Debris and burning pies', bivariate: 'Collection and emissions'};
+  const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
+  const DEBRIS = '#698DBF', BURNED = '#F8941C';
 
-  // Squaring this radius gives a constant times the original value. No minimum
-  // area is imposed: known zeros and missing values get separate outline marks.
+  // ---- geometry helpers (also used by tests) ----
+  function fitBounds(bounds, width, height, padding = 24) {
+    if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(finite) || width <= 2 * padding || height <= 2 * padding) return null;
+    const [west, south, rawEast, north] = bounds, east = rawEast < west ? rawEast + 360 : rawEast;
+    const x0 = west * RAD, x1 = east * RAD, y0 = mercatorY(north), y1 = mercatorY(south);
+    if (!(x1 > x0) || !(y1 > y0)) return null;
+    const scale = Math.min((width - 2 * padding) / (x1 - x0), (height - 2 * padding) / (y1 - y0));
+    return {scale, tx: width / 2 - scale * (x0 + x1) / 2, ty: height / 2 - scale * (y0 + y1) / 2};
+  }
+  function cameraOf(base, t) { return {scale: base.scale * t.k, tx: base.tx * t.k + t.x, ty: base.ty * t.k + t.y}; }
+  function transformFor(base, cam) { const k = cam.scale / base.scale; return {k, x: cam.tx - base.tx * k, y: cam.ty - base.ty * k}; }
+  function invert(cam, x, y) { return [((x - cam.tx) / cam.scale) / RAD, (2 * Math.atan(Math.exp(-(y - cam.ty) / cam.scale)) - Math.PI / 2) / RAD]; }
+  // Bounds of a set of features. A shape crossing the 180° meridian falls back
+  // to its largest part, so the view frames the main territory.
+  function boundsOf(features, geo) {
+    const all = geo.geoBounds({type: 'FeatureCollection', features});
+    if (all.every(finite) && all[0][0] <= all[1][0]) return [all[0][0], all[0][1], all[1][0], all[1][1]];
+    let best = null, area = -1;
+    for (const feature of features) {
+      const parts = feature.geometry?.type === 'MultiPolygon' ? feature.geometry.coordinates : feature.geometry?.type === 'Polygon' ? [feature.geometry.coordinates] : [];
+      for (const coordinates of parts) { const polygon = {type: 'Polygon', coordinates}, a = geo.geoArea(polygon); if (a > area) { area = a; best = polygon; } }
+    }
+    if (!best) return null;
+    const b = geo.geoBounds(best);
+    return b[0][0] <= b[1][0] ? [b[0][0], b[0][1], b[1][0], b[1][1]] : [-180, b[0][1], 180, b[1][1]];
+  }
+  // Colour scale over the displayed level's values: log1p for skewed masses
+  // and counts, linear for percentages. Zero and unavailable stay separate.
+  function scaleFor(values, kind) {
+    const positive = values.filter(v => finite(v) && v > 0), max = positive.length ? Math.max(...positive) : 0, linear = kind === 'pct';
+    const fraction = v => !(max > 0) || !finite(v) ? 0 : linear ? Math.max(0, Math.min(1, v / max)) : Math.log1p(Math.max(v, 0) / max * 100) / Math.log(101);
+    const inverse = f => linear ? f * max : max * (Math.exp(f * Math.log(101)) - 1) / 100;
+    return {max, linear, fraction, inverse};
+  }
   function symbolRadius(value, maximum, size, plotWidth) {
-    const maximumRadius=finite(plotWidth)&&plotWidth>0?Math.min(34,plotWidth*.035):34;
+    const maximumRadius = finite(plotWidth) && plotWidth > 0 ? Math.min(34, plotWidth * .035) : 34;
     return finite(value) && value > 0 && finite(maximum) && maximum > 0 ? maximumRadius * size * Math.sqrt(value / maximum) : 0;
   }
   function markerScale(zoom) { return finite(zoom) && zoom > 0 ? 1 / zoom : 1; }
   function thirds(values) {
     const sorted = values.filter(finite).sort((a, b) => a - b);
-    const quantile = p => {
-      if (!sorted.length) return null;
-      const position = (sorted.length - 1) * p, lower = Math.floor(position), weight = position - lower;
-      return sorted[lower] + (sorted[Math.min(lower + 1, sorted.length - 1)] - sorted[lower]) * weight;
-    };
-    return [quantile(1 / 3), quantile(2 / 3)];
+    const q = p => { if (!sorted.length) return null; const pos = (sorted.length - 1) * p, lo = Math.floor(pos), w = pos - lo; return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * w; };
+    return [q(1 / 3), q(2 / 3)];
   }
-  function classIndex(value, bounds) {
-    return !finite(value) || !bounds.every(finite) ? null : value <= bounds[0] ? 0 : value <= bounds[1] ? 1 : 2;
-  }
-  function metricForBasis(metric, basis) { return basis === 'per_capita' && PAIRS[metric] ? PAIRS[metric] : metric; }
-  function atlasRows(payload, view) {
-    return payload.rows.map(entity => {
-      const values = entity.values[view.metric] || {};
-      return {...entity, source:entity.values, value:view.mode === 'composition' ? values.mean : values.value,
-        low:values.low, median:values.median, high:values.high};
-    });
-  }
-  function scopeRows(rows, level, filters) {
-    if (level === 'regional') return rows.filter(row => filters.country === 'all' || !filters.country || row.members?.includes(filters.country));
-    return rows.filter(row => (!filters.country || filters.country === 'all' || row.id === filters.country) &&
-      (!filters.region || filters.region === 'all' || row.region === filters.region) &&
-      (!filters.income || filters.income === 'all' || row.income === filters.income));
-  }
+  function classIndex(value, bounds) { return !finite(value) || !bounds.every(finite) ? null : value <= bounds[0] ? 0 : value <= bounds[1] ? 1 : 2; }
   function memberIndex(rows) {
     const index = new Map();
     for (const row of rows) for (const id of row.members || []) {
@@ -51,25 +66,7 @@
     }
     return index;
   }
-  function displayGeometry(geometry, rows, level) {
-    const members = level === 'regional' ? memberIndex(rows) : new Map(rows.map(row => [row.id, row.id]));
-    return {type:'FeatureCollection',features:(geometry.features || []).map(feature => ({...feature,properties:{...feature.properties,
-      country_id:feature.properties?.spot_id || null,spot_id:members.get(feature.properties?.spot_id) || null}}))};
-  }
-  function linkedSelection(state, id, countries) {
-    if(state.level==='municipal') {
-      if(!countries.has(id))return 'ignore';
-      state.sourceSelected=id;state.selected=id;
-      if(state.country===id)return 'retain';
-      state.country=id;return 'reload';
-    }
-    state.sourceSelected=id;state.selected=state.level==='regional'?memberIndex(state.rows).get(id)||id:id;
-    return 'render';
-  }
-
-  // One display location per native SPOT entity, even where a reporting entity
-  // has several map units or distant islands. Use its largest polygon; this is
-  // a display anchor, not a population centre or a new spatial allocation.
+  // One display location per native entity: the centroid of its largest polygon.
   function entityAnchors(geometry, geo) {
     const largest = new Map();
     for (const feature of geometry.features || []) {
@@ -77,344 +74,759 @@
       if (!id || !feature.geometry) continue;
       const parts = feature.geometry.type === 'MultiPolygon' ? feature.geometry.coordinates : feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : [];
       for (const coordinates of parts) {
-        const polygon = {type:'Polygon', coordinates}, area = geo.geoArea(polygon);
+        const polygon = {type: 'Polygon', coordinates}, area = geo.geoArea(polygon);
         if (!largest.has(id) || area > largest.get(id).area) largest.set(id, {id, area, polygon});
       }
     }
-    return Array.from(largest.values(), item => ({id:item.id, location:geo.geoCentroid(item.polygon)})).filter(item => item.location.every(finite));
+    return Array.from(largest.values(), item => ({id: item.id, location: geo.geoCentroid(item.polygon)})).filter(item => item.location.every(finite));
   }
-
-  async function json(url) {
-    const response = await fetch(url, {headers:{Accept:'application/json'}});
-    if (!response.ok) {
-      let message = 'The map could not be loaded.';
-      try { message = (await response.json()).error?.message || message; } catch {}
-      throw Error(message);
-    }
+  // A small strip: 5th–95th line, quartile box, median tick, mean dot.
+  function stripSVG(stats, width = 236) {
+    const values = [stats.p5, stats.q1, stats.median, stats.q3, stats.p95, stats.mean].filter(finite);
+    if (values.length < 2) return '';
+    let lo = Math.min(...values), hi = Math.max(...values); if (hi === lo) { hi = lo + 1; }
+    const pad = 8, X = v => pad + (v - lo) / (hi - lo) * (width - 2 * pad), y = 12, parts = [];
+    if (finite(stats.p5) && finite(stats.p95)) parts.push(`<line x1="${X(stats.p5)}" x2="${X(stats.p95)}" y1="${y}" y2="${y}" class="strip-range"/>`, `<line x1="${X(stats.p5)}" x2="${X(stats.p5)}" y1="${y - 5}" y2="${y + 5}" class="strip-range"/>`, `<line x1="${X(stats.p95)}" x2="${X(stats.p95)}" y1="${y - 5}" y2="${y + 5}" class="strip-range"/>`);
+    if (finite(stats.q1) && finite(stats.q3)) parts.push(`<rect x="${X(stats.q1)}" y="${y - 6}" width="${Math.max(1, X(stats.q3) - X(stats.q1))}" height="12" class="strip-box"/>`);
+    if (finite(stats.median)) parts.push(`<line x1="${X(stats.median)}" x2="${X(stats.median)}" y1="${y - 7}" y2="${y + 7}" class="strip-median"/>`);
+    if (finite(stats.mean)) parts.push(`<circle cx="${X(stats.mean)}" cy="${y}" r="4.2" class="strip-mean"/>`);
+    return `<svg class="popup-strip" viewBox="0 0 ${width} 24" width="${width}" height="24" role="img" aria-label="Spread of the released statistics">${parts.join('')}</svg>`;
+  }
+  async function json(url, signal) {
+    const response = await fetch(url, {headers: {Accept: 'application/json'}, signal});
+    if (!response.ok) { let message = 'Map data could not be loaded.'; try { message = (await response.json()).error?.message || message; } catch {} throw Error(message); }
     return response.json();
   }
 
   function create(options) {
-    const chart = $('world-map-chart'), tooltip = $('map-tooltip');
-    const entities = new Map(options.entities.map(entity => [entity.id, entity]));
-    const s = {selected:null, sourceSelected:null, level:'national', scheme:'UN Region', country:'all', region:'all', income:'all', mode:'choropleth', metric:'plas_em', basis:'total', statistic:'Mean', size:1,
-      applied:{mode:'choropleth', metric:'plas_em', basis:'total', statistic:'Mean'}, rows:[], byId:new Map(), definitions:new Map(),
-      geometry:null, displayGeometry:null, crosswalk:null, anchors:[], boundaryError:null, svg:null, layer:null, paths:null, symbols:null,
-      zoom:null, viewport:null, revision:0, loading:false, focusId:null, xBounds:[null,null], yBounds:[null,null], release:null};
-    const cache = new Map(), colour = d3.interpolateRgbBasis(['#e5f0e8','#a4d7cb','#4bafa9','#237d7d','#1B3B39']);
-    let mappedIds = new Set(), focusIds = [], resizeTimer, downloadURL = null, municipal = null, fitPending = false;
-    const mode = () => s.applied.mode;
-    const statistic = () => s.applied.statistic;
-    const metric = () => s.definitions.get(s.applied.metric);
-    const unit = () => metric()?.display_unit || metric()?.unit || '';
-    const title = () => mode() === 'composition' ? 'Plastic debris and open burning' : mode() === 'bivariate' ? 'Collection coverage and per-person emissions' : metric()?.name || 'Plastic emissions';
-    const year = () => s.release?.model_year || 2020;
-    const markStatus = (message, error) => { $('map-status').textContent = message; $('map-status').classList.toggle('error', Boolean(error)); };
-    const maxValue = () => Math.max(...s.rows.map(row => finite(row.value) ? Math.max(0, row.value) : 0), 0);
-    const fraction = value => { const max = maxValue(); return max > 0 ? Math.log1p(Math.max(value, 0) / max * 100) / Math.log(101) : 0; };
-    const raw = (row, id) => row.source[id] || {};
-    const central = (row, id) => raw(row, id)[statistic() === 'Mean' ? 'mean' : 'value'];
-    const mixKeys = () => ({debris:metricForBasis('plas_debris_em',s.applied.basis),burn:metricForBasis('plas_burn_em',s.applied.basis)});
-    const featureId = feature => feature.properties?.spot_id || null;
-    const featureRow = feature => s.byId.get(featureId(feature));
-    function bivariateValues(row) { return [central(row, 'col_cov_pct_gen_exc_lit'), central(row, 'plas_em_per_cap')]; }
-    function bivariateClasses(row) { const [x, y] = bivariateValues(row); return [classIndex(x, s.xBounds), classIndex(y, s.yBounds)]; }
-    function pathColour(feature) {
-      const row = featureRow(feature);
-      if (!row) return feature.properties?.country_id ? '#e8ece6' : 'url(#map-no-data-pattern)';
-      if (mode() === 'symbols' || mode() === 'composition') return '#e5ebe5';
-      if (mode() === 'bivariate') { const [x, y] = bivariateClasses(row); return x == null || y == null ? 'url(#map-no-data-pattern)' : BIVARIATE[y][x]; }
-      return !finite(row.value) ? 'url(#map-no-data-pattern)' : row.value === 0 ? '#f2f1e8' : colour(fraction(row.value));
+    const C = window.SPOTCatalog, $ = id => document.getElementById(id);
+    const chart = $('world-map-chart'), stage = $('map-stage'), popup = $('map-popup');
+    const entities = new Map(options.entities.map(e => [e.id, e]));
+    const groupsById = new Map((options.groups || []).map(g => [g.id, g]));
+    const release = options.release || {};
+    const edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    const ramp = d3.interpolateRgbBasis(C.RAMP);
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false,
+      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
+    const cache = new Map(), tilesets = new Map(), municipalCache = new Map();
+    let geometry = null, featuresById = new Map(), anchors = [], base = null, rendered = null, transform = d3.zoomIdentity, width = 0, height = 0;
+    let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
+
+    // ---------- data ----------
+    function valuesURL(level, metric) {
+      const params = new URLSearchParams({level, family: metric.family, metric: metric.id});
+      if (level === 'regional') params.set('scheme', s.scheme);
+      return '/api/values?' + params;
     }
-    function rowDescription(row) {
-      const identity = row.name + ' (' + row.id + '), ';
-      if (mode() === 'composition') {const keys=mixKeys();return identity + 'mean plastic debris ' + number(raw(row,keys.debris).mean) + ', openly burned plastic ' + number(raw(row,keys.burn).mean) + ', total ' + number(row.value) + ' '+unit()+', ' + year() + '.';}
-      if (mode() === 'bivariate') { const [x,y] = bivariateValues(row); return identity + statistic() + ' collection coverage ' + number(x) + ' percent; plastic emissions ' + number(y) + ' kg/person/year, ' + year() + '.'; }
-      return identity + statistic() + ' ' + number(row.value) + ' ' + unit() + ', ' + year() + '. 5th to 95th percentile: ' + number(row.low) + ' to ' + number(row.high) + '.';
+    function load(level, metric) {
+      const url = valuesURL(level, metric);
+      if (!cache.has(url)) cache.set(url, json(url).catch(error => { cache.delete(url); throw error; }));
+      return cache.get(url);
     }
-    function hideTooltip() { tooltip.hidden = true; }
-    function inspect(row, feature, event, announce) {
-      const name = row?.name || feature?.properties?.name || 'Map feature';
-      let body;
-      if (!row) body = '<p>'+(feature?.properties?.country_id ? 'Outside the current map scope.' : 'No matched SPOT estimate.')+'</p>';
-      else if (mode() === 'composition') {const keys=mixKeys();body = '<p>Plastic debris: ' + escape(number(raw(row,keys.debris).mean)) +' '+escape(unit())+'</p><p>Openly burned plastic: ' + escape(number(raw(row,keys.burn).mean)) +' '+escape(unit())+'</p><p class="map-tooltip-value">Total: ' + escape(number(row.value)) +' '+escape(unit())+'</p><p>Mean · ' + year() + '</p>';}
-      else if (mode() === 'bivariate') { const [x,y] = bivariateValues(row); body = '<p>Collection coverage: ' + escape(number(x)) + '%</p><p>Plastic emissions: ' + escape(number(y)) + ' kg/person/year</p><p>' + escape(statistic()) + ' · ' + year() + '</p>'; }
-      else body = '<p class="map-tooltip-value">' + escape(number(row.value)) + ' <span>' + escape(unit()) + '</span></p><p>' + escape(statistic()) + ' · ' + year() + '</p><p>5th–95th: ' + escape(number(row.low)) + '–' + escape(number(row.high)) + '</p>';
-      tooltip.innerHTML = '<strong>' + escape(name) + (row ? ' <span>' + escape(row.id) + '</span>' : '') + '</strong>' + body;
-      tooltip.hidden = false;
-      const stage = $('map-stage').getBoundingClientRect(), box = event.currentTarget?.getBoundingClientRect?.();
-      const pointer = event.type?.startsWith('pointer'), px = pointer ? event.clientX-stage.left : box ? box.left-stage.left+box.width/2 : stage.width/2, py = pointer ? event.clientY-stage.top : box ? box.top-stage.top+Math.min(box.height,40) : 50;
-      tooltip.style.left = Math.max(8,Math.min(px+15,stage.width-tooltip.offsetWidth-8)) + 'px';
-      tooltip.style.top = Math.max(8,Math.min(py+12,stage.height-tooltip.offsetHeight-8)) + 'px';
-      if (announce && row) $('map-live').textContent = rowDescription(row);
-    }
-    function choose(id) { if (!id || s.loading) return; hideTooltip(); options.onSelect(id); }
-    function interactive() { return mode() === 'symbols' || mode() === 'composition' ? s.symbols : s.paths; }
-    function datumId(datum) { return datum.properties ? featureId(datum) : datum.id; }
-    function updateRoving() {
-      const marks = interactive(); if (!marks) return;
-      const focus = s.focusId && mappedIds.has(s.focusId) ? s.focusId : focusIds[0], seen = new Set();
-      marks.attr('tabindex', datum => { const id = datumId(datum); if (!id || !s.byId.has(id)) return null; if (seen.has(id)) return -1; seen.add(id); return id === focus ? 0 : -1; });
-    }
-    function updateSelected() {
-      if(s.level==='municipal')return;
-      const row = s.byId.get(s.selected), entity = row || entities.get(s.selected);
-      $('map-selected-name').textContent = entity ? entity.name + ' (' + entity.id + ')' : s.selected ? 'Reporting group selected' : 'Choose a country';
-      if (row && mode() === 'bivariate') { const [x,y] = bivariateValues(row); $('map-selected-value').textContent = 'Collection: ' + number(x) + '% · Emissions: ' + number(y); $('map-selected-unit').textContent = 'kg/person/year'; }
-      else { $('map-selected-value').textContent = row ? number(row.value) : '—'; $('map-selected-unit').textContent = row ? unit() : ''; }
-      $('map-selected-range').textContent = row ? mode() === 'composition' ? 'Debris ' + number(raw(row,mixKeys().debris).mean) + ' · openly burned ' + number(raw(row,mixKeys().burn).mean) +' '+unit() : statistic() + ', ' + year() : '';
-      $('map-profile-link').textContent = entity ? (s.level==='regional'?'Group profile: ':'Country profile: ') + entity.name : 'Country profile';
-      if (entities.has(s.selected)) $('map-search').value = entity.name + ' (' + entity.id + ')';
-      for (const marks of [s.paths,s.symbols]) if (marks) { marks.classed('map-country-selected', datum => datumId(datum) === s.selected).attr('aria-pressed', datum => datumId(datum) && s.byId.has(datumId(datum)) ? datumId(datum) === s.selected ? 'true':'false' : null); marks.filter(datum => datumId(datum) === s.selected).raise(); }
-      if(s.symbols)s.symbols.select('.map-symbol-outline').attr('stroke',datum=>datum.id===s.selected?BURNING:'#1B3B39').attr('stroke-width',datum=>datum.id===s.selected?2.5:.6);
-      if (mappedIds.has(s.selected)) s.focusId = s.selected;
-      updateRoving();
-    }
-    function keyboard(event, datum) {
-      const id = datumId(datum); if (!id || !s.byId.has(id)) return;
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(id); return; }
-      const position = focusIds.indexOf(id); let target;
-      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') target = focusIds[(position+1)%focusIds.length];
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') target = focusIds[(position-1+focusIds.length)%focusIds.length];
-      if (event.key === 'Home') target = focusIds[0]; if (event.key === 'End') target = focusIds[focusIds.length-1];
-      if (target) { event.preventDefault(); s.focusId=target; updateRoving(); interactive().filter(item => datumId(item) === target).node()?.focus(); }
-    }
-    function bindInspection(marks, rowFor, featureFor) {
-      return marks.on('pointerenter', function(event,datum) { if (!s.loading) { d3.select(this).classed('map-country-hover',true); inspect(rowFor(datum),featureFor(datum),event,false); } })
-        .on('pointermove', function(event,datum) { if (!s.loading) inspect(rowFor(datum),featureFor(datum),event,false); })
-        .on('pointerleave', function() { d3.select(this).classed('map-country-hover',false); hideTooltip(); })
-        .on('focus', function(event,datum) { d3.select(this).classed('map-country-hover',true);inspect(rowFor(datum),featureFor(datum),event,true); })
-        .on('blur', function(){d3.select(this).classed('map-country-hover',false);hideTooltip();}).on('click', (event,datum) => choose(datumId(datum))).on('keydown', keyboard);
-    }
-    function classLabels(bounds, suffix) {
-      return ['≤ ' + number(bounds[0]) + suffix, '> ' + number(bounds[0]) + '–' + number(bounds[1]) + suffix, '> ' + number(bounds[1]) + suffix];
-    }
-    function renderLegend() {
-      const scale = $('map-scale-legend'), composition = $('map-composition-legend'), bivariate = $('map-bivariate-legend');
-      if (scale) scale.hidden = mode() !== 'choropleth';
-      if (composition) composition.hidden = mode() !== 'composition' && mode() !== 'symbols';
-      if (bivariate) bivariate.hidden = mode() !== 'bivariate';
-      $('map-unit').textContent = mode() === 'bivariate' ? 'Collection coverage × plastic emissions' : unit();
-      $('map-statistic-label').textContent = statistic() + ' · ' + year();
-      if (mode() === 'bivariate' && bivariate) {
-        const xLabels=classLabels(s.xBounds,'%'), yLabels=classLabels(s.yBounds,' kg/person/year');
-        bivariate.replaceChildren();
-        const heading=document.createElement('div'); heading.textContent='Collection coverage → · per-person emissions ↑'; bivariate.append(heading);
-        const grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:minmax(110px,1.3fr) repeat(3,minmax(60px,1fr));gap:3px;font-size:10px;max-width:560px;align-items:stretch';
-        grid.append(document.createElement('span'));
-        xLabels.forEach(label=>{const cell=document.createElement('span');cell.textContent=label;cell.style.textAlign='center';grid.append(cell);});
-        [2,1,0].forEach(y=>{const label=document.createElement('span');label.textContent=yLabels[y];grid.append(label);[0,1,2].forEach(x=>{const cell=document.createElement('span');cell.style.cssText='height:22px;background:'+BIVARIATE[y][x];cell.setAttribute('role','img');cell.setAttribute('aria-label','Collection '+xLabels[x]+'; emissions '+yLabels[y]);cell.title='Collection '+xLabels[x]+'; emissions '+yLabels[y];grid.append(cell);});});
-        bivariate.append(grid);return;
+    async function municipalValues(country, metric) {
+      const key = country + '|' + metric;
+      if (!municipalCache.has(key)) {
+        if (municipalCache.size > 6) municipalCache.delete(municipalCache.keys().next().value);
+        municipalCache.set(key, json('/api/municipal/values?' + new URLSearchParams({country, metric, statistic: 'Mean'})).catch(error => { municipalCache.delete(key); throw error; }));
       }
-      if (mode() === 'symbols' || mode() === 'composition') {
-        if (composition) {
-          composition.innerHTML = mode() === 'composition' ? '<span><i style="display:inline-block;width:12px;height:12px;background:'+DEBRIS+';margin-right:5px"></i>Plastic debris</span> <span><i style="display:inline-block;width:12px;height:12px;background:'+BURNING+';margin-right:5px"></i>Openly burned plastic</span> <span>Mean · area: '+escape(unit())+'</span>' : '<span>Area: '+escape(unit())+'</span>';
-          const maximum=maxValue(),available=Array.from(new Set(s.rows.map(row=>row.value).filter(value=>finite(value)&&value>0)));
-          const references=[];
-          for(const target of [maximum,maximum/4,maximum/16]) {
-            const remaining=available.filter(value=>!references.includes(value));
-            if(remaining.length)references.push(remaining.reduce((best,value)=>Math.abs(value-target)<Math.abs(best-target)?value:best));
+      return municipalCache.get(key);
+    }
+    async function tilesetFor(country) {
+      if (!tilesets.has(country)) tilesets.set(country, json('/api/municipal/tileset?' + new URLSearchParams({country})).catch(() => ({available: false})));
+      return tilesets.get(country);
+    }
+    const specNow = () => C.resolve(s.output, s.unit, s.level);
+    function statsOf(row) { return row ? row.stats : null; }
+
+    // ---------- camera ----------
+    function measure() {
+      const w = Math.max(1, chart.clientWidth), h = Math.max(1, chart.clientHeight), changed = w !== width || h !== height;
+      width = w; height = h; base = fitBounds(WORLD, width, height, 8) || {scale: width / TAU, tx: width / 2, ty: height / 2};
+      return changed;
+    }
+    const camera = () => cameraOf(base, transform);
+    function viewFor(bounds, padding = 36) {
+      const target = fitBounds(bounds, width, height, padding);
+      if (!target) return d3.zoomIdentity;
+      const t = transformFor(base, target);
+      return d3.zoomIdentity.translate(t.x, t.y).scale(Math.max(.8, Math.min(t.k, maxZoom())));
+    }
+    function maxZoom() { return Math.max(1, 6e7 / base.scale); }
+    function flyTo(t, instant) {
+      if (!svg) return;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      (instant || reduced ? svg : svg.transition().duration(650)).call(zoom.transform, t);
+    }
+    function featuresFor(ids) { return ids.flatMap(id => featuresById.get(id) || []); }
+    function boundsForIds(ids) { const f = featuresFor(ids); return f.length ? boundsOf(f, d3) : null; }
+
+    // ---------- drawing ----------
+    function projection(cam) {
+      const p = d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty]);
+      // Clip far-off shapes when zoomed in, so paths stay small and precise.
+      if (cam.scale > base.scale * 4) p.clipExtent([[-width, -height], [2 * width, 2 * height]]);
+      return p;
+    }
+    function build() {
+      chart.replaceChildren();
+      basemapHost = document.createElement('div'); basemapHost.className = 'map-basemap'; basemapHost.setAttribute('aria-hidden', 'true');
+      tileHost = document.createElement('div'); tileHost.className = 'map-tiles-host';
+      labelHost = document.createElement('div'); labelHost.className = 'map-basemap map-labels'; labelHost.setAttribute('aria-hidden', 'true');
+      chart.append(basemapHost, tileHost);
+      svg = d3.select(chart).append('svg').attr('class', 'world-map-svg').attr('role', 'application').attr('tabindex', 0)
+        .attr('aria-label', 'Map. Drag to pan, use the mouse wheel or the plus and minus buttons to zoom, click a place to go one level down. Use Search to find a place by name.');
+      chart.append(labelHost);
+      const defs = svg.append('defs'), pattern = defs.append('pattern').attr('id', 'map-missing').attr('width', 6).attr('height', 6).attr('patternUnits', 'userSpaceOnUse');
+      pattern.append('rect').attr('width', 6).attr('height', 6).attr('fill', '#eceeea');
+      pattern.append('path').attr('d', 'M-1,1l2,-2M0,6l6,-6M5,7l2,-2').attr('stroke', '#c2c7c0').attr('stroke-width', .8);
+      root = svg.append('g').attr('class', 'map-root');
+      countryLayer = root.append('g').attr('class', 'map-countries');
+      symbolLayer = root.append('g').attr('class', 'map-symbols');
+      zoom = d3.zoom().scaleExtent([.8, maxZoom()]).clickDistance(4)
+        .filter(event => !event.button && (event.type === 'wheel' || !event.ctrlKey))
+        .wheelDelta(event => -event.deltaY * (event.deltaMode === 1 ? .05 : event.deltaMode ? 1 : .002) * 1.6)
+        .on('zoom', event => { transform = event.transform; schedule(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 140); if (!s.pinned) hidePopup(); })
+        .on('end', () => { clearTimeout(settleTimer); settleTimer = setTimeout(settle, 60); });
+      svg.call(zoom).on('dblclick.zoom', null);
+      svg.on('pointermove', hover).on('pointerleave', () => { if (!s.pinned) hidePopup(); setHover(null); });
+      svg.on('click', click);
+      svg.on('keydown', event => {
+        if (event.target !== svg.node()) return;
+        const keys = {'+': () => zoomBy(1.6), '=': () => zoomBy(1.6), '-': () => zoomBy(1 / 1.6), Home: resetView, Escape: () => { unpin(); }, ArrowLeft: () => panBy(60, 0), ArrowRight: () => panBy(-60, 0), ArrowUp: () => panBy(0, 60), ArrowDown: () => panBy(0, -60)};
+        if (keys[event.key]) { event.preventDefault(); keys[event.key](); }
+      });
+      if (window.SPOTMunicipalTiles) tiles = window.SPOTMunicipalTiles.create({container: tileHost, view: tileView,
+        onIdle() { if (s.level === 'municipal') status(''); chart.setAttribute('aria-busy', 'false'); },
+        onError() { status('Some municipal map squares could not be loaded. They will retry.', true); chart.setAttribute('aria-busy', 'false'); },
+        onStale() { tilesets.delete(s.country); refresh(); }});
+    }
+    function drawCountries() {
+      if (!geometry || !svg) return;
+      rendered = camera();
+      const path = d3.geoPath(projection(rendered));
+      paths = countryLayer.selectAll('path').data(geometry.features).join('path').attr('class', 'map-country').attr('d', path)
+        .attr('data-spot-id', f => f.properties?.spot_id || '');
+      applyRelative();
+      paint();
+      drawSymbols();
+    }
+    function applyRelative() {
+      if (!rendered || !root) return;
+      const cam = camera(), k = cam.scale / rendered.scale;
+      root.attr('transform', `translate(${cam.tx - rendered.tx * k},${cam.ty - rendered.ty * k}) scale(${k})`);
+      symbolLayer.selectAll('g.map-symbol').attr('transform', d => `translate(${d.point[0]},${d.point[1]}) scale(${1 / k})`);
+    }
+    function settle() {
+      if (!rendered || !geometry) return;
+      const cam = camera(), k = cam.scale / rendered.scale, shift = Math.hypot(cam.tx - rendered.tx * k, cam.ty - rendered.ty * k);
+      if (k > 1.8 || k < .55 || (cam.scale > base.scale * 4 && shift > width * .6)) drawCountries();
+      updateButtons();
+    }
+    function schedule() {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => { frame = null; applyRelative(); drawBasemap(); tiles?.update(); positionPinned(); });
+    }
+    function tileView() {
+      if (s.level !== 'municipal' || !base || !width) return null;
+      return {camera: camera(), width, height, bounds: s.municipal?.bounds || s.tileset?.bounds};
+    }
+
+    // Optional street base map and place labels (CARTO, from OpenStreetMap).
+    const basemapTiles = new Map();
+    function drawBasemap() {
+      const layers = [[basemapHost, s.basemap ? 'light_nolabels' : null], [labelHost, s.labels ? 'light_only_labels' : null]];
+      const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(18, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
+      const left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale;
+      for (const [host, style] of layers) {
+        if (!host) continue;
+        host.hidden = !style; if (!style) continue;
+        const wanted = new Set(), x0 = Math.floor((0 - left) / size), x1 = Math.floor((width - left) / size), y0 = Math.max(0, Math.floor((0 - top) / size)), y1 = Math.min(n - 1, Math.floor((height - top) / size));
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+          const wx = ((x % n) + n) % n, key = style + '/' + z + '/' + x + '/' + y;
+          wanted.add(key);
+          let img = basemapTiles.get(key);
+          if (!img) {
+            img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+            img.src = 'https://' + 'abcd'[(wx + y) % 4] + '.basemaps.cartocdn.com/' + style + '/' + z + '/' + wx + '/' + y + '@2x.png';
+            basemapTiles.set(key, img); host.append(img);
           }
-          references.sort((a,b)=>b-a);
-          const plotWidth=s.viewport?.width||chart.clientWidth||1100;
-          const radius=symbolRadius(maximum,maximum,s.size,plotWidth),height=Math.max(54,2*radius+16),width=2*radius+145,baseline=height-8,cx=radius+4;
-          const key=d3.create('svg').attr('id','map-size-legend').attr('role','img').attr('aria-label','Circle areas in '+unit()+': '+references.map(number).join(', ')).attr('width',width).attr('height',height).attr('viewBox','0 0 '+width+' '+height).style('flex-shrink','0');
-          references.forEach((value,index)=>{
-            const r=symbolRadius(value,maximum,s.size,plotWidth),top=baseline-2*r,labelY=12+index*(height-24)/Math.max(1,references.length-1);
-            key.append('circle').attr('cx',cx).attr('cy',baseline-r).attr('r',r).attr('data-reference-value',value).attr('fill','none').attr('stroke','#526c69').attr('stroke-width',.8);
-            key.append('path').attr('d','M'+cx+','+top+'L'+(2*radius+12)+','+labelY+'H'+(2*radius+22)).attr('fill','none').attr('stroke','#84968c').attr('stroke-width',.6);
-            key.append('text').attr('x',2*radius+27).attr('y',labelY+3).attr('font-size',10).attr('fill','#1B3B39').text(brief(value));
-          });
-          const samples=document.createElement('div');samples.id='map-size-legend-row';samples.append(key.node());composition.append(samples);
+          img.style.cssText = `left:${left + x * size}px;top:${top + y * size}px;width:${size + .5}px;height:${size + .5}px`;
         }
+        for (const [key, img] of basemapTiles) if (key.startsWith(style + '/') && !wanted.has(key)) { img.remove(); basemapTiles.delete(key); }
+      }
+      chart.classList.toggle('has-basemap', s.basemap);
+    }
+
+    // ---------- colours ----------
+    function colourOf(row) {
+      if (!row) return null;
+      if (s.style === 'bivariate' && s.level !== 'municipal') {
+        const x = classIndex(row.extra?.coverage, s.extra.xBounds), y = classIndex(row.extra?.perPerson, s.extra.yBounds);
+        return x == null || y == null ? 'url(#map-missing)' : BIVARIATE[y][x];
+      }
+      if (s.style === 'symbols' || s.style === 'composition') return '#eef0ec';
+      const v = row.stats?.mean;
+      return !finite(v) ? 'url(#map-missing)' : v <= 0 ? C.ZERO : ramp(s.scale.fraction(v));
+    }
+    function rowForFeature(feature) {
+      const id = feature.properties?.spot_id;
+      if (!id) return null;
+      if (s.level === 'regional') return s.byId.get(s.memberOf?.get(id));
+      if (s.level === 'national') return s.byId.get(id);
+      return s.countryRows?.get(id) || null;
+    }
+    function paint() {
+      if (!paths) return;
+      const inFocus = id => !s.focus || s.focus.members.includes(id);
+      paths.attr('fill', f => {
+        const id = f.properties?.spot_id;
+        if (!id) return '#e6e8e4';
+        if (s.level === 'municipal') return id === s.country && s.tileset?.available ? 'none' : id === s.country ? '#e2e5e0' : '#e6e8e4';
+        if (s.level === 'national' && !inFocus(id)) return '#e6e8e4';
+        return colourOf(rowForFeature(f)) || '#e6e8e4';
+      }).classed('map-country-outside', f => s.level === 'national' && s.focus && !inFocus(f.properties?.spot_id))
+        .classed('map-country-active', f => s.level === 'municipal' && f.properties?.spot_id === s.country)
+        .classed('map-country-selected', f => isSelected(f.properties?.spot_id));
+      paths.filter(f => isSelected(f.properties?.spot_id)).raise();
+    }
+    function isSelected(id) {
+      if (!id || !s.selected) return false;
+      if (s.level === 'regional') return s.selected.kind === 'group' && s.memberOf?.get(id) === s.selected.id;
+      return s.level === 'national' && s.selected.kind === 'country' && s.selected.id === id;
+    }
+    function drawSymbols() {
+      if (!symbolLayer) return;
+      symbolLayer.selectAll('*').remove();
+      if (!rendered || s.level === 'municipal' || (s.style !== 'symbols' && s.style !== 'composition')) return;
+      const p = projection(rendered), list = [];
+      for (const anchor of anchors) {
+        const id = s.level === 'regional' ? s.memberOf?.get(anchor.id) : anchor.id;
+        const row = s.byId.get(id);
+        if (!row || list.some(item => item.row === row)) continue;
+        if (s.level === 'national' && s.focus && !s.focus.members.includes(id)) continue;
+        const point = p(anchor.location); if (!point || !point.every(finite)) continue;
+        list.push({id, row, point});
+      }
+      const max = Math.max(0, ...list.map(d => d.row.stats.mean).filter(finite)), k = camera().scale / rendered.scale;
+      list.sort((a, b) => (b.row.stats.mean || 0) - (a.row.stats.mean || 0));
+      const marks = symbolLayer.selectAll('g').data(list).join('g').attr('class', 'map-symbol').attr('transform', d => `translate(${d.point[0]},${d.point[1]}) scale(${1 / k})`);
+      marks.each(function (d) {
+        const mark = d3.select(this), r = symbolRadius(d.row.stats.mean, max, s.size, width);
+        if (!finite(d.row.stats.mean)) { mark.append('path').attr('d', 'M-3,-3L3,3M-3,3L3,-3').attr('stroke', '#7d837b').attr('stroke-width', 1.5); return; }
+        if (r <= 0) { mark.append('circle').attr('r', 2.5).attr('fill', 'white').attr('stroke', '#7d837b'); return; }
+        if (s.style === 'composition') {
+          const debris = d.row.extra?.debris, burned = d.row.extra?.burned;
+          if (!finite(debris) || !finite(burned) || debris < 0 || burned < 0) { mark.append('circle').attr('r', r).attr('fill', 'url(#map-missing)'); return; }
+          const arcs = d3.pie().sort(null).value(x => x.value)([{value: debris, colour: DEBRIS}, {value: burned, colour: BURNED}]);
+          mark.selectAll('path').data(arcs).join('path').attr('d', d3.arc().innerRadius(0).outerRadius(r)).attr('fill', a => a.data.colour).attr('stroke', '#fff').attr('stroke-width', .5);
+        } else mark.append('circle').attr('r', r).attr('fill', C.BRAND.magenta).attr('fill-opacity', .62);
+        mark.append('circle').attr('class', 'map-symbol-outline').attr('r', r).attr('fill', 'none');
+      });
+      marks.classed('map-symbol-selected', d => s.selected && d.id === s.selected.id);
+    }
+
+    // ---------- legend ----------
+    function legend() {
+      const box = $('map-legend'); if (!box) return;
+      const spec = s.spec;
+      if (!spec) { box.innerHTML = ''; return; }
+      if (s.style === 'bivariate' && s.level !== 'municipal') {
+        const xb = s.extra.xBounds, yb = s.extra.yBounds, f = v => C.compact(v);
+        const xl = ['≤ ' + f(xb[0]) + '%', f(xb[0]) + '–' + f(xb[1]) + '%', '> ' + f(xb[1]) + '%'], yl = ['≤ ' + f(yb[0]), f(yb[0]) + '–' + f(yb[1]), '> ' + f(yb[1])];
+        let grid = '<div class="bivariate-grid"><span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('');
+        for (const y of [2, 1, 0]) { grid += '<span class="bv-y">' + esc(yl[y]) + '</span>'; for (const x of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[y][x]}" title="Collection ${esc(xl[x])}; emissions ${esc(yl[y])} kg/person/year"></span>`; }
+        box.innerHTML = '<div class="legend-title"><strong>Collection coverage → · plastic emissions per person ↑ (kg/person/year)</strong><span>Mean · thirds of the ' + (s.level === 'regional' ? 'groups' : 'countries') + ' shown</span></div>' + grid + '</div>';
         return;
       }
-      const max=maxValue();$('map-gradient').style.background='linear-gradient(to right,'+[0,.2,.4,.6,.8,1].map(value=>colour(value)).join(',')+')';
-      $('map-legend-ticks').replaceChildren();
-      [0,.25,.5,.75,1].forEach(position=>{const tick=document.createElement('span');tick.textContent=brief(max*(Math.exp(position*Math.log(101))-1)/100);tick.style.left=position*100+'%';$('map-legend-ticks').append(tick);});
-    }
-    function selectedMetrics() { return mode() === 'composition' ? [s.applied.metric,mixKeys().debris,mixKeys().burn] : mode() === 'bivariate' ? ['col_cov_pct_gen_exc_lit','plas_em_per_cap'] : [s.applied.metric]; }
-    function makeDownload() {
-      if (downloadURL) URL.revokeObjectURL(downloadURL);
-      const lines=[['release','model_year','entity_id','entity_name','family','metric_id','metric_name','statistic','value','unit','level','group_scheme','country_filter','region_filter','income_filter']];
-      for(const row of s.rows) for(const id of selectedMetrics()) {
-        const values=raw(row,id), definition=s.definitions.get(id)||{};
-        const stats={Mean:values.mean,Median:values.median,'5th percentile':values.low,'95th percentile':values.high};
-        for(const [stat,value] of Object.entries(stats)) lines.push([s.release?.version||s.release?.id||'',year(),row.id,row.name,'outputs',id,definition.name||id,stat,value==null?'':value,definition.display_unit||definition.unit||'',s.level,s.level==='regional'?s.scheme:'',s.country,s.level==='regional'?'all':s.region,s.level==='regional'?'all':s.income]);
+      if ((s.style === 'symbols' || s.style === 'composition') && s.level !== 'municipal') {
+        const keys = s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`;
+        box.innerHTML = '<div class="legend-title"><strong>' + esc(C.unitLabel(spec)) + '</strong><span>Mean</span></div><div class="legend-keys">' + keys + '</div>' + notes(spec);
+        return;
       }
-      const csv=lines.map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(',')).join('\r\n')+'\r\n';
-      downloadURL=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
-      $('map-download').href=downloadURL;$('map-download').download='SPOT_'+s.level+'_'+mode()+'_'+year()+'.csv';
+      const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
+      const ticks = sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : '';
+      const scope = s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
+      box.innerHTML = '<div class="legend-title"><strong>' + esc(C.unitLabel(spec)) + '</strong><span>Mean · ' + esc(scope) + (sc?.linear ? '' : ' (log scale)') + '</span></div>' +
+        '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' +
+        '<div class="legend-keys"><span><i style="background:' + C.ZERO + '"></i>Zero</span><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec);
     }
-    function renderTable() {
-      if(s.level==='municipal')return;
-      const note=$('map-download').closest('.map-table-toolbar')?.querySelector('p');
-      if(note)note.textContent='All '+s.rows.length+' source records in the current '+s.level+' scope. Not mapped does not mean zero.';
-      const fields=mode()==='composition' ? ['Plastic debris ('+unit()+')','Openly burned ('+unit()+')','Total ('+unit()+')'] : mode()==='bivariate' ? ['Collection coverage (%)','Plastic emissions (kg/person/year)','Collection class','Emissions class'] : [statistic()+' ('+unit()+')','5th percentile','95th percentile'];
-      const head=$('map-table-body').closest('table')?.querySelector('thead tr');
-      if(head)head.innerHTML=[s.level==='regional'?'Reporting group':'Country / territory','Code',...fields,'Boundary match'].map(label=>'<th scope="col">'+escape(label)+'</th>').join('');
-      $('map-table-stat').textContent=statistic()+', '+year();$('map-table-caption').textContent=title()+', '+statistic()+', '+year();
-      $('map-table-body').innerHTML=s.rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(row=>{
-        let values;
-        if(mode()==='composition') values=[raw(row,mixKeys().debris).mean,raw(row,mixKeys().burn).mean,row.value].map(number);
-        else if(mode()==='bivariate'){const [x,y]=bivariateValues(row),[xc,yc]=bivariateClasses(row);values=[number(x),number(y),xc==null?'Unavailable':classLabels(s.xBounds,'%')[xc],yc==null?'Unavailable':classLabels(s.yBounds,'')[yc]];}
-        else values=[row.value,row.low,row.high].map(number);
-        return '<tr><th scope="row"><button type="button" data-map-entity="'+escape(row.id)+'" class="map-table-country">'+escape(row.name)+'</button></th><td>'+escape(row.id)+'</td>'+values.map(value=>'<td class="number">'+escape(value)+'</td>').join('')+'<td>'+(s.geometry?mappedIds.has(row.id)?'Mapped':'Not mapped':'Boundary unavailable')+'</td></tr>';
-      }).join('');
-      $('map-table-body').querySelectorAll('[data-map-entity]').forEach(button=>button.addEventListener('click',()=>choose(button.dataset.mapEntity)));
-      makeDownload();
+    function notes(spec) {
+      const parts = [];
+      if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
+      if (s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
+      return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
     }
-    function renderCoverage() {
-      if(!s.geometry||s.level==='municipal')return;
-      const missing=s.rows.filter(row=>!mappedIds.has(row.id));
-      $('map-coverage-note').textContent=mappedIds.size+' of '+s.rows.length+' '+s.level+' source entities in scope mapped; all in-scope source records remain in the table.'+(s.level==='regional'?' Released group totals are repeated across member polygons for display; they are not summed.':'')+(mode()==='symbols'||mode()==='composition'?' One display location per entity, on its largest mapped polygon.':'')+(missing.length?' '+missing.length+' have no matched boundary.':'');
-      const source=s.crosswalk?.source||{};
-      $('map-attribution').textContent=(source.attribution||'Natural Earth display boundaries, public domain.')+' SPOT '+year()+'.';
+
+    // ---------- popup ----------
+    function statsTable(stats, spec) {
+      const cell = v => esc(finite(v) ? C.format(v, spec.kind) : '–');
+      if (stats.calculated) return '<p class="popup-note">Calculated from the released mean and population. The release has no percentiles for this unit.</p>';
+      const quartiles = finite(stats.q1) || finite(stats.q3);
+      return stripSVG(stats) + '<table class="popup-table"><thead><tr><th>5th</th><th>25th</th><th>Median</th><th>75th</th><th>95th</th></tr></thead><tbody><tr><td>' +
+        [stats.p5, stats.q1, stats.median, stats.q3, stats.p95].map(cell).join('</td><td>') + '</td></tr></tbody></table>' +
+        (quartiles ? '' : '<p class="popup-note">Quartiles are not in the site’s municipal extract.</p>');
     }
-    function symbolTransform(location,zoom) { return 'translate('+s.projection(location).join(',')+') scale('+markerScale(zoom)+')'; }
-    function applyZoom(transform) { s.layer?.attr('transform',transform);if(s.symbols)s.symbols.attr('transform',datum=>symbolTransform(datum.location,transform.k));$('map-zoom-range').value=transform.k;$('map-zoom-range').setAttribute('aria-valuetext',number(transform.k)+' times');hideTooltip(); }
-    function zoomTo(value) { if(s.level==='municipal'){municipal?.zoomTo(value);return;}if(s.svg&&s.zoom)s.svg.call(s.zoom.scaleTo,Math.max(1,Math.min(60,Number(value)))); }
-    function fitScope() {
-      if(s.level==='municipal'){municipal?.fit();return;}
-      if(!s.svg||!s.zoom||!s.projection||!s.displayGeometry)return;
-      const features=s.displayGeometry.features.filter(feature=>featureRow(feature));
-      if(!features.length)return;
-      const bounds=d3.geoPath(s.projection).bounds({type:'FeatureCollection',features}),[[x0,y0],[x1,y1]]=bounds,{width,height}=s.viewport;
-      if(![x0,y0,x1,y1].every(finite))return;
-      const k=Math.max(1,Math.min(60,.88/Math.max((x1-x0)/width,(y1-y0)/height))),transform=d3.zoomIdentity.translate(width/2-k*(x0+x1)/2,height/2-k*(y0+y1)/2).scale(k);
-      const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      (reduced?s.svg:s.svg.transition().duration(450)).call(s.zoom.transform,transform);
+    function popupHTML(target, pinnedView) {
+      const spec = s.spec, stats = target.stats, kind = target.kind;
+      const code = kind === 'municipality' ? target.id : kind === 'country' ? target.id : '';
+      let body = '';
+      if (!target.row) body = '<p class="popup-note">' + esc(target.note || 'No released value here.') + '</p>';
+      else if (s.style === 'bivariate' && s.level !== 'municipal') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
+      else if (s.style === 'composition' && s.level !== 'municipal') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
+      else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
+      const hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
+      const profileId = kind === 'municipality' ? target.country : target.id;
+      const actions = pinnedView ? '<div class="popup-actions">' + (kind !== 'group' || groupsById.has(profileId) ? '<button type="button" class="popup-profile" data-profile="' + esc(profileId) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '') + '</div><div class="popup-charts" id="map-popup-charts"></div>' : '';
+      return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
+        '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
+        (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
+        body + '<p class="popup-edition">' + esc(edition) + '</p>' + (hint ? '<p class="popup-hint">' + esc(hint) + '</p>' : '') + actions;
     }
-    function drawSymbols(layer,projection) {
-      const anchors=s.anchors.filter(anchor=>s.byId.has(anchor.id)).map(anchor=>({...anchor,row:s.byId.get(anchor.id)})).sort((a,b)=>(b.row.value||0)-(a.row.value||0));
-      const zoom=s.svg?d3.zoomTransform(s.svg.node()).k:1;
-      const marks=layer.append('g').attr('class','map-symbol-layer').selectAll('g').data(anchors).join('g').attr('class','map-symbol').attr('data-spot-id',datum=>datum.id).attr('data-symbol-value',datum=>datum.row.value==null?'':datum.row.value).attr('transform',datum=>symbolTransform(datum.location,zoom)).attr('role','button').attr('aria-label',datum=>rowDescription(datum.row));
-      marks.each(function(datum){
-        const mark=d3.select(this),value=datum.row.value,radius=symbolRadius(value,maxValue(),s.size,s.viewport?.width||chart.clientWidth||1100);
-        mark.attr('data-symbol-radius',radius);
-        if(!finite(value)){mark.append('path').attr('d','M-3,-3L3,3M-3,3L3,-3').attr('stroke','#748079').attr('stroke-width',1.5);return;}
-        if(value===0){mark.append('circle').attr('class','map-symbol-outline').attr('r',2.5).attr('fill','white').attr('stroke','#718278').attr('stroke-width',1);return;}
-        if(mode()==='composition'){
-          const debris=raw(datum.row,mixKeys().debris).mean,burn=raw(datum.row,mixKeys().burn).mean;
-          if(!finite(debris)||!finite(burn)||debris<0||burn<0){mark.append('circle').attr('r',radius).attr('fill','url(#map-no-data-pattern)');return;}
-          const arcs=d3.pie().sort(null).value(item=>item.value)([{value:debris,colour:DEBRIS},{value:burn,colour:BURNING}]);
-          mark.selectAll('path').data(arcs).join('path').attr('d',d3.arc().innerRadius(0).outerRadius(radius)).attr('fill',arc=>arc.data.colour).attr('stroke','#fff').attr('stroke-width',.4);
-        }else mark.append('circle').attr('r',radius).attr('fill',DEBRIS).attr('fill-opacity',.65).attr('stroke','#fff').attr('stroke-width',.7);
-        mark.append('circle').attr('class','map-symbol-outline').attr('r',radius).attr('fill','none').attr('stroke','#1B3B39').attr('stroke-width',.6).attr('pointer-events','none');
+    function placePopup(x, y) {
+      const w = popup.offsetWidth, h = popup.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight;
+      popup.style.left = Math.max(8, Math.min(x + 16, sw - w - 8)) + 'px';
+      popup.style.top = Math.max(8, Math.min(y + 14, sh - h - 8)) + 'px';
+    }
+    function showPopup(target, x, y) {
+      popup.innerHTML = popupHTML(target, false); popup.hidden = false; popup.classList.remove('pinned'); placePopup(x, y);
+    }
+    function hidePopup() { if (!s.pinned) popup.hidden = true; }
+    function pin(target, x, y) {
+      s.pinned = {...target, x, y, cam: camera()};
+      popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); placePopup(x, y);
+      popup.querySelector('.popup-close')?.addEventListener('click', unpin);
+      popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
+      $('map-live').textContent = target.name + ': ' + (target.row ? C.withUnit(target.stats?.mean, s.spec) : 'no released value') + ', ' + edition + '.';
+      if (C.output(s.output).plastic && target.row) miniCharts(target);
+    }
+    function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); }
+    function positionPinned() {
+      if (!s.pinned || !s.pinned.location) return;
+      const [x, y] = d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty])(s.pinned.location) || [];
+      if (finite(x) && finite(y)) placePopup(x, y);
+    }
+    // Small charts for plastic-emission outputs, from the release's own
+    // percentage outputs (each set sums to 100%).
+    async function miniCharts(target) {
+      const box = $('map-popup-charts'); if (!box) return;
+      box.innerHTML = '<p class="popup-note">Loading emission details…</p>';
+      const token = ++hoverToken;
+      try {
+        let outputs;
+        if (target.kind === 'municipality') {
+          const payload = await json('/api/municipal/unit?' + new URLSearchParams({id: target.id}));
+          outputs = Object.fromEntries(Object.entries(payload.row.values).map(([k, v]) => [k, v.mean]));
+        } else {
+          const profile = await json('/api/profile?' + new URLSearchParams({entity: target.id}));
+          outputs = Object.fromEntries(Object.entries(profile.outputs).map(([k, v]) => [k, v.Mean]));
+        }
+        if (token !== hoverToken || !s.pinned || s.pinned.id !== target.id) return;
+        box.innerHTML = window.SPOTCharts ? window.SPOTCharts.emissionMix(outputs) : '';
+      } catch (error) { if (token === hoverToken) box.innerHTML = '<p class="popup-note">' + esc(error.message) + '</p>'; }
+    }
+
+    // ---------- pointer ----------
+    let hovered = null;
+    function setHover(id) {
+      if (hovered === id) return; hovered = id;
+      paths?.classed('map-country-hover', f => {
+        const fid = f.properties?.spot_id;
+        if (!id || !fid) return false;
+        return s.level === 'regional' ? s.memberOf?.get(fid) === id : fid === id;
       });
-      s.symbols=bindInspection(marks,datum=>datum.row,()=>null);
     }
-    function draw() {
-      if(s.level==='municipal'||s.loading||!s.geometry||!window.d3)return;
-      s.displayGeometry=displayGeometry(s.geometry,s.rows,s.level);s.anchors=entityAnchors(s.displayGeometry,d3);
-      const width=Math.max(1,chart.clientWidth||1100),height=Math.max(1,chart.clientHeight||540);
-      const projection=d3.geoEqualEarth().fitExtent([[12,12],[width-12,height-12]],{type:'Sphere'}),path=d3.geoPath(projection);
-      mappedIds=new Set(s.displayGeometry.features.map(featureId).filter(id=>id&&s.byId.has(id)));focusIds=Array.from(mappedIds).sort((a,b)=>(s.byId.get(a)?.name||a).localeCompare(s.byId.get(b)?.name||b));
-      const previous=s.svg?d3.zoomTransform(s.svg.node()):d3.zoomIdentity,old=s.viewport||{width,height};
-      const transform=d3.zoomIdentity.translate(previous.x*width/old.width,previous.y*height/old.height).scale(previous.k);
-      s.viewport={width,height};s.symbols=null;chart.replaceChildren();
-      const svg=d3.select(chart).append('svg').attr('viewBox','0 0 '+width+' '+height).attr('role','group').attr('aria-labelledby','world-map-svg-title world-map-svg-desc').attr('tabindex',0).attr('class','world-map-svg').style('width','100%').style('height','100%');
-      svg.append('title').attr('id','world-map-svg-title').text(MODES[mode()]+': '+title()+', '+year());
-      svg.append('desc').attr('id','world-map-svg-desc').text('Equal Earth map, '+statistic()+', '+year()+'. Arrow keys move between countries, Enter selects. Focus the background for plus/minus zoom, arrow-key pan and Home reset. All source entities are in the table.');
-      const pattern=svg.append('defs').append('pattern').attr('id','map-no-data-pattern').attr('width',5).attr('height',5).attr('patternUnits','userSpaceOnUse');pattern.append('rect').attr('width',5).attr('height',5).attr('fill','#e9ece5');pattern.append('path').attr('d','M-1,1l2,-2M0,5l5,-5M4,6l2,-2').attr('stroke','#c6cec3').attr('stroke-width',.65);
-      svg.append('path').datum({type:'Sphere'}).attr('d',path).attr('fill','#f7faf6').attr('stroke','#d4ddd5').attr('stroke-width',.8);
-      const layer=svg.append('g');layer.append('path').datum(d3.geoGraticule10()).attr('d',path).attr('fill','none').attr('stroke','#dfe8df').attr('stroke-width',.6).attr('pointer-events','none');
-      const bubbles=mode()==='symbols'||mode()==='composition';
-      const paths=layer.append('g').selectAll('path').data(s.displayGeometry.features).join('path').attr('d',path).attr('class','map-country').attr('data-spot-id',feature=>featureId(feature)||'').attr('fill',pathColour).attr('stroke','#fff').attr('stroke-width',.55).attr('vector-effect','non-scaling-stroke').attr('role',feature=>!bubbles&&featureRow(feature)?'button':null).attr('aria-hidden',bubbles?'true':null).attr('aria-label',feature=>featureRow(feature)?rowDescription(featureRow(feature)):feature.properties.name+'; outside the current scope or no matched estimate');
-      s.svg=svg;s.layer=layer;s.paths=paths;s.projection=projection;
-      bindInspection(paths,featureRow,feature=>feature);
-      if(bubbles)drawSymbols(layer,projection);
-      const zoom=d3.zoom().scaleExtent([1,60]).extent([[0,0],[width,height]]).translateExtent([[-width*.3,-height*.3],[width*1.3,height*1.3]]).filter(event=>!event.button&&(event.type==='wheel'||!event.ctrlKey)).on('zoom',event=>applyZoom(event.transform));
-      s.zoom=zoom;svg.call(zoom).on('dblclick.zoom',null);svg.call(zoom.transform,transform);
-      svg.on('keydown.map',event=>{
-        if(event.target!==svg.node())return;const t=d3.zoomTransform(svg.node());
-        if(!['+','=','-','Home','0','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
-        event.preventDefault();if(event.key==='+'||event.key==='=')zoomTo(t.k*1.25);else if(event.key==='-')zoomTo(t.k/1.25);else if(event.key==='Home'||event.key==='0')svg.call(zoom.transform,d3.zoomIdentity);else svg.call(zoom.translateBy,(event.key==='ArrowLeft'?35:event.key==='ArrowRight'?-35:0)/t.k,(event.key==='ArrowUp'?35:event.key==='ArrowDown'?-35:0)/t.k);
+    function municipalAt(x, y) {
+      if (s.level !== 'municipal' || !tiles || !s.tileset?.available || !s.municipal) return null;
+      const position = tiles.unitAt(x, y);
+      if (!position) return null;
+      const id = s.tileset.ids[position - 1];
+      return s.municipalRows.get(id) ? {position, row: s.municipalRows.get(id)} : null;
+    }
+    function targetAt(event) {
+      const [x, y] = d3.pointer(event, svg.node());
+      const unit = municipalAt(x, y);
+      if (unit) return {kind: 'municipality', id: unit.row.id, name: unit.row.name, area: unit.row.admin_names?.[0], country: s.country, row: unit.row, stats: unit.row.stats, position: unit.position, x, y};
+      const feature = event.target?.__data__?.properties ? event.target.__data__ : null;
+      const id = feature?.properties?.spot_id;
+      if (!id) return {kind: 'none', x, y};
+      if (s.level === 'regional') { const gid = s.memberOf?.get(id), row = s.byId.get(gid); return row ? {kind: 'group', id: gid, name: row.name, row, stats: row.stats, x, y} : {kind: 'none', x, y}; }
+      const entity = entities.get(id), row = s.level === 'national' ? s.byId.get(id) : null;
+      if (s.level === 'municipal') return {kind: 'country', id, name: entity?.name || id, row: null, note: id === s.country ? 'Municipal shapes are loading or unavailable here.' : 'Click to see its municipalities.', x, y};
+      return {kind: 'country', id, name: entity?.name || id, row, stats: row?.stats, x, y};
+    }
+    function hover(event) {
+      if (!svg || s.loading) return;
+      const target = targetAt(event);
+      setHover(target.kind === 'group' || target.kind === 'country' ? target.id : null);
+      svg.classed('map-pointer', target.kind !== 'none');
+      if (s.pinned) return;
+      if (target.kind === 'none') { hidePopup(); return; }
+      showPopup(target, target.x, target.y);
+    }
+    function click(event) {
+      if (event.defaultPrevented || !svg || s.loading) return;
+      const target = targetAt(event);
+      if (target.kind === 'none') { unpin(); return; }
+      if (target.kind === 'group') { drillGroup(target.id); return; }
+      if (target.kind === 'country') {
+        if (s.level === 'municipal' && target.id === s.country) return;
+        drillCountry(target.id); return;
+      }
+      if (target.kind === 'municipality') selectMunicipality(target.row, target.x, target.y, target.position);
+    }
+    function selectMunicipality(row, x, y, position) {
+      s.selected = {kind: 'municipality', id: row.id, name: row.name, country: s.country};
+      const location = invert(camera(), x, y);
+      tiles?.setSelection(position || (s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0));
+      paintTiles();
+      pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y);
+      crumbs();
+    }
+
+    // ---------- navigation ----------
+    function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, transform}; }
+    function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); }
+    function restore(state) {
+      Object.assign(s, {level: state.level, scheme: state.scheme, focus: state.focus, country: state.country, selected: state.selected});
+      unpin(); syncControls(); refresh().then(() => flyTo(state.transform));
+    }
+    function back() { const previous = s.history.pop(); if (previous) restore(previous); else resetView(); updateButtons(); }
+    function drillGroup(id) {
+      const row = s.byId.get(id); if (!row) return;
+      push(); unpin();
+      s.selected = {kind: 'group', id, name: row.name};
+      options.onSelect?.(id);
+      if (s.scheme === 'World') { s.level = 'national'; s.focus = null; }
+      else { s.level = 'national'; s.focus = {id, name: row.name, members: row.members}; }
+      syncControls();
+      refresh().then(() => flyTo(viewFor(boundsForIds(row.members) || WORLD)));
+    }
+    function drillCountry(id) {
+      if (!entities.has(id)) return;
+      push(); unpin();
+      s.selected = {kind: 'country', id, name: entities.get(id).name};
+      options.onSelect?.(id);
+      if (C.outputAvailable(s.output, 'municipal')) { s.level = 'municipal'; s.country = id; }
+      else { s.level = 'national'; status(C.output(s.output).label + ' is released for countries and regions, not municipalities.'); }
+      syncControls();
+      refresh().then(() => flyTo(viewFor(boundsForIds([id]) || WORLD)));
+    }
+    function chooseCountry(id) {
+      // From the Country / territory menu or Search: zoom and select, no drill.
+      if (!entities.has(id)) return;
+      push(); unpin();
+      s.selected = {kind: 'country', id, name: entities.get(id).name};
+      if (s.level === 'regional') { s.level = 'national'; s.focus = null; }
+      if (s.focus && !s.focus.members.includes(id)) s.focus = null;
+      if (s.level === 'municipal') s.country = id;
+      options.onSelect?.(id);
+      syncControls();
+      refresh().then(() => {
+        flyTo(viewFor(boundsForIds([id]) || WORLD));
+        if (s.level === 'national') {
+          const row = s.byId.get(id), anchor = anchors.find(a => a.id === id);
+          if (row && anchor) setTimeout(() => { const p = d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty])(anchor.location); pin({kind: 'country', id, name: row.name, row, stats: row.stats, location: anchor.location}, p[0], p[1]); }, 700);
+        }
       });
-      chart.setAttribute('aria-busy','false');renderLegend();renderCoverage();renderTable();updateSelected();
-      if(fitPending){fitPending=false;fitScope();}
+    }
+    function chooseGroup(id) {
+      const group = groupsById.get(id); if (!group) return;
+      push(); unpin();
+      s.level = 'regional'; s.scheme = group.scheme; s.focus = null; s.selected = {kind: 'group', id, name: C.groupName(group)};
+      options.onSelect?.(id);
+      syncControls();
+      refresh().then(() => { const row = s.byId.get(id); flyTo(viewFor(boundsForIds(row?.members || []) || WORLD)); });
+    }
+    async function chooseMunicipality(result) {
+      push(); unpin();
+      s.level = 'municipal'; s.country = result.country; s.focus = null; s.selected = {kind: 'municipality', id: result.id, name: result.name, country: result.country};
+      if (!C.outputAvailable(s.output, 'municipal')) { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; }
+      options.onSelect?.(result.country);
+      syncControls();
+      await refresh();
+      const row = s.municipalRows?.get(result.id);
+      const area = (await json('/api/municipal/meta').catch(() => null))?.countries?.find(c => c.id === result.country)?.areas?.find(a => a.id === result.area);
+      flyTo(viewFor(area?.bounds || s.municipal?.bounds || boundsForIds([result.country]) || WORLD, 48));
+      if (row) setTimeout(() => {
+        const position = s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0;
+        tiles?.setSelection(position); paintTiles();
+        pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
+      }, 700);
+    }
+    function resetView() { unpin(); flyTo(d3.zoomIdentity); }
+    function resetAll() {
+      s.history = []; unpin();
+      Object.assign(s, {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, selected: null});
+      syncControls(); refresh().then(() => flyTo(d3.zoomIdentity));
+    }
+    function fit() {
+      const ids = s.level === 'municipal' ? [s.country] : s.focus ? s.focus.members : s.selected?.kind === 'country' ? [s.selected.id] : s.selected?.kind === 'group' ? (s.byId.get(s.selected.id)?.members || []) : [];
+      flyTo(ids.length ? viewFor(s.level === 'municipal' && s.municipal?.bounds ? s.municipal.bounds : boundsForIds(ids) || WORLD) : d3.zoomIdentity);
+    }
+    function zoomBy(f) { if (svg) svg.transition().duration(250).call(zoom.scaleBy, f); }
+    function panBy(x, y) { if (svg) svg.call(zoom.translateBy, x / transform.k, y / transform.k); }
+    function crumbs() {
+      const nav = $('map-breadcrumb'); if (!nav) return;
+      const items = [{label: 'World', go: () => { s.history = []; Object.assign(s, {level: s.level === 'regional' ? 'regional' : 'national', focus: null, country: null}); unpin(); syncControls(); refresh().then(() => flyTo(d3.zoomIdentity)); }}];
+      if (s.focus) items.push({label: s.focus.name, go: () => { unpin(); Object.assign(s, {level: 'national', country: null}); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds(s.focus.members) || WORLD))); }});
+      if (s.level === 'municipal' && s.country) items.push({label: entities.get(s.country)?.name || s.country, go: () => { unpin(); fit(); }});
+      if (s.level === 'municipal' && s.selected?.kind === 'municipality') items.push({label: s.selected.name});
+      nav.replaceChildren(...items.flatMap((item, i) => {
+        const el = document.createElement(item.go && i < items.length - 1 ? 'button' : 'span');
+        el.textContent = item.label; if (el.tagName === 'BUTTON') { el.type = 'button'; el.addEventListener('click', item.go); } else el.setAttribute('aria-current', 'location');
+        return i ? [Object.assign(document.createElement('span'), {className: 'crumb-sep', textContent: '›'}), el] : [el];
+      }));
+    }
+
+    // ---------- refresh ----------
+    function status(message, error) { const el = $('map-status'); if (el) { el.textContent = message || ''; el.classList.toggle('error', Boolean(error)); } }
+    async function refresh() {
+      const revision = ++s.revision;
+      if (!C.outputAvailable(s.output, s.level)) {
+        if (s.level === 'municipal') { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; status('That output is released for countries and regions only, so the map shows plastic emissions.'); }
+      }
+      const spec = specNow(); s.spec = spec; populateUnits();
+      if (!spec) return;
+      s.loading = true; chart.setAttribute('aria-busy', 'true'); status('Loading…');
+      try {
+        const metric = C.source(spec);
+        if (s.level === 'municipal') {
+          const country = s.country || options.getEntity?.() || 'IND';
+          s.country = entities.has(country) ? country : 'IND';
+          const [payload, tileset] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country)]);
+          if (revision !== s.revision) return;
+          s.municipal = payload; s.tileset = tileset?.available && tileset.country === s.country ? tileset : {available: false};
+          const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
+          s.municipalRows = new Map(rows.map(r => [r.id, r]));
+          s.scale = scaleFor(rows.map(r => r.stats.mean), spec.kind);
+          s.rows = []; s.byId = new Map(); s.countryRows = new Map();
+          if (tiles) { tiles.setTileset(s.tileset); paintTiles(); }
+          if (!s.tileset.available) status('Municipal map shapes are unavailable for ' + (payload.country?.name || s.country) + '. Use Search to look up a municipality’s values, or download them from the Data tab.');
+          else status('');
+        } else {
+          s.municipal = null; s.municipalRows = null; tiles?.setTileset(null);
+          const payload = await load(s.level, metric);
+          if (revision !== s.revision) return;
+          const rows = payload.rows.map(row => ({...row, name: s.level === 'regional' ? C.groupName(row) : row.name, stats: C.statistics(row.v, spec, row.population)}));
+          s.rows = rows; s.byId = new Map(rows.map(r => [r.id, r]));
+          s.memberOf = s.level === 'regional' ? memberIndex(rows) : null;
+          s.scale = scaleFor(rows.map(r => r.stats.mean), spec.kind);
+          await loadExtras(revision);
+          if (revision !== s.revision) return;
+          status('');
+        }
+        s.loading = false; chart.setAttribute('aria-busy', s.level === 'municipal' && s.tileset?.available ? 'true' : 'false');
+        titles(); legend(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
+        if (s.level === 'municipal' && s.tileset?.available) tiles?.update(); else chart.setAttribute('aria-busy', 'false');
+      } catch (error) {
+        if (revision !== s.revision) return;
+        s.loading = false; chart.setAttribute('aria-busy', 'false'); status(error.message, true);
+      }
+    }
+    async function loadExtras(revision) {
+      s.extra = {};
+      const O = id => ({family: 'outputs', id});
+      if (s.style === 'composition') {
+        const perPerson = s.spec.unit === 'per_person';
+        const [d, b] = await Promise.all([load(s.level, O(perPerson ? 'plas_debris_em_per_cap' : 'plas_debris_em')), load(s.level, O(perPerson ? 'plas_burn_em_per_cap' : 'plas_burn_em'))]);
+        if (revision !== s.revision) return;
+        const dm = new Map(d.rows.map(r => [r.id, r.v.mean])), bm = new Map(b.rows.map(r => [r.id, r.v.mean]));
+        for (const row of s.rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)};
+      }
+      if (s.style === 'bivariate') {
+        const [c, p] = await Promise.all([load(s.level, O('col_cov_pct_gen_exc_lit')), load(s.level, O('plas_em_per_cap'))]);
+        if (revision !== s.revision) return;
+        const cm = new Map(c.rows.map(r => [r.id, r.v.mean])), pm = new Map(p.rows.map(r => [r.id, r.v.mean]));
+        for (const row of s.rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
+        s.extra.xBounds = thirds(s.rows.map(r => r.extra.coverage)); s.extra.yBounds = thirds(s.rows.map(r => r.extra.perPerson));
+      }
+    }
+    function paintTiles() {
+      if (!tiles || !s.tileset?.available || !s.municipalRows) return;
+      const rgb = value => { if (!finite(value)) return [205, 208, 204]; if (value <= 0) { const c = d3.rgb(C.ZERO); return [c.r, c.g, c.b]; } const c = d3.rgb(ramp(s.scale.fraction(value))); return [c.r, c.g, c.b]; };
+      tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour: row => rgb(row.stats.mean), selected: s.selected?.kind === 'municipality' ? s.selected.id : null, selectedColour: [31, 42, 68], d3}));
+      if (s.selected?.kind !== 'municipality') tiles.setSelection(0);
+    }
+    function titles() {
+      const spec = s.spec, out = C.output(s.output);
+      $('map-chart-title').textContent = s.style === 'bivariate' && s.level !== 'municipal' ? 'Collection coverage and plastic emissions per person' : out.label;
+      const bivariate = s.style === 'bivariate' && s.level !== 'municipal';
+      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + edition;
+    }
+
+    // ---------- controls ----------
+    function populateOutputs() {
+      const select = $('map-output'); select.replaceChildren();
+      for (const group of C.GROUPS) {
+        const og = document.createElement('optgroup'); og.label = group.label;
+        for (const output of group.outputs) { const o = new Option(output.label, output.id); o.disabled = !C.outputAvailable(output.id, s.level); if (o.disabled) o.textContent += ' (countries and regions only)'; og.append(o); }
+        select.append(og);
+      }
+      select.value = s.output;
+    }
+    function populateUnits() {
+      const select = $('map-unit'); select.replaceChildren();
+      const units = C.unitsFor(s.output, s.level), chosen = C.resolve(s.output, s.unit, s.level);
+      for (const spec of units) {
+        const o = new Option(spec.missing ? spec.label + ' (not in the release)' : !spec.available ? spec.label + ' (countries and regions only)' : C.unitLabel(spec), spec.unit);
+        o.disabled = !spec.available; select.append(o);
+      }
+      if (chosen) select.value = chosen.unit;
+      select.disabled = s.style === 'bivariate' && s.level !== 'municipal';
+      $('map-output').disabled = select.disabled;
+    }
+    function populatePlaces() {
+      const select = $('map-place'); select.replaceChildren(new Option('All countries / territories', ''));
+      [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => select.append(new Option(e.name, e.id)));
     }
     function syncControls() {
-      const local=s.level==='municipal',fixed=!local&&(s.mode==='composition'||s.mode==='bivariate');
-      $('world-map')?.classList.toggle('map-is-municipal',local);
-      $('map-mode').disabled=local;$('map-mode').value=local?'choropleth':s.mode;
-      const viewControl=$('map-mode').closest('.control');if(viewControl)viewControl.hidden=local;
-      $('map-metric').disabled=fixed;$('map-statistic').disabled=!local&&s.mode==='composition';$('map-statistic').value=!local&&s.mode==='composition'?'Mean':s.statistic;
-      const metricControl=$('map-metric').closest('.control'),statisticControl=$('map-statistic').closest('.control'),measurement=document.querySelector('fieldset.map-basis');
-      if(metricControl)metricControl.hidden=fixed;if(measurement)measurement.hidden=!local&&s.mode==='bivariate';if(statisticControl)statisticControl.hidden=!local&&s.mode==='composition';
-      const canPerPerson=(!local&&s.mode==='composition')||Boolean(PAIRS[s.metric]),basisFixed=!local&&s.mode==='bivariate';
-      document.querySelectorAll('input[name="map-basis"]').forEach(input=>{input.disabled=basisFixed||!canPerPerson;input.checked=input.value===(basisFixed||!canPerPerson?'total':s.basis);});
-      if($('map-symbol-size-control'))$('map-symbol-size-control').hidden=local||(s.mode!=='symbols'&&s.mode!=='composition');
-      if($('world-map-title'))$('world-map-title').textContent=local?'Municipal areas':MODES[s.mode];
-      if($('map-region-scheme-control'))$('map-region-scheme-control').hidden=s.level!=='regional';
-      for(const field of ['region','income'])if($('map-'+field+'-filter-control'))$('map-'+field+'-filter-control').hidden=s.level==='regional';
-      if($('map-municipal-controls'))$('map-municipal-controls').hidden=!local;
-      if($('map-search-form'))$('map-search-form').hidden=Boolean($('map-country-filter'));
-      $('map-zoom-range').max=local?64:60;
-      if($('map-filter-controls')){$('map-filter-controls').hidden=s.level==='regional';const summary=$('map-filter-controls').querySelector('summary');if(summary)summary.textContent=s.region==='all'&&s.income==='all'?'Geographic filters':'Filters: '+[s.region!=='all'?s.region:null,s.income!=='all'?s.income:null].filter(Boolean).join(' · ');}
-      if($('map-country-filter')?.options[0])$('map-country-filter').options[0].disabled=local;
+      $('map-resolution').value = s.level;
+      $('map-grouping').value = s.scheme;
+      $('map-grouping-control').hidden = s.level !== 'regional';
+      $('map-place-control').hidden = s.level === 'regional';
+      $('map-place').value = s.level === 'municipal' ? (s.country || '') : s.selected?.kind === 'country' ? s.selected.id : '';
+      $('map-place').options[0].disabled = s.level === 'municipal';
+      populateOutputs(); populateUnits();
+      const profile = $('map-profile-link'), pid = s.level === 'municipal' ? s.country : s.selected?.kind === 'country' || s.selected?.kind === 'group' ? s.selected.id : null;
+      profile.hidden = !pid;
+      if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
+      layersPanel();
     }
-    function resizeSymbols() {
-      if(!s.layer||!s.projection||(mode()!=='symbols'&&mode()!=='composition'))return;
-      hideTooltip();s.layer.select('.map-symbol-layer').remove();drawSymbols(s.layer,s.projection);updateSelected();renderLegend();
+    function updateButtons() {
+      $('map-back').disabled = !s.history.length;
+      $('map-zoom-in').disabled = transform.k >= maxZoom() * .99;
+      $('map-zoom-out').disabled = transform.k <= .81;
     }
-    function populateMetrics() {
-      const select=$('map-metric');if(!select||select.dataset.populated)return;
-      select.replaceChildren();const priority=['plas_em','plas_debris_em','plas_burn_em','wg','pwg','open_burn_MSW','col_cov_pct_gen_exc_lit','plas_em_pct_pwg'];
-      const definitions=Array.from(s.definitions.values()).filter(definition=>!Object.values(PAIRS).includes(definition.id));
-      definitions.sort((a,b)=>{const ai=priority.indexOf(a.id),bi=priority.indexOf(b.id);return ai>=0||bi>=0?(ai<0?999:ai)-(bi<0?999:bi):a.name.localeCompare(b.name);});
-      definitions.forEach(definition=>{const option=document.createElement('option');option.value=definition.id;option.textContent=definition.name;select.append(option);});
-      select.value=s.metric;select.dataset.populated='true';
+    function layersPanel() {
+      const panel = $('map-layers-panel'); if (!panel) return;
+      const spec = specNow(), municipal = s.level === 'municipal', plastic = s.output === 'plas_em';
+      const allowed = {choropleth: true, symbols: !municipal && spec && spec.kind !== 'pct', composition: !municipal && plastic && spec && spec.kind !== 'pct', bivariate: !municipal};
+      if (!allowed[s.style]) s.style = 'choropleth';
+      panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
+        `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
+        (municipal ? '<p class="layers-note">Municipal maps show coloured areas only.</p>' : !plastic ? '<p class="layers-note">Pies need the debris and burning split, so they apply to plastic emissions.</p>' : '') +
+        '</fieldset><fieldset><legend>Background</legend>' +
+        `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
+        `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
+        '<p class="layers-note">Base map © OpenStreetMap contributors © CARTO</p></fieldset>' +
+        (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
+      panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
+      panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); });
+      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); });
+      panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
-    async function loadData() {
-      if(s.level==='municipal') {
-        ++s.revision;s.loading=false;syncControls();hideTooltip();
-        if(s.country==='all'){s.country=entities.has(s.sourceSelected)?s.sourceSelected:entities.has('IND')?'IND':options.entities[0]?.id;if($('map-country-filter'))$('map-country-filter').value=s.country;}
-        if(s.sourceSelected!==s.country){s.sourceSelected=s.country;options.onSelect(s.country);}
-        if(!window.SPOTMunicipal){markStatus('The municipal map could not be loaded.',true);chart.setAttribute('aria-busy','false');return;}
-        if(!municipal)municipal=window.SPOTMunicipal.create({chart,controls:$('map-municipal-controls'),geometry:s.geometry,entities:options.entities,onSelect:id=>options.onSelect(id)});
-        const entity=entities.get(s.country),inScope=entity&&scopeRows([entity],'national',{country:s.country,region:s.region,income:s.income}).length>0;
-        municipal.activate({country:s.country,metric:metricForBasis(s.metric,s.basis),statistic:s.statistic,inScope});return;
+    function attribution() {
+      const el = $('map-attribution-line'); if (!el) return;
+      el.textContent = s.basemap || s.labels ? '© OpenStreetMap contributors © CARTO' : '';
+    }
+    function togglePanel(button, panel) {
+      const open = panel.hidden;
+      for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+      panel.hidden = !open; button.setAttribute('aria-expanded', String(open));
+      if (open && panel.id === 'map-search-panel') $('map-search-input').focus();
+    }
+
+    // ---------- search ----------
+    let searchTimer = null, searchController = null;
+    function localMatches(q) {
+      const needle = q.toLowerCase(), out = [];
+      for (const e of entities.values()) if (e.name.toLowerCase().includes(needle) || e.id.toLowerCase() === needle) out.push({kind: 'country', id: e.id, name: e.name});
+      for (const g of groupsById.values()) { const name = C.groupName(g); if (g.name !== 'NA' && name.toLowerCase().includes(needle)) out.push({kind: 'group', id: g.id, name, scheme: g.scheme}); }
+      return out.sort((a, b) => (a.name.toLowerCase().startsWith(needle) ? 0 : 1) - (b.name.toLowerCase().startsWith(needle) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 10);
+    }
+    function renderResults(list, q) {
+      const box = $('map-search-results');
+      if (!list.length) { box.innerHTML = q.length >= 2 ? '<li class="search-empty">No matches</li>' : ''; return; }
+      box.innerHTML = list.map((r, i) => `<li><button type="button" data-i="${i}"><strong>${esc(r.name)}</strong><span>${esc(r.kind === 'municipality' ? (r.area ? r.area + ', ' : '') + r.country_name : r.kind === 'group' ? r.scheme : 'Country / territory')}</span></button></li>`).join('');
+      box.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+        const r = list[Number(button.dataset.i)];
+        $('map-search-panel').hidden = true; $('map-tool-search').setAttribute('aria-expanded', 'false');
+        if (r.kind === 'country') chooseCountry(r.id); else if (r.kind === 'group') chooseGroup(r.id); else chooseMunicipality(r);
+      }));
+    }
+    function search(q) {
+      clearTimeout(searchTimer); searchController?.abort();
+      const local = q.length >= 2 ? localMatches(q) : [];
+      renderResults(local, q);
+      if (q.length < 2) return;
+      searchTimer = setTimeout(async () => {
+        searchController = new AbortController();
+        try {
+          const result = await json('/api/search?' + new URLSearchParams({q}), searchController.signal);
+          const municipal = result.results.filter(r => r.kind === 'municipality');
+          renderResults(local.concat(municipal).slice(0, 24), q);
+        } catch (error) { if (error.name !== 'AbortError') {} }
+      }, 220);
+    }
+
+    // ---------- wiring ----------
+    function wire() {
+      $('map-resolution').addEventListener('change', () => {
+        push(); unpin();
+        const next = $('map-resolution').value;
+        if (next === 'municipal') { s.country = s.country || (s.selected?.kind === 'country' ? s.selected.id : null) || options.getEntity?.() || 'IND'; if (!entities.has(s.country)) s.country = 'IND'; s.selected = {kind: 'country', id: s.country, name: entities.get(s.country).name}; }
+        s.level = next; s.focus = null;
+        syncControls();
+        refresh().then(() => { if (next === 'municipal') flyTo(viewFor(boundsForIds([s.country]) || WORLD)); else if (next === 'regional') flyTo(d3.zoomIdentity); });
+      });
+      $('map-grouping').addEventListener('change', () => { s.scheme = $('map-grouping').value; s.selected = null; unpin(); refresh(); });
+      $('map-place').addEventListener('change', () => {
+        const id = $('map-place').value;
+        if (!id) { s.selected = null; unpin(); syncControls(); paint(); flyTo(d3.zoomIdentity); return; }
+        if (s.level === 'municipal') { push(); unpin(); s.country = id; s.selected = {kind: 'country', id, name: entities.get(id).name}; options.onSelect?.(id); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds([id]) || WORLD))); }
+        else chooseCountry(id);
+      });
+      $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); layersPanel(); refresh(); });
+      $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); layersPanel(); refresh(); });
+      $('map-reset-all').addEventListener('click', resetAll);
+      $('map-profile-link').addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
+      $('map-zoom-in').addEventListener('click', () => zoomBy(2));
+      $('map-zoom-out').addEventListener('click', () => zoomBy(.5));
+      $('map-back').addEventListener('click', back);
+      $('map-fit').addEventListener('click', fit);
+      $('map-reset').addEventListener('click', resetView);
+      $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
+      $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
+      $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
+      $('map-search-input').addEventListener('keydown', event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter') { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
+      let resizeTimer;
+      const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!chart.clientWidth || !chart.clientHeight) return; const before = camera(); if (measure()) { zoom?.scaleExtent([.8, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update(); } }, 100); };
+      if (window.ResizeObserver) new ResizeObserver(onResize).observe(chart); else window.addEventListener('resize', onResize);
+    }
+
+    populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
+    json('/static/assets/world_boundaries.geojson').then(data => {
+      geometry = data; featuresById = new Map();
+      for (const f of data.features) { const id = f.properties?.spot_id; if (!id) continue; if (!featuresById.has(id)) featuresById.set(id, []); featuresById.get(id).push(f); }
+      anchors = entityAnchors(data, d3);
+      drawCountries();
+    }).catch(() => status('The map outlines could not be loaded. Values remain available in the Data tab.', true));
+    refresh();
+
+    function ensureSize() {
+      if (chart.clientWidth && chart.clientHeight && (chart.clientWidth !== width || chart.clientHeight !== height)) {
+        measure(); zoom?.scaleExtent([.8, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
       }
-      municipal?.deactivate();
-      const revision=++s.revision,view={mode:s.mode,metric:s.mode==='composition'?metricForBasis('plas_em',s.basis):s.mode==='bivariate'?'plas_em_per_cap':metricForBasis(s.metric,s.basis),basis:s.mode==='bivariate'?'per_capita':s.basis,statistic:s.mode==='composition'?'Mean':s.statistic};
-      s.loading=true;chart.setAttribute('aria-busy','true');hideTooltip();markStatus('Loading…');syncControls();
-      try {
-        const key=s.level==='regional'?'regional:'+s.scheme+':'+view.statistic:'national:'+view.statistic,url=s.level==='regional'?'/api/spatial/groups?'+new URLSearchParams({scheme:s.scheme,statistic:view.statistic}):'/api/atlas?'+new URLSearchParams({statistic:view.statistic});
-        let pending=cache.get(key);if(!pending){pending=json(url).catch(error=>{cache.delete(key);throw error;});cache.set(key,pending);}
-        const result=await pending;if(revision!==s.revision)return;
-        s.release=result.release;s.definitions=new Map(result.metrics.filter(definition=>definition.family==='outputs').map(definition=>[definition.id,definition]));s.applied=view;
-        s.rows=scopeRows(atlasRows(result,view),s.level,{country:s.country,region:s.region,income:s.income});
-        s.byId=new Map(s.rows.map(row=>[row.id,row]));s.xBounds=thirds(s.rows.map(row=>central(row,'col_cov_pct_gen_exc_lit')));s.yBounds=thirds(s.rows.map(row=>central(row,'plas_em_per_cap')));
-        if(s.level==='regional')s.selected=memberIndex(s.rows).get(s.sourceSelected)||s.sourceSelected;
-        else s.selected=s.sourceSelected;
-        s.loading=false;markStatus(s.boundaryError||(s.rows.length+' '+(s.level==='regional'?s.scheme+' groups':'countries / territories')+' in scope · '+(s.level==='regional'?'whole released groups':'2020')),Boolean(s.boundaryError));populateMetrics();if($('map-chart-title'))$('map-chart-title').textContent=title();renderLegend();renderTable();updateSelected();draw();if(!s.geometry)chart.setAttribute('aria-busy','false');
-      } catch(error) { if(revision!==s.revision)return;s.loading=false;chart.setAttribute('aria-busy','false');markStatus(error.message,true); }
     }
-    $('map-mode').addEventListener('change',()=>{s.mode=$('map-mode').value;loadData();});
-    $('map-metric').addEventListener('change',()=>{s.metric=$('map-metric').value;if(!PAIRS[s.metric])s.basis='total';loadData();});
-    document.querySelectorAll('input[name="map-basis"]').forEach(input=>input.addEventListener('change',()=>{if(input.checked){s.basis=input.value;loadData();}}));
-    $('map-statistic').addEventListener('change',()=>{s.statistic=$('map-statistic').value;loadData();});
-    $('map-symbol-size').addEventListener('input',event=>{s.size=Math.max(.5,Math.min(2,Number(event.target.value)));event.target.setAttribute('aria-valuetext',number(s.size)+' times');resizeSymbols();});
-    $('map-zoom-range').addEventListener('input',event=>zoomTo(event.target.value));$('map-zoom-in').addEventListener('click',()=>zoomTo(Number($('map-zoom-range').value)*1.25));$('map-zoom-out').addEventListener('click',()=>zoomTo(Number($('map-zoom-range').value)/1.25));$('map-reset').addEventListener('click',()=>{if(s.level==='municipal')municipal?.world();else if(s.svg)s.svg.call(s.zoom.transform,d3.zoomIdentity);});
-    $('map-search-form').addEventListener('submit',event=>{event.preventDefault();const value=$('map-search').value.trim().toLowerCase(),entity=options.entities.find(item=>item.id.toLowerCase()===value||item.name.toLowerCase()===value||(item.name+' ('+item.id+')').toLowerCase()===value);if(entity)choose(entity.id);else markStatus('Choose a country name or source code.',true);});
-    $('map-profile-link').addEventListener('click',()=>{if(window.SPOTApp?.showTab)window.SPOTApp.showTab('country');else $('country').scrollIntoView();$('country-search').focus({preventScroll:true});});
-    function populateScopes() {
-      const country=$('map-country-filter');if(country){country.replaceChildren(new Option('All countries / territories','all'));options.entities.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(entity=>country.append(new Option(entity.name+' ('+entity.id+')',entity.id)));}
-      for(const field of ['region','income']){const select=$('map-'+field+'-filter');if(!select)continue;select.replaceChildren(new Option('All '+(field==='region'?'regions':'income categories'),'all'));[...new Set(options.entities.map(entity=>entity[field]).filter(Boolean))].sort().forEach(value=>select.append(new Option(value,value)));}
-    }
-    populateScopes();
-    $('map-level')?.addEventListener('change',()=>{s.level=$('map-level').value;++s.revision;municipal?.deactivate();s.svg=null;s.layer=null;s.paths=null;s.symbols=null;s.viewport=null;chart.replaceChildren();fitPending=s.country!=='all';loadData();});
-    $('map-region-scheme')?.addEventListener('change',()=>{s.scheme=$('map-region-scheme').value;loadData();});
-    for(const field of ['country','region','income'])$('map-'+field+'-filter')?.addEventListener('change',()=>{s[field]=$('map-'+field+'-filter').value;fitPending=true;if(field==='country'&&s.country!=='all'){s.sourceSelected=s.country;options.onSelect(s.country);}loadData();});
-    $('map-fit')?.addEventListener('click',fitScope);
-    const resize=()=>{hideTooltip();if(s.level==='municipal'){municipal?.resize();return;}if(chart.clientWidth&&chart.clientHeight&&(!s.viewport||Math.abs(chart.clientWidth-s.viewport.width)>1||Math.abs(chart.clientHeight-s.viewport.height)>1))draw();};
-    window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,120);});
-    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,60);});observer.observe(chart);}
-    Promise.all([json('/static/assets/world_boundaries.geojson'),json('/static/assets/map_crosswalk.json')]).then(([geometry,crosswalk])=>{s.geometry=geometry;s.crosswalk=crosswalk;s.anchors=entityAnchors(geometry,d3);s.boundaryError=null;municipal?.setGeometry(geometry);draw();}).catch(()=>{s.boundaryError='The boundary layer could not be loaded. Source values remain in the table.';markStatus(s.boundaryError,true);chart.setAttribute('aria-busy','false');renderTable();});
-    loadData();
-    return {select(id){const action=linkedSelection(s,id,entities);if(action==='reload'){if($('map-country-filter'))$('map-country-filter').value=s.country;fitPending=true;loadData();}else if(action==='render')updateSelected();},refresh:loadData,resize};
+    return {
+      resize: ensureSize,
+      // From the country profile: a country's municipalities, or a region's countries.
+      show(id) {
+        ensureSize();
+        if (groupsById.has(id)) { chooseGroup(id); return; }
+        if (!entities.has(id)) return;
+        if (!C.outputAvailable(s.output, 'municipal')) { chooseCountry(id); return; }
+        push(); unpin();
+        Object.assign(s, {level: 'municipal', country: id, focus: null, selected: {kind: 'country', id, name: entities.get(id).name}});
+        syncControls();
+        refresh().then(() => flyTo(viewFor(s.municipal?.bounds || boundsForIds([id]) || WORLD)));
+      },
+      select(id) { if (s.level === 'national' && entities.has(id)) { s.selected = {kind: 'country', id, name: entities.get(id).name}; paint(); syncControls(); } },
+      state: () => ({...s}),
+    };
   }
-  if(typeof window!=='undefined')window.SPOTMap={create};
-  if(typeof module!=='undefined'&&module.exports)module.exports={symbolRadius,markerScale,thirds,classIndex,metricForBasis,entityAnchors,atlasRows,scopeRows,memberIndex,displayGeometry,linkedSelection};
+
+  const api = {create, fitBounds, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  if (typeof window !== 'undefined') window.SPOTMap = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

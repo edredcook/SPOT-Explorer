@@ -1,6 +1,6 @@
 # SPOT Explorer
 
-A public, read-only explorer for the released SPOT MFA V1.4.1-G-0426 baseline results for model year 2020. Maps, five-source profiles, rankings, relationships, country details and comparisons occupy separate analysis tabs. All views use the saved release; this stage does not run the model or accept uploaded data. Invitation-only accounts are separate from public chart access.
+A public, read-only explorer for the released SPOT MFA V1.4.1-G-0426 baseline results for model year 2020. Five tabs hold the analysis: Maps, Country profile, Compare, Relationships and Data. All views use the saved release; this stage does not run the model or accept uploaded data. Invitation-only accounts are separate from public chart access, and an optional download form (off by default) can ask for contact details before file downloads.
 
 ## Run locally
 
@@ -46,6 +46,22 @@ A password reset changes the shared Supabase identity password, so it also chang
 
 Keep public signup and anonymous sign-in disabled on the shared provider. Never paste keys into source, chat, logs or downloaded handovers. `.env.example` contains placeholders only; the app reads environment variables rather than loading that file automatically. Run **one web worker** while sessions use the memory vault; a shared session store is needed before scaling to multiple workers/instances. Account responses are private and not cached; provider access/refresh tokens remain server-side. Unconfigured accounts fail closed while public results continue working. See [Supabase account configuration (year not stated; accessed 2026)](https://supabase.com/docs/guides/auth/general-configuration) and [server-owned user metadata (year not stated; accessed 2026)](https://supabase.com/docs/guides/auth/users).
 
+## Download form (optional)
+
+Charts, tables and the map are always open. When the form is switched on, the first file download in a browser (`/api/download`, `/api/snapshot`, `/api/municipal/download`) asks for a name, email address, organisation and how the data will be used, with an optional sector and an opt-in for release emails. There is no password. A signed, HttpOnly cookie then lets that browser download freely for 400 days, and each download is logged against the registration.
+
+The form only appears when all of these hold:
+
+- `SPOT_DOWNLOAD_FORM=1` is set on the service.
+- `SPOT_SUPABASE_URL` and `SPOT_SUPABASE_SECRET_KEY` are set (the same server-side values the account layer uses).
+- The tables `public.spot_download_registrations` and `public.spot_download_events` exist. Create them with `supabase/migrations/20261130160000_spot_download_registrations.sql`. RLS is on and only the service role can read or write them; they are separate from every COP31 table and do not touch Supabase Auth.
+
+If Supabase is unavailable, the form is skipped or the download goes ahead anyway with a one-day cookie, so an outage never blocks the data. Registration posts must come from the site's own origin and are rate-limited per address. Release emails carry a signed unsubscribe link (`/downloads/unsubscribe`). The owner can see registrations and download counts at `/admin/downloads` and export them at `/admin/downloads.csv`.
+
+Set a fixed `SPOT_SESSION_SECRET` before switching the form on: the download cookie and unsubscribe links are signed with it, so a generated per-process secret would ask people to fill in the form again after every restart and break older unsubscribe links.
+
+`/privacy` explains what is collected and why. Set `SPOT_PRIVACY_CONTACT` to the contact address the notice should name; the retention period in `web/privacy.html` should be confirmed before the form is switched on.
+
 ## Public API
 
 All routes are read-only. Invalid selectors, unknown query arguments and repeated query arguments return HTTP 400 with `{"error":{"code":"invalid_query","message":"..."}}`.
@@ -54,6 +70,10 @@ All routes are read-only. Invalid selectors, unknown query arguments and repeate
 | --- | --- |
 | `/healthz` | Readiness status |
 | `/api/meta` | Release, entities, metric definitions, units and statistics |
+| `/api/values?level=national&family=outputs&metric=plas_em` | Every released statistic (mean, 5th, quartiles, median, 95th) for one metric, for all countries or, with `level=regional&scheme=UN%20Region`, for the released group values with their member IDs |
+| `/api/search?q=lagos` | Countries, regions and municipalities by name (2 to 80 characters), exact matches first |
+| `/api/municipal/unit?id=NGA.25_1` | One municipality's released values for every output |
+| `/api/municipal/download?country=NGA` | CSV of every municipality and output for one country |
 | `/api/profile?entity=IND` | One entity's country profile |
 | `/api/map?basis=total&statistic=Mean` | All national plastic-emissions values and their released 5th/median/95th summaries |
 | `/api/atlas?statistic=Mean` | All national entity metadata and all 68 released output metrics, with mean, median and 5th/95th summaries |
@@ -112,17 +132,20 @@ The matching municipal GIS member comes from the [SPOT release (2026)](https://d
 
 ## Analysis views
 
-- **Country shading:** a single metric, including native per-person rates and percentages.
-- **Proportional circles:** one circle per SPOT reporting entity; circle area follows its value. Multipart countries do not produce repeated statistical observations.
-- **Emission composition:** country pies split mean plastic emissions into debris and openly burned plastic. Pie area follows the selected total or native per-person amount. This view uses means because marginal medians and percentiles do not generally add to the median or percentile of a total.
-- **Collection and emissions:** a nine-colour map combines country thirds of collection service coverage and plastic emissions per person. Numeric class bounds appear in the key. These are display groups, not performance targets or significance tests.
-- **Relationships:** selectable country scatterplots, income/region filters, exact source units, log axes, area-scaled bubbles, source-value tooltips and a numerical table/CSV. Presets compare collection with emissions, plastic generation with emissions, debris with burning, and total emissions with emissions per person.
-- **Sources:** six-country comparisons of litter, uncollected waste, collection, disposal and recycling. Total views use each native origin mean. Additive source shares divide source means by the native total mean. Origin emissions per person are derived as source mean tonnes/year times 1,000 divided by the supplied population; the native total per-person mean is retained separately. These calculations are labelled in the table and CSV. Stacked and separate bars use means; marginal medians and percentile bounds are not stacked. The complete 246-country list is available for selection.
-- **Rankings:** total versus native per-person plastic emission ranks, or native emissions as a percentage of plastic waste generated (`plas_em_pct_pwg`). The percentage already includes multiplication by 100 and summarizes draw-level ratios; it is not recomputed from displayed mean masses. Mean/median, peer filters, a top-N slider and country highlighting are available. Exact ties use competition ranks (1, 1, 3); cutoff ties are retained. CSV/table include all 246 entities, native values and bounds, global ranks, within-filter ranks and explicit filter flags. Ranks order central estimates, not statistical certainty.
+The layout follows Josh's review of the October site (amendment proposal, 30 November 2026).
+
+- **Maps:** one Web Mercator projection at every level (regional, national, municipal). The side panel holds only *where* (level, grouping, place) and *what* (one entry per output, with a separate Unit menu for total, per person, share or percentage). Search, layers and zoom sit on the map as an icon stack. Layers chooses country shading, proportional circles, debris/burned pies or the collection-and-emissions bivariate view. Hovering shows a popup with the mean and the 5th to 95th range; clicking pins it with small charts and a link to the profile.
+- **Country profile:** countries and released regional groups. Key figures with ranks (waste and plastic waste generated per person, collection coverage, controlled disposal, SDG 11.6.1, plastic emissions, largest source, highest-emitting municipality by total and per person). Three views:
+  - *Waste flows:* a Sankey of mean MSW flows, resolved at the main stages, in the SHAPE/COP31 style. Means add exactly at every split.
+  - *Material flows:* a simplified MFA where line width follows each flow's mean and every label gives the mean and the 5th to 95th range. The plastic view draws flows that are not released as dashed grey lines rather than inventing values.
+  - *Sources:* the five emission sources as debris and openly burned bars, following Fig. 4 of the 2024 Nature paper, in mass or per person. Per-person source values are calculated (source mean × 1,000 ÷ population) and labelled as such; they are means only.
+- **Compare:** chosen places (up to 12 countries or groups) or a ranking of all countries with top-N, order, region and income filters. Each row shows the mean, median, quartiles and 5th to 95th range. Exact ties use competition ranks (1, 1, 3). Ranks order central estimates, not statistical certainty.
+- **Relationships:** a smaller scatterplot with four presets (generation against emissions by default), per-axis output and unit menus, and further options (log axes, colour, size, filters, find) folded away.
+- **Data:** links to the full Zenodo release, the code on GitHub and the Nature paper, plus the site's own extracts (one country's values, one country's municipalities, a country snapshot). The Cite box uses Zenodo's suggested citation, with BibTeX, CSL, DataCite and CFF exports.
+
+Values are rounded for display only: masses to the nearest tonne, rates and percentages to two decimal places. Exact zeros show as 0, tiny non-zero values as ≈ 0, and missing values as Unavailable. Downloads keep full precision.
 
 These views describe cross-sectional model results for 2020. They do not provide a trend or independent evidence of causation. Associations can reflect shared model inputs and model structure. Waste-generation rates retain their native kg/person/day units; emission rates retain kg/person/year. No time sequence or annualisation is invented for display. Region and income labels remain the classifications supplied with this release; the classification year of its output income labels is not stated.
-
-Further views supported by the release include rigid/flexible plastic-format comparisons, people without collection (`people_no_col`), and a derived relative 5th–95th interval width. An interval-width view would show modelled dispersion, not accuracy or a confidence score. Rigid/flexible labels describe plastic formats, not polymer categories. A separately developed Sankey can be integrated as another tab.
 
 The map selection follows [Datawrapper's map guidance (2018)](https://www.datawrapper.de/blog/choroplethmaps): rate-based shading, symbols for absolute quantities, and scatterplots to inspect relationships. The concepts are implemented locally using the existing source bundle and map geometry.
 
@@ -148,10 +171,10 @@ The site serves saved baseline data. It has no project accounts, upload service,
 
 ## Interface style
 
-The 15 October 2026 map revision follows the supplied SHAPE Foundation brand guidelines (November 2025, typography and colour pages 17–19) and the reviewed COP31-MFA chart controls. Poppins is served locally, with Arial and sans serif fallbacks. The interface uses dark teal, cream, turquoise and amber from that reference while retaining SPOT's own name and identity. Font and D3 licence notices are packaged beside the local assets under `web/vendor/`.
+The 15 October 2026 map revision follows the supplied SHAPE Foundation brand guidelines (November 2025, typography and colour pages 17–19) and the reviewed COP31-MFA chart controls. Poppins is served locally, with Arial and sans serif fallbacks. Since the 30 November 2026 revision the interface uses the SPOT logo palette (orange #F8941C, yellow #F3CE2F, green #5D9844, blues #58A9DC and #698DBF, magenta #B84C97, lilac #C9B1D5), with darker inks of the same hues for text so contrast stays above WCAG AA. The map ramp runs from pale yellow through orange and magenta to aubergine. Font and D3 licence notices are packaged beside the local assets under `web/vendor/`.
 
-The zoom slider changes the map view only. The source release contains one modelled year, 2020, so the interface does not interpolate a time series. Country searches and the numerical map table provide alternatives to pointer interaction and access to reporting entities without a displayed boundary. Numerical estimates, units and missing values are independent of the colour scale and zoom level.
+The zoom buttons and mouse wheel change the map view only. The source release contains one modelled year, 2020, so the interface does not interpolate a time series. Country searches and the numerical map table provide alternatives to pointer interaction and access to reporting entities without a displayed boundary. Numerical estimates, units and missing values are independent of the colour scale and zoom level.
 
-On 16 October 2026, Ed requested a content-first analysis workspace: no straplines, promotional headlines or decorative footnotes; one analysis at a time in tabs, following the COP31-MFA arrangement. Plain chart titles, metric labels, years and units remain visible. Methods, sources and detailed qualifications stay in dedicated dialogs or data views. The separate Sankey concept can become another analysis tab when its data contract and implementation are ready.
+On 16 October 2026, Ed requested a content-first analysis workspace: no straplines, promotional headlines or decorative footnotes; one analysis at a time in tabs, following the COP31-MFA arrangement. Plain chart titles, metric labels, years and units remain visible. Methods, sources and detailed qualifications stay in dedicated dialogs or data views. The Sankey and simplified material flow diagram now sit in the Country profile.
 
 Implementation references checked 15 October 2026: [Flask 3.1.3](https://pypi.org/project/Flask/3.1.3/), [Gunicorn 26.2.0](https://pypi.org/project/gunicorn/26.2.0/), [Render Blueprint specification](https://render.com/docs/blueprint-spec), [GitHub checkout](https://github.com/actions/checkout), [GitHub setup-python](https://github.com/actions/setup-python).

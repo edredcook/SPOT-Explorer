@@ -212,6 +212,26 @@ class MunicipalStore:
                     'area': area, 'statistic': statistic, 'metrics': [metric for metric in index['metrics'] if metric['id'] in selected],
                     'unit_count': len(rows), 'total_units': entry['units'], 'rows': rows}
 
+    def names(self, country_id):
+        """Native IDs, names and first-level areas, without the cached country.
+
+        Used to build the site-wide place search once. Values are not read.
+        """
+        with self._lock:
+            entry = next((row for row in self._index()['countries'] if row['id'] == country_id), None)
+            if entry is None:
+                raise KeyError('Select a recognised country or territory.')
+            if self._indexed():
+                rows = self._decode_index_blob(self._index_query(
+                    'SELECT payload, sha256, json_bytes FROM countries WHERE country_id=?', (country_id,)))
+            else:
+                blob = (self.root / entry['file']).read_bytes()
+                if hashlib.sha256(blob).hexdigest() != entry['sha256']:
+                    raise MunicipalDataError('Municipal country checksum failed.')
+                rows = json.loads(gzip.decompress(blob))['rows']
+            return [{'id': row['id'], 'name': row['name'], 'admin_names': list(row['admin_names'])}
+                    for row in rows]
+
     def members(self, country_id, area=None):
         with self._lock:
             data, entry, _ = self._select(country_id, ['plas_em'], 'Mean', area)

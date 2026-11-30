@@ -100,8 +100,12 @@
     const palette=new Uint32Array(ids.length+1),byId=new Map(rows.map(row=>[row.id,row])),ramp=options.d3.interpolateRgbBasis(RAMP);
     ids.forEach((id,index)=>{
       const row=byId.get(id);if(!row)return;
-      let colour=unitColour(options.value(row),options.maximum,ramp,options.d3.rgb);
-      if(id===options.selected)colour=colour.map((channel,i)=>Math.round(channel+(SELECTED[i]-channel)*SELECTED_ALPHA));
+      // A caller may supply its own colour (for example the site's scale);
+      // otherwise the server renderer's log1p ramp is used.
+      let colour=options.colour?options.colour(row):unitColour(options.value(row),options.maximum,ramp,options.d3.rgb);
+      if(!colour)return;
+      const tint=options.selectedColour||SELECTED;
+      if(id===options.selected)colour=colour.map((channel,i)=>Math.round(channel+(tint[i]-channel)*SELECTED_ALPHA));
       palette[index+1]=pack(...colour);
     });
     return palette;
@@ -243,6 +247,26 @@
       setPalette(next){palette=next;paletteVersion++;idle=false;invalidate();},
       setSelection(index){const next=Number.isInteger(index)&&index>0?index:0;if(next===selected)return;selected=next;for(const [key,entry]of outlines)if(entry.unit!==selected){entry.controller?.abort();entry.bitmap?.close?.();outlines.delete(key);}idle=false;update();},
       update,invalidate,
+      // Which unit (1-based position in the tileset's ID list) is drawn at a
+      // CSS pixel of the map, read from tiles already loaded; 0 if none.
+      unitAt(px,py){
+        const current=view();if(!current)return 0;
+        const pick=(entry,rect,x0,y0,size)=>{const fx=(px-rect.left)/rect.size,fy=(py-rect.top)/rect.size;const ix=Math.min(TILE-1,Math.max(0,Math.floor(x0+fx*size))),iy=Math.min(TILE-1,Math.max(0,Math.floor(y0+fy*size)));return entry.index[iy*TILE+ix]||0;};
+        for(const t of current.list){
+          const rect=tileRect(current.camera,t.z,t.x,t.y);
+          if(px<rect.left||py<rect.top||px>=rect.left+rect.size||py>=rect.top+rect.size)continue;
+          const entry=tiles.get(tileKey(t.z,t.wx,t.y));
+          if(entry?.state==='ready')return pick(entry,rect,0,0,TILE);
+          if(entry?.state==='empty')return 0;
+          for(let dz=1;dz<=Math.min(t.z,8);dz++){
+            const f=2**dz,ax=Math.floor(t.x/f),ay=Math.floor(t.y/f),n=2**(t.z-dz),ancestor=tiles.get(tileKey(t.z-dz,((ax%n)+n)%n,ay));
+            if(ancestor?.state==='ready'){const size=TILE/f;return pick(ancestor,rect,(t.x-ax*f)*size,(t.y-ay*f)*size,size);}
+            if(ancestor?.state==='empty')return 0;
+          }
+          return 0;
+        }
+        return 0;
+      },
       stats(){const count=map=>[...map.values()].reduce((sum,entry)=>{sum[entry.state||'queued']=(sum[entry.state||'queued']||0)+1;return sum;},{});const current=view();return {zoom:current?.z??null,fetchZoom,needed:current?.list.length||0,inFlight,tiles:count(tiles),outlines:count(outlines)};},
       destroy(){destroyed=true;reset();if(frame!==null)cancelAnimationFrame(frame);frame=null;canvas.remove();},
     };
