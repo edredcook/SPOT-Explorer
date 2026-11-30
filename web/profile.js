@@ -47,7 +47,7 @@
         </div>
         <div id="pv-flows" role="tabpanel" aria-labelledby="pt-flows" class="profile-view">
           <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(edition)}</span></div>
-          <p class="view-note">Band widths are proportional to the mean mass. Each band ends where its waste reaches a final fate.</p>
+          <p class="view-note">Band widths are proportional to the mean mass. Every band ends at a final fate, listed from best at the top to worst at the bottom. Press Play to follow the waste stage by stage, or pick a fate to trace its routes.</p>
           <div id="profile-sankey" class="chart-box"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">Median</th><th scope="col" class="number">95th</th><th scope="col" class="number">% of generated</th></tr></thead><tbody id="profile-sankey-table"></tbody></table></div></details>
         </div>
@@ -177,8 +177,10 @@
 
     // ---------- charts ----------
     const cell = v => finite(v) ? Math.round(v).toLocaleString('en-GB') : '–';
+    let flowChart = null;
     function drawFlows() {
-      const rows = K.sankey($('profile-sankey'), s.profile, {name: nameOf(s.id)});
+      flowChart = flowChart || window.SPOTSankey.mount($('profile-sankey'), {edition});
+      const rows = flowChart.update(s.profile, {key: s.id, name: nameOf(s.id)});
       $('profile-sankey-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.id)}</td><td class="number">${cell(r.stats.mean)}</td><td class="number">${cell(r.stats.p5)}</td><td class="number">${cell(r.stats.median)}</td><td class="number">${cell(r.stats.p95)}</td><td class="number">${esc(C.format(r.share, 'pct'))}</td></tr>`).join('');
     }
     function drawMFA() {

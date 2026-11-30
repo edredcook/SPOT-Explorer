@@ -55,91 +55,6 @@
       '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources);
   }
 
-  // ---------- Sankey of municipal solid waste ----------
-  const SANKEY = [
-    {id: 'P1', label: 'MSW generated', colour: COLOURS.ink},
-    {id: 'P2', parent: 'P1', label: 'Uncollected litter', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P4', parent: 'P1', label: 'Uncollected waste', colour: COLOURS.uncollected},
-    {id: 'P5', parent: 'P1', label: 'Collected', colour: COLOURS.collected},
-    {id: 'P20', parent: 'P4', label: 'Left unburned', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P21', parent: 'P4', label: 'Openly burned', colour: COLOURS.burned, end: 'Openly burned'},
-    {id: 'P6', parent: 'P5', label: 'Lost from collection', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P8', parent: 'P5', label: 'Sent to disposal', colour: COLOURS.collected},
-    {id: 'P9', parent: 'P5', label: 'Sent to treatment or recovery', colour: COLOURS.recovered},
-    {id: 'P11', parent: 'P8', label: 'Controlled disposal', colour: COLOURS.managed, end: 'Managed'},
-    {id: 'P16', parent: 'P8', label: 'Uncontrolled, not burned', colour: COLOURS.uncontrolled},
-    {id: 'P17', parent: 'P8', label: 'Uncontrolled, openly burned', colour: COLOURS.burned, end: 'Openly burned'},
-    {id: 'P12i', parent: 'P9', label: 'Composting and AD', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P12ii', parent: 'P9', label: 'Incineration', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P14', parent: 'P9', label: 'Informal recycling collection', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P15', parent: 'P9', label: 'Formal recycling collection', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P18', parent: 'P16', label: 'Retained at the site', colour: COLOURS.uncontrolled, end: 'Retained at uncontrolled sites'},
-    {id: 'P19', parent: 'P16', label: 'Released from the site', colour: COLOURS.debris, end: 'Released as debris'},
-  ];
-  const FATES = [['Managed', COLOURS.recovered], ['Retained at uncontrolled sites', COLOURS.uncontrolled], ['Openly burned', COLOURS.burned], ['Released as debris', COLOURS.debris]];
-
-  function sankey(container, profile, options = {}) {
-    const nodes = SANKEY.map(n => ({...n, s: stat(profile, 'processes', n.id)}));
-    const byId = new Map(nodes.map(n => [n.id, n]));
-    if (!nodes.every(n => finite(n.s.mean)) || !(byId.get('P1').s.mean > 0)) { empty(container, 'The complete waste flow is not available for this place.'); return; }
-    const total = byId.get('P1').s.mean;
-    nodes.forEach(n => { n.children = nodes.filter(c => c.parent === n.id); n.depth = n.parent ? byId.get(n.parent).depth + 1 : 0; });
-    const width = Math.max(320, container.clientWidth || 900), narrow = width < 640;
-    const columns = 5, nodeW = 12, labelW = narrow ? 0 : 168, left = 8, right = labelW + 8;
-    const step = (width - left - right - nodeW) / (columns - 1);
-    const plotH = narrow ? 360 : 430, gap = 10, k = (plotH - gap * 7) / total;
-    // Children start level with their parent; groups never overlap.
-    for (let d = 0; d < columns; d++) {
-      let bottom = 0;
-      const column = nodes.filter(n => n.depth === d);
-      for (const n of column) n.h = Math.max(1, n.s.mean * k);
-      if (d === 0) { column[0].y = 34; continue; }
-      const parents = nodes.filter(n => n.depth === d - 1);
-      for (const parent of parents) {
-        let y = Math.max(parent.y, bottom ? bottom + gap * 1.6 : 0);
-        for (const child of parent.children) { child.y = y; y += child.h + gap; }
-        if (parent.children.length) bottom = y - gap;
-      }
-    }
-    nodes.forEach(n => { n.x = left + n.depth * step; });
-    const height = Math.max(...nodes.map(n => n.y + n.h)) + 44;
-    const svg = d3.create('svg').attr('viewBox', `0 0 ${width} ${height}`).attr('class', 'sankey-chart').attr('role', 'img')
-      .attr('aria-label', `Where municipal solid waste goes in ${options.name || 'this place'}: mean tonnes per year, 2020. The table below lists every flow.`);
-    const linkG = svg.append('g'), nodeG = svg.append('g'), labelG = svg.append('g');
-    for (const parent of nodes) {
-      let offset = parent.y;
-      for (const child of parent.children) {
-        const x0 = parent.x + nodeW, x1 = child.x, y0 = offset, y1 = child.y, h = child.h, mid = (x0 + x1) / 2;
-        linkG.append('path').attr('class', 'sankey-link').attr('fill', child.colour).attr('fill-opacity', .38)
-          .attr('d', `M${x0},${y0}C${mid},${y0} ${mid},${y1} ${x1},${y1}L${x1},${y1 + h}C${mid},${y1 + h} ${mid},${y0 + h} ${x0},${y0 + h}Z`)
-          .append('title').text(`${child.label}: ${tonnes(child.s.mean)} a year (mean); 5th to 95th percentile ${range(child.s)}`);
-        offset += h;
-      }
-    }
-    nodeG.selectAll('rect').data(nodes).join('rect').attr('x', n => n.x).attr('y', n => n.y).attr('width', nodeW).attr('height', n => n.h)
-      .attr('fill', n => n.colour).append('title').text(n => `${n.label}: ${tonnes(n.s.mean)} a year (mean); 5th to 95th percentile ${range(n.s)}`);
-    // Labels to the right of each node, nudged apart within a column.
-    if (!narrow) for (let d = 0; d < columns; d++) {
-      let last = -Infinity;
-      for (const n of nodes.filter(m => m.depth === d)) {
-        const y = Math.max(n.y + n.h / 2, last + 27); last = y;
-        const t = labelG.append('text').attr('x', n.x + nodeW + 6).attr('y', y - 3).attr('class', 'sankey-label');
-        t.append('tspan').text(n.label);
-        labelG.append('text').attr('x', n.x + nodeW + 6).attr('y', y + 11).attr('class', 'sankey-value')
-          .text(`${tonnes(n.s.mean)} · ${C().format(n.s.mean / total * 100, 'pct')}%`);
-      }
-    }
-    labelG.append('text').attr('x', left).attr('y', 12).attr('class', 'sankey-stage').text('Generation');
-    ['Collection', 'First destination', 'Treatment and disposal', 'Uncontrolled sites'].forEach((label, i) =>
-      labelG.append('text').attr('x', left + (i + 1) * step).attr('y', 12).attr('class', 'sankey-stage').text(narrow ? '' : label));
-    container.replaceChildren(svg.node());
-    const legend = document.createElement('ul'); legend.className = 'chart-legend';
-    legend.innerHTML = FATES.map(([label, colour]) => `<li><i style="background:${colour}"></i>${esc(label)}</li>`).join('') +
-      `<li><i style="background:${COLOURS.collected}"></i>Collected, in transit</li><li><i style="background:${COLOURS.uncollected}"></i>Uncollected</li>`;
-    container.prepend(legend);
-    return nodes.map(n => ({id: n.id, label: n.label, stats: n.s, share: n.s.mean / total * 100}));
-  }
-
   // ---------- Simplified material flow analysis ----------
   // Fixed layout: environmental sinks along the top, managed fates on the
   // right. Each flow: [process id(s), from, to, label, route, [sx, sy], [tx, ty], [label x, y]].
@@ -314,7 +229,7 @@
     return parts;
   }
 
-  const api = {stat, sumMeans, tonnes, emissionMix, sankey, mfa, sources, sourceLegend, donut, sourceParts, COLOURS, SANKEY, MSW_FLOWS, PLASTIC_FLOWS};
+  const api = {stat, sumMeans, tonnes, emissionMix, mfa, sources, sourceLegend, donut, sourceParts, COLOURS, MSW_FLOWS, PLASTIC_FLOWS};
   if (typeof window !== 'undefined') window.SPOTCharts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
