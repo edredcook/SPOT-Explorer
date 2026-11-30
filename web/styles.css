@@ -196,8 +196,10 @@ textarea{width:100%;resize:vertical}
 .bv-cell{height:20px;border-radius:2px}
 .bv-x{text-align:center;writing-mode:horizontal-tb;color:var(--muted)}
 .bv-y{text-align:right;padding-right:4px;color:var(--muted)}
-.map-attribution{position:absolute;right:8px;bottom:6px;z-index:5;font-size:10px;color:#4b535c;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:4px}
+.map-attribution{position:absolute;right:8px;bottom:6px;z-index:5;max-width:calc(100% - 16px);font-size:10px;line-height:1.35;text-align:right;color:#4b535c;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:4px}
 .map-attribution:empty{display:none}
+/* Keep the base map credit clear of the legend (Esri asks that it is not covered). */
+.map-legend:has(~ .map-attribution:not(:empty)){bottom:30px}
 
 /* Country profile */
 /* The profile reads as a report page: white ground, a tinted header band,
@@ -414,6 +416,7 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .kpi-grid{grid-template-columns:minmax(0,1fr)}
   .form-grid{grid-template-columns:minmax(0,1fr)}
   .map-legend{width:calc(100% - 64px)}
+  .map-legend:has(~ .map-attribution:not(:empty)){bottom:44px}
   .map-popover{right:56px;width:auto;left:8px;max-width:none}
   .app-identity button,.app-identity a{padding:5px 6px}
   .profile-head{padding:14px}
