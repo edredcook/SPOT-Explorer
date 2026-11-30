@@ -110,7 +110,7 @@
       let offset = parent.y;
       for (const child of parent.children) {
         const x0 = parent.x + nodeW, x1 = child.x, y0 = offset, y1 = child.y, h = child.h, mid = (x0 + x1) / 2;
-        linkG.append('path').attr('class', 'sankey-link').attr('fill', child.colour).attr('fill-opacity', .38)
+        linkG.append('path').attr('class', 'sankey-link').attr('fill', child.colour).attr('fill-opacity', .56)
           .attr('d', `M${x0},${y0}C${mid},${y0} ${mid},${y1} ${x1},${y1}L${x1},${y1 + h}C${mid},${y1 + h} ${mid},${y0 + h} ${x0},${y0 + h}Z`)
           .append('title').text(`${child.label}: ${tonnes(child.s.mean)} a year (mean); 5th to 95th percentile ${range(child.s)}`);
         offset += h;
