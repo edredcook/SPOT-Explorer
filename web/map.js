@@ -361,10 +361,8 @@
     function statsTable(stats, spec) {
       const cell = v => esc(finite(v) ? C.format(v, spec.kind) : '–');
       if (stats.calculated) return '<p class="popup-note">Calculated from the released mean and population. The release has no percentiles for this unit.</p>';
-      const quartiles = finite(stats.q1) || finite(stats.q3);
       return stripSVG(stats) + '<table class="popup-table"><thead><tr><th>5th</th><th>25th</th><th>Median</th><th>75th</th><th>95th</th></tr></thead><tbody><tr><td>' +
-        [stats.p5, stats.q1, stats.median, stats.q3, stats.p95].map(cell).join('</td><td>') + '</td></tr></tbody></table>' +
-        (quartiles ? '' : '<p class="popup-note">Quartiles are not in the site’s municipal extract.</p>');
+        [stats.p5, stats.q1, stats.median, stats.q3, stats.p95].map(cell).join('</td><td>') + '</td></tr></tbody></table>';
     }
     function popupHTML(target, pinnedView) {
       const spec = s.spec, stats = target.stats, kind = target.kind;
@@ -380,7 +378,7 @@
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
         '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
         (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
-        body + '<p class="popup-edition">' + esc(edition) + '</p>' + (hint ? '<p class="popup-hint">' + esc(hint) + '</p>' : '') + actions;
+        body + (hint ? '<p class="popup-hint">' + esc(hint) + '</p>' : '') + actions;
     }
     function placePopup(x, y) {
       const w = popup.offsetWidth, h = popup.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight;
