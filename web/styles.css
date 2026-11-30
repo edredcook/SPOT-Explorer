@@ -117,6 +117,7 @@ textarea{width:100%;resize:vertical}
 .map-country-active{stroke:#232a33;stroke-width:1.4}
 .map-country-hover{stroke:#232a33;stroke-width:1.6}
 .map-country-selected{stroke:#232a33;stroke-width:2.2}
+.map-country.map-country-tiled{stroke:none}
 .map-symbol-outline{stroke:#fff;stroke-width:1}
 .map-symbol-selected .map-symbol-outline{stroke:#232a33;stroke-width:2.4}
 .map-tools{position:absolute;top:10px;right:10px;z-index:6;display:flex;flex-direction:column;gap:4px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
