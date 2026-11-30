@@ -94,7 +94,7 @@
     const incomeGroups = groupList('Income category').sort((a, b) => INCOME_ORDER.indexOf(a.name) - INCOME_ORDER.indexOf(b.name));
     const fill = (el, items) => el.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
     fill(filterRegion, [['all', 'All regions'], ...groupList('UN Region').sort(byName).map(g => [g.name, g.name])]);
-    fill(filterIncome, [['all', 'All income groups'], ...incomeGroups.map(g => [g.name, C.groupName(g)])]);
+    fill(filterIncome, [['all', 'All incomes'], ...incomeGroups.map(g => [g.name, C.groupName(g)])]);
     fill(schemeSelect, SCHEMES.filter(([scheme]) => groupList(scheme).length));
     const levelOf = id => entities.has(id) ? 'country' : {World: 'world', 'Income category': 'income'}[groups.get(id)?.scheme] || 'region';
     const picker = {level: 'country', region: 'all', income: 'all', scheme: 'UN Subregion', lastCountry: null};
