@@ -3,6 +3,8 @@
 An optional build-time index reads just the selected metric. It retains one
 country's metadata and one metric; the original verified country files remain
 the fallback when no index was prepared. No workbook is read at request time.
+Released 25th and 75th percentiles, when prepared, sit beside the partitions
+in data/municipal_quartiles: one ZIP per country, one JSON member per metric.
 """
 from __future__ import annotations
 
@@ -13,12 +15,14 @@ import json
 from pathlib import Path
 import sqlite3
 import threading
+import zipfile
 from contextlib import closing
 
 BASE = Path(__file__).resolve().parent
 EMPTY_AREA_ID = '__no_admin_1__'
 DISPLAY_STATISTICS = ('Mean', 'Median')
 INDEX_SCHEMA = 'spot-municipal-index/v1'
+QUARTILE_SCHEMA = 'spot-municipal-quartiles/v1'
 DEFAULT_INDEX = BASE / '.runtime' / 'municipal_values' / 'results.sqlite'
 
 
@@ -27,7 +31,7 @@ class MunicipalDataError(RuntimeError):
 
 
 class MunicipalStore:
-    def __init__(self, root: str | Path | None = None, *, cache_countries=1, index_path=None):
+    def __init__(self, root: str | Path | None = None, *, cache_countries=1, index_path=None, quartile_root=None):
         if cache_countries != 1:
             raise ValueError('This store retains one country to bound memory.')
         self.root = Path(root) if root else BASE / 'data' / 'municipal'
@@ -39,6 +43,9 @@ class MunicipalStore:
         self._index_checked = False
         self._has_metric_index = False
         self._metric_cache = None
+        self.quartile_root = Path(quartile_root) if quartile_root is not None else self.root.parent / 'municipal_quartiles'
+        self._quartile_manifest = None
+        self._quartile_country = None
 
     @property
     def available(self):
@@ -113,6 +120,52 @@ class MunicipalStore:
                 raise MunicipalDataError('Municipal metric index summary dimensions failed.')
             self._metric_cache = (metric, values)
         return self._metric_cache[1]
+
+    def _quartile_index(self):
+        """The quartile manifest, or None when quartiles were not prepared."""
+        if self._quartile_manifest is None:
+            path = self.quartile_root / 'manifest.json'
+            if not path.is_file():
+                self._quartile_manifest = False
+            else:
+                data = json.loads(path.read_bytes())
+                base = hashlib.sha256((self.root / 'manifest.json').read_bytes()).hexdigest()
+                if (data.get('schema') != QUARTILE_SCHEMA or data.get('base_manifest_sha256') != base or
+                        data.get('metric_ids') != self._index()['metric_ids']):
+                    raise MunicipalDataError('Municipal quartiles do not match the current release.')
+                self._quartile_manifest = data
+        return self._quartile_manifest or None
+
+    def _quartiles(self, country_id, metrics, ids):
+        """Released 25th/75th percentiles per metric, in partition row order, or None."""
+        index = self._quartile_index()
+        if index is None:
+            return None
+        if self._quartile_country is None or self._quartile_country[0] != country_id:
+            self._quartile_country = None
+            entry = next((row for row in index['countries'] if row['id'] == country_id), None)
+            if entry is None or Path(entry['file']).name != entry['file']:
+                raise MunicipalDataError('Municipal quartiles lack this country.')
+            blob = (self.quartile_root / entry['file']).read_bytes()
+            if hashlib.sha256(blob).hexdigest() != entry['sha256']:
+                raise MunicipalDataError('Municipal quartile checksum failed.')
+            try:
+                archive = zipfile.ZipFile(io.BytesIO(blob))
+                if json.loads(archive.read('ids.json')) != ids:
+                    raise MunicipalDataError('Municipal quartile units differ from the partitions.')
+            except (zipfile.BadZipFile, KeyError, ValueError) as exc:
+                raise MunicipalDataError('Municipal quartile data is invalid.') from exc
+            self._quartile_country = (country_id, archive)
+        archive, result = self._quartile_country[1], {}
+        for metric in metrics:
+            try:
+                value = json.loads(archive.read(metric + '.json'))
+            except (zipfile.BadZipFile, KeyError, ValueError) as exc:
+                raise MunicipalDataError('Municipal quartile data is invalid.') from exc
+            if not isinstance(value, dict) or any(len(value.get(key) or []) != len(ids) for key in ('q1', 'q3')):
+                raise MunicipalDataError('Municipal quartile dimensions failed.')
+            result[metric] = value
+        return result
 
     def metadata(self):
         with self._lock:
@@ -191,12 +244,15 @@ class MunicipalStore:
         return area is None or (row['admin_names'][0] or EMPTY_AREA_ID) == area
 
     @staticmethod
-    def _expand(row, positions, statistic):
+    def _expand(row, positions, statistic, quartiles=None, position_in_country=None):
         values = {}
         for metric, position in positions:
             mean, median, low, high = row['values'][position]
             values[metric] = {'value': mean if statistic == 'Mean' else median,
                               'mean': mean, 'median': median, 'low': low, 'high': high}
+            if quartiles is not None:
+                values[metric]['q1'] = quartiles[metric]['q1'][position_in_country]
+                values[metric]['q3'] = quartiles[metric]['q3'][position_in_country]
         return {'id': row['id'], 'name': row['name'], 'population': row['population'],
                 'admin_names': list(row['admin_names']), 'rural_share': row['rural_share'],
                 'urban_class_1': row['urban_class_1'], 'urban_class_2': row['urban_class_2'],
@@ -207,7 +263,9 @@ class MunicipalStore:
             data, entry, positions = self._select(country_id, metric_ids, statistic, area)
             index = self._index()
             selected = {metric for metric, _ in positions}
-            rows = [self._expand(row, positions, statistic) for row in data['rows'] if self._matches(row, area)]
+            quartiles = self._quartiles(country_id, [metric for metric, _ in positions], [row['id'] for row in data['rows']])
+            rows = [self._expand(row, positions, statistic, quartiles, i)
+                    for i, row in enumerate(data['rows']) if self._matches(row, area)]
             return {'release': index['release'], 'country_id': country_id, 'country': {'id': country_id, 'name': entry['name']},
                     'area': area, 'statistic': statistic, 'metrics': [metric for metric in index['metrics'] if metric['id'] in selected],
                     'unit_count': len(rows), 'total_units': entry['units'], 'rows': rows}
