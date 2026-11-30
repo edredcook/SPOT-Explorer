@@ -1,34 +1,51 @@
-/* Animated "Where the waste goes" chart (web/sankey.js). Text and colours come
-   from the tokens and .sankey-* classes in styles.css, so themes restyle it. */
-.spot-sankey{position:relative}
-.sk-player{display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px;margin:10px 0 2px}
-.sk-counter{display:flex;align-items:baseline;gap:12px;flex:1 1 340px;min-width:0;min-height:48px}
-.sk-big{font-size:40px;line-height:1.05;font-weight:600;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.sk-big-note{font-size:12px;line-height:1.45;color:var(--muted);max-width:48ch}
-.sk-controls{display:flex;align-items:center;gap:12px;flex:1 1 360px;min-width:0}
-.sk-play{min-width:76px;min-height:34px;padding:6px 14px;border:1px solid var(--ink);border-radius:6px;background:var(--ink);color:#fff;font-size:12px;font-weight:600}
+/* "Where the waste goes" (web/sankey.js), laid out like the SHAPE explorer:
+   options on the left, a large stage counter, a framed plot and a key below.
+   Colours and text come from the site tokens, so themes restyle it. */
+.spot-sankey{--sk-transit:color-mix(in srgb,var(--ink) 62%,#fff);--sk-uncollected:var(--ink);margin-top:10px}
+.spot-sankey [hidden]{display:none!important}
+.sk-layout{display:grid;grid-template-columns:210px minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.sk-selectors{display:flex;flex-direction:column;gap:14px;min-width:0;padding:18px;background:var(--panel);border-right:1px solid var(--line)}
+.sk-field{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:600;color:var(--muted)}
+.sk-field select{min-height:38px;font-size:12px;font-weight:400;color:var(--ink)}
+.sk-reset{align-self:flex-start;min-height:26px;padding:0;border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.sk-sidebar-note{font-size:11px;line-height:1.55;color:var(--muted)}
+.sk-display{position:relative;min-width:0;padding:16px 18px 16px}
+.sk-context{font-size:12px;line-height:1.5;color:var(--muted);margin-bottom:6px;overflow-wrap:anywhere}
+.sk-time{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}
+.sk-counter{display:flex;align-items:baseline;gap:12px;flex:1 1 320px;min-width:0;min-height:54px}
+.sk-big{font-size:46px;line-height:1.05;font-weight:600;letter-spacing:-.04em;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sk-big-note{font-size:12px;line-height:1.5;color:var(--muted);max-width:52ch}
+.sk-play{min-width:78px;min-height:36px;padding:7px 15px;border:1px solid var(--ink);border-radius:7px;background:var(--ink);color:#fff;font-size:12px;font-weight:600}
 .sk-play:hover{opacity:.86}
-.sk-range{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:11px;color:var(--muted);white-space:nowrap}
+.sk-range{display:flex;align-items:center;gap:12px;margin:8px 0 4px;font-size:11px;color:var(--muted);white-space:nowrap}
 .sk-range input{flex:1;min-width:90px;min-height:0;padding:0;border:0;background:none;accent-color:var(--ink)}
-.sk-legend{align-items:center;margin:8px 0 4px}
-.sk-legend-title{font-size:11px;font-weight:600;color:var(--muted)}
-.sk-fate{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px 2px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:inherit;color:inherit}
-.sk-fate:hover{border-color:var(--line-strong);background:var(--panel)}
-.sk-fate[aria-pressed="true"]{border-color:var(--ink);background:#fff;font-weight:600}
-.sk-plot{overflow-x:auto;overscroll-behavior-x:contain}
-.sk-plot svg{min-width:760px}
-.sk-rule{stroke:var(--line);stroke-width:1}
-.sankey-stage{transition:opacity .25s}
-.sankey-stage.is-ahead{opacity:.35}
-.sankey-link{fill-opacity:.56;transition:fill-opacity .2s}
-.sankey-link.is-faded{fill-opacity:.07}
-.sankey-link:hover{fill-opacity:.75}
+.sk-summary{font-size:12px;margin:8px 0 10px}
+.sk-plot{overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
+.sk-plot svg{min-width:720px}
+.sk-rule{stroke:var(--line-strong);stroke-width:1}
+.spot-sankey .sankey-stage{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;fill:var(--ink);transition:opacity .25s}
+.spot-sankey .sankey-stage.is-ahead{opacity:.3}
+.spot-sankey .sankey-label{font-size:11.5px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.spot-sankey .sankey-value{font-size:10.5px;font-weight:400;fill:var(--muted);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;font-variant-numeric:tabular-nums}
+.spot-sankey .sankey-link{fill-opacity:.58;transition:fill-opacity .2s}
+.spot-sankey .sankey-link.is-faded{fill-opacity:.075}
+.spot-sankey .sankey-link:hover{fill-opacity:.78}
 .sk-node,.sk-label{transition:opacity .25s}
 .sk-node.is-faded,.sk-label.is-faded{opacity:.22}
 .sk-label.is-ahead{opacity:0}
 .sk-final{cursor:pointer}
-.sk-tooltip{position:absolute;z-index:5;pointer-events:none;max-width:min(320px,88%);padding:9px 11px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;box-shadow:var(--shadow);font-size:12px;line-height:1.5;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
-.sk-actions{display:flex;justify-content:flex-end;margin-top:6px}
-.sk-actions .secondary-button{min-height:32px;padding:5px 11px;font-size:12px}
-@media (max-width:640px){.sk-big{font-size:32px}.sk-counter{flex-direction:column;gap:2px}.sk-range span{display:none}}
-@media (prefers-reduced-motion:reduce){.sankey-stage,.sankey-link,.sk-node,.sk-label{transition:none}}
+.sk-key{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 8px;font-size:11px;color:var(--muted)}
+.sk-key li{display:inline-flex;align-items:center;gap:7px}
+.sk-key i{display:inline-block;width:26px;height:9px;border-radius:1px;opacity:.85}
+.sk-caption{font-size:11px;line-height:1.6;color:var(--muted);max-width:110ch}
+.sk-exports{display:flex;gap:8px;margin-top:12px}
+.sk-exports button{min-height:34px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;font-size:12px}
+.sk-exports button:hover{background:var(--panel)}
+.sk-tooltip{position:absolute;z-index:5;pointer-events:none;max-width:min(320px,88%);padding:10px 12px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;box-shadow:var(--shadow);font-size:12px;line-height:1.55;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
+@media (max-width:900px){
+  .sk-layout{grid-template-columns:minmax(0,1fr)}
+  .sk-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;border-right:0;border-bottom:1px solid var(--line);padding:14px}
+  .sk-sidebar-note{grid-column:1/-1}
+}
+@media (max-width:640px){.sk-big{font-size:36px}.sk-counter{flex-direction:column;gap:2px}.sk-range span{display:none}.sk-display{padding:12px}}
+@media (prefers-reduced-motion:reduce){.spot-sankey .sankey-stage,.spot-sankey .sankey-link,.sk-node,.sk-label{transition:none}}

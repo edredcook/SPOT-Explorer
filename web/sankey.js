@@ -10,13 +10,14 @@
   const NS = 'http://www.w3.org/2000/svg';
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const STAGES = ['Generation', 'Collection', 'First destination', 'Uncontrolled sites', 'Final fate'];
-  // Colours are stylesheet tokens, so site themes restyle the chart.
+  // Colours are stylesheet tokens, so site themes restyle the chart. Waste in
+  // transit is neutral; colour marks where it ends up.
   const NODES = [
-    {id: 'gen', stage: 0, label: 'MSW generated', process: 'P1', colour: '--ink'},
-    {id: 'collected', stage: 1, label: 'Collected', process: 'P5', colour: '--blue'},
-    {id: 'uncollected', stage: 1, label: 'Uncollected', process: 'P4', colour: '--lilac'},
+    {id: 'gen', stage: 0, label: 'MSW generated', process: 'P1', colour: '--sk-transit'},
+    {id: 'collected', stage: 1, label: 'Collected', process: 'P5', colour: '--sk-transit'},
+    {id: 'uncollected', stage: 1, label: 'Uncollected', process: 'P4', colour: '--sk-uncollected'},
     {id: 'recovery', stage: 2, label: 'Sent to treatment or recovery', process: 'P9', colour: '--green'},
-    {id: 'disposal', stage: 2, label: 'Sent to disposal', process: 'P8', colour: '--blue'},
+    {id: 'disposal', stage: 2, label: 'Sent to disposal', process: 'P8', colour: '--sk-transit'},
     {id: 'uncontrolled', stage: 3, label: 'Uncontrolled disposal', process: 'P10', colour: '--yellow'},
     // Final fates, best at the top and worst at the bottom.
     {id: 'formal', stage: 4, fate: 'managed', label: 'Formal recycling collection', process: 'P15', colour: '--green'},
@@ -54,8 +55,10 @@
     {id: 'burned', label: 'Openly burned', colour: '--orange'},
     {id: 'debris', label: 'Released as debris', colour: '--magenta'},
   ];
+  const KEY = [['In transit', '--sk-transit'], ['Uncollected', '--sk-uncollected'], ['Treatment and recovery', '--green'], ['Controlled disposal', '--light-blue'],
+    ['Retained at uncontrolled sites', '--yellow'], ['Openly burned', '--orange'], ['Released as debris', '--magenta']];
   const LONG = {mean: 'Mean', p5: '5th percentile', median: 'Median', p95: '95th percentile'};
-  const NODE_W = 12, TOP = 44, GAP = 12, MAX_H = 480, MIN_W = 760;
+  const NODE_W = 12, TOP = 58, GAP = 14, MAX_H = 600, MIN_W = 720, LINE = 14;
 
   function stat(profile, id) {
     const record = profile?.processes?.[id], out = {};
@@ -82,12 +85,11 @@
     return lines;
   }
 
-  // Geometry for one place. Each column is stacked in a fixed order, nodes get
-  // room for their labels, and the inner columns are nudged towards the nodes
-  // they connect to. Band widths are mean mass / generated mass * k.
+  // Geometry for one place. Each column is stacked in a fixed order and nodes
+  // get room for their labels. Band widths are mean mass / generated mass * k.
   function layout(v, width) {
     width = Math.max(MIN_W, width);
-    const labelW = Math.min(230, Math.max(180, width * .2)), x0 = 2;
+    const labelW = Math.min(220, Math.max(180, width * .19)), x0 = 16;
     const step = (width - x0 - NODE_W - labelW) / (STAGES.length - 1);
     const nodes = NODES.map((n, index) => ({...n, index, mean: v.nodes[n.id].mean, share: v.nodes[n.id].mean / v.total}));
     const byId = new Map(nodes.map(n => [n.id, n]));
@@ -95,8 +97,8 @@
     nodes.forEach(n => {
       n.x = x0 + n.stage * step; n.out = links.filter(l => l.s === n); n.in = links.filter(l => l.t === n);
       const room = n.stage === STAGES.length - 1 ? labelW - 12 : step - NODE_W - 16;
-      n.lines = wrapWords(n.label, Math.max(12, Math.floor(room / 7.2)));
-      n.labelH = n.lines.length * 15 + 18;
+      n.lines = wrapWords(n.label, Math.max(12, Math.floor(room / 6.6)));
+      n.labelH = n.lines.length * LINE + 18;
     });
     const columns = STAGES.map((_, stage) => nodes.filter(n => n.stage === stage));
     const used = (c, k) => c.reduce((a, n) => a + Math.max(n.share * k, n.labelH), 0) + GAP * (c.length - 1);
@@ -110,8 +112,9 @@
       let y = TOP; c.forEach(n => { n.top = Math.max(n.top, y); y = n.top + n.slot + GAP; });
       let bottom = TOP + H; for (let i = c.length - 1; i >= 0; i--) { c[i].top = Math.min(c[i].top, bottom - c[i].slot); bottom = c[i].top - GAP; }
     };
-    // The final fates keep their best-to-worst stack; the rest follow their flows.
-    for (let pass = 0; pass < 8; pass++) for (const c of [columns[3], columns[2], columns[1], columns[0]]) {
+    // Columns stay centred, as in the SHAPE explorer. Only the uncontrolled-site
+    // column, which has one node, moves towards the flows it joins.
+    for (let pass = 0; pass < 8; pass++) for (const c of [columns[3]]) {
       c.forEach(n => {
         let weight = 0, sum = 0;
         for (const l of n.in) { weight += l.share; sum += l.share * centre(l.s); }
@@ -132,7 +135,7 @@
       let y = n.y; n.in.forEach(l => { l.ty = y; y += l.share * k; });
     });
     return {
-      width, height: TOP + H + 14, step, x0, k,
+      width, height: TOP + H + 18, step, x0, k,
       nodes: nodes.map(n => ({id: n.id, x: n.x, y: n.y, h: n.h, cy: n.cy, lines: n.lines, mean: n.mean, share: n.share})),
       links: links.map(l => ({id: l.id, x1: l.s.x + NODE_W, x2: l.t.x, sy: l.sy, ty: l.ty, w: l.share * k, mean: l.mean, share: l.share})),
     };
@@ -177,33 +180,42 @@
     const uid = 'spot-sankey-' + (++serial), fateOf = downstream();
     const media = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
     let shown = null, target = null, data = null, key, width = 0, els = null, name = '';
-    let reveal = STAGES.length - 1, playing = false, played = false, playStart = 0, morph = null, frame = null, focus = 'all', dragging = false;
+    let reveal = STAGES.length - 1, playing = false, played = false, playStart = 0, morph = null, frame = null, focus = 'all', labels = 'mass', dragging = false;
 
     const make = (tag, cls, parent, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; if (parent) parent.appendChild(el); return el; };
     const svgEl = (tag, attrs, parent, text) => { const el = document.createElementNS(NS, tag); Object.entries(attrs || {}).forEach(([k, v]) => el.setAttribute(k, String(v))); if (text !== undefined) el.textContent = text; if (parent) parent.appendChild(el); return el; };
 
     container.replaceChildren();
     const widget = make('div', 'spot-sankey', container);
-    const player = make('div', 'sk-player', widget);
-    const counter = make('p', 'sk-counter', player), big = make('strong', 'sk-big', counter), bigNote = make('span', 'sk-big-note', counter);
-    const controls = make('div', 'sk-controls', player);
-    const playButton = make('button', 'sk-play', controls, 'Play'); playButton.type = 'button'; playButton.setAttribute('aria-pressed', 'false');
-    const range = make('label', 'sk-range', controls); make('span', '', range, STAGES[0]);
+    const body = make('div', 'sk-layout', widget);
+    const aside = make('aside', 'sk-selectors', body); aside.setAttribute('aria-label', 'Flow chart options');
+    const field = (label, choices, onChange) => {
+      const wrap = make('label', 'sk-field', aside, label), select = make('select', '', wrap);
+      choices.forEach(([value, text]) => { make('option', '', select, text).value = value; });
+      select.addEventListener('change', () => onChange(select.value)); return select;
+    };
+    const focusSelect = field('Flow focus', [['all', 'All routes'], ...FATES.map(f => [f.id, f.label])], v => setFocus(v));
+    const labelSelect = field('Labels', [['mass', 'Mass a year'], ['share', 'Share of waste generated']], v => { labels = v; render(); });
+    const reset = make('button', 'sk-reset', aside, 'Reset options'); reset.type = 'button';
+    make('p', 'sk-sidebar-note', aside, 'A flow focus highlights the routes that end in one fate and keeps the rest as faint context. Selecting a final fate in the chart does the same.');
+    const display = make('div', 'sk-display', body);
+    const context = make('p', 'sk-context', display);
+    const time = make('div', 'sk-time', display);
+    const counter = make('p', 'sk-counter', time), big = make('strong', 'sk-big', counter), bigNote = make('span', 'sk-big-note', counter);
+    const playButton = make('button', 'sk-play', time, 'Play'); playButton.type = 'button'; playButton.setAttribute('aria-pressed', 'false');
+    const range = make('label', 'sk-range', display); make('span', '', range, STAGES[0]);
     const slider = make('input', '', range); make('span', '', range, STAGES[STAGES.length - 1]);
     Object.assign(slider, {type: 'range', min: 0, max: STAGES.length - 1, step: 'any', value: reveal}); slider.setAttribute('aria-label', 'Stage of the flow to show');
-    const legend = make('ul', 'chart-legend sk-legend', widget); legend.setAttribute('aria-label', 'Final fates; select one to trace its routes');
-    make('li', 'sk-legend-title', legend, 'Trace a fate');
-    const fateButtons = FATES.map(f => {
-      const b = make('button', 'sk-fate', make('li', '', legend)); b.type = 'button'; b.dataset.fate = f.id; b.setAttribute('aria-pressed', 'false');
-      make('i', '', b).style.background = `var(${f.colour})`; b.append(f.label); b.title = `Highlight the routes that end as ${f.label.toLowerCase()}`;
-      b.addEventListener('click', () => setFocus(focus === f.id ? 'all' : f.id)); return b;
-    });
-    [['Collected, in transit', '--blue'], ['Uncollected', '--lilac']].forEach(([label, colour], i) => { const li = make('li', i ? '' : 'legend-sep', legend); make('i', '', li).style.background = `var(${colour})`; li.append(label); });
-    const plot = make('div', 'sk-plot', widget);
-    const tooltip = make('div', 'sk-tooltip', widget); tooltip.hidden = true; tooltip.setAttribute('role', 'tooltip');
+    const summary = make('p', 'sk-summary', display);
+    const plot = make('div', 'sk-plot', display);
+    const tooltip = make('div', 'sk-tooltip', display); tooltip.hidden = true; tooltip.setAttribute('role', 'tooltip');
+    const legend = make('ul', 'sk-key', display); legend.setAttribute('aria-label', 'Colours');
+    KEY.forEach(([label, colour]) => { const li = make('li', '', legend); make('i', '', li).style.background = `var(${colour})`; li.append(label); });
+    make('p', 'sk-caption', display, 'Band widths are mean tonnes a year, on one scale within each place. Openly burned and released as debris add up the bands that end there; percentile ranges do not add up, so they appear only in the tips of single flows.');
+    const actions = make('div', 'sk-exports', display), svgButton = make('button', '', actions, 'Download SVG'); svgButton.type = 'button';
     const empty = make('p', 'chart-empty', widget, 'The complete waste flow is not available for this place.'); empty.hidden = true;
-    const actions = make('div', 'sk-actions', widget), svgButton = make('button', 'secondary-button', actions, 'Download SVG'); svgButton.type = 'button';
 
+    reset.addEventListener('click', () => { labels = 'mass'; labelSelect.value = 'mass'; setFocus('all'); finish(); });
     playButton.addEventListener('click', () => playing ? stop() : play());
     slider.addEventListener('pointerdown', () => { dragging = true; });
     slider.addEventListener('change', () => { dragging = false; });
@@ -214,7 +226,7 @@
 
     function tip(event, text, el) {
       tooltip.textContent = text; tooltip.hidden = false;
-      const box = widget.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const box = display.getBoundingClientRect(), r = el.getBoundingClientRect();
       const x = event && event.clientX > 0 ? event.clientX : r.left + r.width / 2, y = event && event.clientY > 0 ? event.clientY : r.bottom;
       tooltip.style.left = Math.max(4, Math.min(box.width - tooltip.offsetWidth - 4, x - box.left + 14)) + 'px';
       tooltip.style.top = Math.max(0, y - box.top + 14) + 'px';
@@ -243,8 +255,8 @@
       const clipRect = svgEl('rect', {x: 0, y: 0, width: g.width, height: 4000}, clip);
       const headings = STAGES.map((label, i) => {
         const x = g.x0 + i * g.step;
-        svgEl('line', {class: 'sk-rule', x1: x, y1: 24, x2: x + (i === STAGES.length - 1 ? 150 : g.step - 22), y2: 24}, svg);
-        return {x, el: svgEl('text', {class: 'sankey-stage', x, y: 14}, svg, label)};
+        svgEl('line', {class: 'sk-rule', x1: x, y1: 34, x2: x + (i === STAGES.length - 1 ? 170 : g.step - 22), y2: 34}, svg);
+        return {x, el: svgEl('text', {class: 'sankey-stage', x, y: 24}, svg, label)};
       });
       const linkG = svgEl('g', {'clip-path': `url(#${uid}-reveal)`}, svg), nodeG = svgEl('g', {'clip-path': `url(#${uid}-reveal)`}, svg), labelG = svgEl('g', {}, svg);
       const links = new Map(LINKS.map(l => {
@@ -257,12 +269,12 @@
         const rect = svgEl('rect', {x: 0, width: NODE_W, rx: 1}, group), zero = svgEl('line', {class: 'sk-zero', 'stroke-width': 2}, group);
         rect.style.fill = zero.style.stroke = `var(${n.colour})`;
         const label = svgEl('g', {class: 'sk-label' + (n.fate ? ' sk-final' : ''), 'data-node': n.id}, labelG);
-        const name = svgEl('text', {class: 'sankey-label'}, label), value = svgEl('text', {class: 'sankey-value'}, label);
+        const title = svgEl('text', {class: 'sankey-label'}, label), value = svgEl('text', {class: 'sankey-value'}, label);
         [group, label].forEach(el => {
           bindTip(el, () => nodeText(n.id));
           if (n.fate) el.addEventListener('click', () => setFocus(focus === n.fate ? 'all' : n.fate));
         });
-        return [n.id, {group, rect, zero, label, name, value}];
+        return [n.id, {group, rect, zero, label, title, value}];
       }));
       els = {svg, clipRect, headings, links, nodes};
     }
@@ -298,28 +310,29 @@
         el.classList.toggle('is-faded', focus !== 'all' && !fateOf.get(l.id).has(focus));
       });
       g.nodes.forEach(n => {
-        const e = els.nodes.get(n.id), def = NODES.find(m => m.id === n.id), lx = n.x + NODE_W + 6;
+        const e = els.nodes.get(n.id), def = NODES.find(m => m.id === n.id), lx = n.x + NODE_W + 7;
         e.rect.setAttribute('x', r2(n.x)); e.rect.setAttribute('y', r2(n.y)); e.rect.setAttribute('height', r2(Math.max(0, n.h)));
         e.zero.setAttribute('x1', r2(n.x)); e.zero.setAttribute('x2', r2(n.x + NODE_W)); e.zero.setAttribute('y1', r2(n.cy)); e.zero.setAttribute('y2', r2(n.cy));
         e.zero.style.visibility = n.h < .75 ? '' : 'hidden';
-        const block = n.lines.length * 15 + 13, y0 = n.cy - block / 2 + 11;
-        if (e.name.childNodes.length !== n.lines.length || e.name.textContent !== n.lines.join('')) { e.name.replaceChildren(); n.lines.forEach(line => svgEl('tspan', {}, e.name, line)); }
-        [...e.name.childNodes].forEach((t, i) => { t.setAttribute('x', r2(lx)); t.setAttribute('y', r2(y0 + i * 15)); });
-        e.value.setAttribute('x', r2(lx)); e.value.setAttribute('y', r2(y0 + n.lines.length * 15));
-        e.value.textContent = `${tonnes(n.mean)} · ${pct(n.share)}%`;
+        const block = n.lines.length * LINE + 12, y0 = n.cy - block / 2 + 10;
+        if (e.title.childNodes.length !== n.lines.length || e.title.textContent !== n.lines.join('')) { e.title.replaceChildren(); n.lines.forEach(line => svgEl('tspan', {}, e.title, line)); }
+        [...e.title.childNodes].forEach((t, i) => { t.setAttribute('x', r2(lx)); t.setAttribute('y', r2(y0 + i * LINE)); });
+        e.value.setAttribute('x', r2(lx)); e.value.setAttribute('y', r2(y0 + n.lines.length * LINE + 1));
+        e.value.textContent = labels === 'share' ? `${pct(n.share)}% of generated` : `${tonnes(n.mean)}/year`;
         const faded = focus !== 'all' && (def.fate ? def.fate !== focus : !LINKS.some(l => (l.source === n.id || l.target === n.id) && fateOf.get(l.id).has(focus)));
         e.group.classList.toggle('is-faded', faded); e.label.classList.toggle('is-faded', faded);
         e.label.classList.toggle('is-ahead', X < n.x + NODE_W - .5);
       });
       const [value, text] = headline(stage, g);
       big.textContent = value; bigNote.textContent = text;
+      summary.replaceChildren(Object.assign(document.createElement('strong'), {textContent: `Generated: ${tonnes(g.nodes[0].mean)}/year`}));
+      context.textContent = `${name || 'This place'} · Municipal solid waste · Means, ${options.edition || '2020'}`;
       if (!dragging) slider.value = reveal;
       slider.setAttribute('aria-valuetext', `${STAGES[stage]}: ${value} ${text}`);
       els.svg.setAttribute('aria-label', `Where municipal solid waste goes in ${name || 'this place'}: mean tonnes a year, 2020. ${headline(4, g).join(' ')}. The data table below lists every flow.`);
     }
     function setFocus(next) {
-      focus = next;
-      fateButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fate === focus)));
+      focus = next; focusSelect.value = next;
       render();
     }
 
@@ -384,9 +397,9 @@
     function update(profile, opts = {}) {
       const v = values(profile);
       name = opts.name || '';
-      if (!v) { stop(); morph = null; shown = target = data = els = null; width = 0; key = opts.key; plot.replaceChildren(); [player, legend, actions].forEach(el => { el.hidden = true; }); empty.hidden = false; return null; }
-      [player, legend, actions].forEach(el => { el.hidden = false; }); empty.hidden = true;
-      const w = Math.max(MIN_W, Math.round(container.clientWidth || 900)), next = layout(v, w);
+      if (!v) { stop(); morph = null; shown = target = data = els = null; width = 0; key = opts.key; plot.replaceChildren(); body.hidden = true; empty.hidden = false; return null; }
+      body.hidden = false; empty.hidden = true;
+      const w = Math.max(MIN_W, Math.round(plot.clientWidth || container.clientWidth - 240 || 900)), next = layout(v, w);
       const animate = shown && els && w === width && opts.key !== key && !media.matches;
       if (!els || w !== width) { build(next); width = w; }
       data = v; target = next;
@@ -397,10 +410,10 @@
       return rows(v);
     }
     function destroy() { stop(); if (frame !== null) cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', onVisibility); widget.remove(); }
-    return {update, play, pause: stop, destroy, state: () => ({reveal, playing, focus, key})};
+    return {update, play, pause: stop, destroy, state: () => ({reveal, playing, focus, labels, key})};
   }
 
-  const api = {mount, layout, values, rows, fateShares, STAGES, NODES, LINKS, FATES};
+  const api = {mount, layout, values, rows, fateShares, STAGES, NODES, LINKS, FATES, KEY};
   if (typeof window !== 'undefined') window.SPOTSankey = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

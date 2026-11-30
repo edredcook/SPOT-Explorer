@@ -1,0 +1,17 @@
+/* Country profile place panel (web/profile.js): pick a country, region,
+   income group or the world, in the style of the SHAPE explorer's panels. */
+.profile-head{align-items:center}
+.place-panel{flex:1 1 600px;max-width:760px;min-width:min(100%,320px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.place-panel-title{padding:6px 14px;font-size:12px;font-weight:600;letter-spacing:.01em;color:#fff;background:color-mix(in srgb,var(--green) 72%,#000)}
+.place-panel-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px}
+.place-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.place-level button{font-weight:500;padding:6px 14px}
+.place-top .secondary-button{min-height:34px;font-size:12px}
+.place-fields{display:flex;flex-wrap:wrap;gap:10px 12px}
+.place-field{display:flex;flex-direction:column;gap:5px;flex:1 1 150px;min-width:0;font-size:12px;font-weight:600;color:var(--muted)}
+.place-field select{font-weight:400;color:var(--ink)}
+.place-field.place-main{flex:2 1 230px}
+.place-count{font-weight:400}
+.profile-context .link-button{padding:0;border:0;background:none;color:var(--blue-ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.profile-context .link-button:hover{color:var(--ink)}
+@media (max-width:640px){.place-level{display:flex;width:100%}.place-level button{flex:1;padding:6px 4px}.place-top .secondary-button{width:100%}}
