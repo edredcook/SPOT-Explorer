@@ -162,7 +162,7 @@
   // SPOT brand colours (SPOT_colours.pptx).
   const BRAND = {orange: '#F8941C', yellow: '#F3CE2F', green: '#5D9844', lightBlue: '#58A9DC', blue: '#698DBF', magenta: '#B84C97', lilac: '#C9B1D5'};
   // Sequential map scale built from the brand's warm colours, light to dark.
-  const RAMP = ['#fdf6dc', '#f3ce2f', '#f8941c', '#b84c97', '#4a1f4f'];
+  const RAMP = ['#fbe6a2', '#f3ce2f', '#f8941c', '#b84c97', '#4a1f4f'];
   const ZERO = '#eceeea', MISSING = '#cdd0cc';
   // Emission sources, one colour each (as in Cottom et al. 2024, Fig. 4).
   const SOURCES = [

@@ -114,8 +114,8 @@
 
     // ---------- key numbers ----------
     function O(id) { return K.stat(s.profile, 'outputs', id); }
-    function card({iconName, title, value, unit, sub, range, rank, id, wide}) {
-      return `<article class="kpi${wide ? ' kpi-wide' : ''}"${id ? ` id="${id}"` : ''}>${icon(iconName)}<div class="kpi-body"><h3>${esc(title)}</h3>
+    function card({iconName, title, value, unit, sub, range, rank, id, wide, stage}) {
+      return `<article class="kpi${stage ? ' kpi-' + stage : ''}${wide ? ' kpi-wide' : ''}"${id ? ` id="${id}"` : ''}>${icon(iconName)}<div class="kpi-body"><h3>${esc(title)}</h3>
         <p class="kpi-value">${esc(value)}${unit ? ` <span>${esc(unit)}</span>` : ''}</p>${sub ? `<p class="kpi-sub">${sub}</p>` : ''}
         ${range ? `<p class="kpi-range">${esc(range)}</p>` : ''}${rank !== undefined ? `<p class="kpi-rank" data-rank="${esc(rank)}"></p>` : ''}</div></article>`;
     }
@@ -127,14 +127,14 @@
       const sourceShares = C.SOURCES.map(src => ({label: src.label, value: O(src.total + '_pct_em').mean, total: O(src.total).mean})).filter(x => finite(x.value)).sort((a, b) => b.value - a.value);
       const top = sourceShares[0];
       const html = [
-        card({iconName: 'bin', title: 'MSW generated', value: C.format(wgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(wg.mean, 'mass') + ' t a year in total'), range: rangeOf(wgp, 'rate'), rank: 'wg_per_cap'}),
-        card({iconName: 'bottle', title: 'Plastic waste generated', value: C.format(pwgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(pwg.mean, 'mass') + ' t a year' + (finite(share.mean) ? ', ' + pct(share.mean) + '% of MSW' : '')), range: rangeOf(pwgp, 'rate'), rank: 'pwg_per_cap'}),
-        card({iconName: 'truck', title: 'Collection coverage', value: pct(cov.mean) + '%', sub: 'of MSW generated, excluding litter', range: rangeOf(cov, 'pct', '%')}),
-        card({iconName: 'site', title: 'Controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
-        card({iconName: 'check', title: 'Managed in controlled facilities', value: pct(sdg.mean) + '%', sub: 'of MSW generated (SDG 11.6.1)', range: rangeOf(sdg, 'pct', '%')}),
-        card({iconName: 'wave', title: 'Plastic emissions', value: C.format(em.mean, 'mass'), unit: 't a year', sub: esc(C.format(emp.mean, 'rate') + ' kg/person/year'), range: rangeOf(em, 'mass', ' t'), rank: 'plas_em'}),
-        card({iconName: 'pie', title: 'Largest source of plastic emissions', value: top ? top.label : 'Unavailable', sub: top ? esc(pct(top.value) + '% of plastic emissions, ' + C.format(top.total, 'mass') + ' t a year') : ''}),
-        entities.has(id) ? card({iconName: 'pin', title: 'Highest-emitting municipality', value: '…', id: 'kpi-municipal', sub: '<span class="muted">Loading municipal results…</span>'}) : '',
+        card({iconName: 'bin', stage: 'generation', title: 'MSW generated', value: C.format(wgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(wg.mean, 'mass') + ' t a year in total'), range: rangeOf(wgp, 'rate'), rank: 'wg_per_cap'}),
+        card({iconName: 'bottle', stage: 'generation', title: 'Plastic waste generated', value: C.format(pwgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(pwg.mean, 'mass') + ' t a year' + (finite(share.mean) ? ', ' + pct(share.mean) + '% of MSW' : '')), range: rangeOf(pwgp, 'rate'), rank: 'pwg_per_cap'}),
+        card({iconName: 'truck', stage: 'collection', title: 'Collection coverage', value: pct(cov.mean) + '%', sub: 'of MSW generated, excluding litter', range: rangeOf(cov, 'pct', '%')}),
+        card({iconName: 'site', stage: 'managed', title: 'Controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
+        card({iconName: 'check', stage: 'managed', title: 'Managed in controlled facilities', value: pct(sdg.mean) + '%', sub: 'of MSW generated (SDG 11.6.1)', range: rangeOf(sdg, 'pct', '%')}),
+        card({iconName: 'wave', stage: 'emissions', title: 'Plastic emissions', value: C.format(em.mean, 'mass'), unit: 't a year', sub: esc(C.format(emp.mean, 'rate') + ' kg/person/year'), range: rangeOf(em, 'mass', ' t'), rank: 'plas_em'}),
+        card({iconName: 'pie', stage: 'emissions', title: 'Largest source of plastic emissions', value: top ? top.label : 'Unavailable', sub: top ? esc(pct(top.value) + '% of plastic emissions, ' + C.format(top.total, 'mass') + ' t a year') : ''}),
+        entities.has(id) ? card({iconName: 'pin', stage: 'emissions', title: 'Highest-emitting municipality', value: '…', id: 'kpi-municipal', sub: '<span class="muted">Loading municipal results…</span>'}) : '',
       ].join('');
       $('profile-kpis').innerHTML = html; $('profile-kpis').setAttribute('aria-busy', 'false');
       const revision = s.revision;
