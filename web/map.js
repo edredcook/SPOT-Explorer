@@ -315,11 +315,15 @@
       return {camera: camera(), width, height, bounds: s.municipal?.bounds || s.tileset?.bounds};
     }
 
-    // Optional street base map and place labels (CARTO, from OpenStreetMap).
+    // Optional street base map and place labels: Esri Light Gray Canvas raster tiles, which need no API key.
+    // Esri asks for "Powered by Esri" plus the service's data sources (its copyrightText) on the map.
+    // These legacy services have data to zoom 16 and are due to retire in December 2029.
+    const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/', BASEMAP_MAX_ZOOM = 16;
+    const BASEMAP_SOURCES = 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
     const basemapTiles = new Map();
     function drawBasemap() {
-      const layers = [[basemapHost, s.basemap ? 'light_nolabels' : null], [labelHost, s.labels ? 'light_only_labels' : null]];
-      const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(18, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
+      const layers = [[basemapHost, s.basemap ? 'World_Light_Gray_Base' : null], [labelHost, s.labels ? 'World_Light_Gray_Reference' : null]];
+      const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(BASEMAP_MAX_ZOOM, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
       const left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale;
       for (const [host, style] of layers) {
         if (!host) continue;
@@ -331,7 +335,7 @@
           let img = basemapTiles.get(key);
           if (!img) {
             img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
-            img.src = 'https://' + 'abcd'[(wx + y) % 4] + '.basemaps.cartocdn.com/' + style + '/' + z + '/' + wx + '/' + y + '@2x.png';
+            img.src = BASEMAP_URL + style + '/MapServer/tile/' + z + '/' + y + '/' + wx;
             basemapTiles.set(key, img); host.append(img);
           }
           img.style.cssText = `left:${left + x * size}px;top:${top + y * size}px;width:${size + .5}px;height:${size + .5}px`;
@@ -860,7 +864,7 @@
         '</fieldset><fieldset><legend>Background</legend>' +
         `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
-        '<p class="layers-note">Base map © OpenStreetMap contributors © CARTO</p></fieldset>' +
+        '<p class="layers-note">Base map and place names powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '</p></fieldset>' +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
       panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); });
@@ -869,7 +873,10 @@
     }
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
-      el.textContent = s.basemap || s.labels ? '© OpenStreetMap contributors © CARTO' : '';
+      el.replaceChildren();
+      if (!s.basemap && !s.labels) return;
+      const esri = document.createElement('a'); esri.href = 'https://www.esri.com'; esri.target = '_blank'; esri.rel = 'noopener'; esri.textContent = 'Esri';
+      el.append('Powered by ', esri, ' · Sources: ' + BASEMAP_SOURCES);
     }
     function togglePanel(button, panel) {
       const open = panel.hidden;
