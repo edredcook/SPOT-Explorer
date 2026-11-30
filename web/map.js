@@ -12,6 +12,8 @@
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Debris and burning pies', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
+  // Municipal tiles under circles and pies: a quiet base, grey where no value.
+  const MUNICIPAL_BASE = [230, 233, 228], MUNICIPAL_MISSING = [205, 208, 204];
 
   // ---- geometry helpers (also used by tests) ----
   function fitBounds(bounds, width, height, padding = 24) {
@@ -52,6 +54,40 @@
     return finite(value) && value > 0 && finite(maximum) && maximum > 0 ? maximumRadius * size * Math.sqrt(value / maximum) : 0;
   }
   function markerScale(zoom) { return finite(zoom) && zoom > 0 ? 1 / zoom : 1; }
+  // Municipal circles and pies: one mark per unit at its label point, in
+  // projected radians, largest first so small marks draw on top. Points west
+  // of a dateline-crossing country's west edge move one world east, as the
+  // camera frames that country across 180°.
+  function municipalMarks(rows, anchors, bounds) {
+    const crosses = Array.isArray(bounds) && bounds.length === 4 && bounds.every(finite) && bounds[2] < bounds[0], marks = [];
+    if (!anchors) return marks;
+    for (const row of rows) {
+      const point = anchors[row.id];
+      if (!Array.isArray(point) || !point.every(finite)) continue;
+      const lon = crosses && point[0] < bounds[0] ? point[0] + 360 : point[0];
+      marks.push({id: row.id, row, value: row.stats?.mean, X: lon * RAD, Y: mercatorY(point[1])});
+    }
+    return marks.sort((a, b) => (finite(b.value) ? b.value : -1) - (finite(a.value) ? a.value : -1));
+  }
+  // Municipal marks start at 70% of the national size with the whole country
+  // in view (thousands of units share it) and grow with the square root of the
+  // zoom, up to 2.5x, so a close view is not all specks. Every mark grows by
+  // the same factor, so their areas stay proportional to the values.
+  function zoomGrowth(scale, fitScale) {
+    if (!finite(scale) || !finite(fitScale) || !(scale > 0) || !(fitScale > 0)) return .7;
+    return Math.max(.5, Math.min(2.5, .7 * Math.sqrt(scale / fitScale)));
+  }
+  // Pie wedges in canvas angles, from 12 o'clock clockwise as d3.pie draws.
+  function pieWedges(debris, burned) {
+    if (!finite(debris) || !finite(burned) || debris < 0 || burned < 0 || !(debris + burned > 0)) return null;
+    const top = -Math.PI / 2, split = top + TAU * debris / (debris + burned);
+    return [{colour: DEBRIS, start: top, end: split}, {colour: BURNED, start: split, end: top + TAU}].filter(w => w.end > w.start);
+  }
+  // The mark drawn on top at a point; small marks are drawn last.
+  function markAt(drawn, x, y) {
+    for (let i = drawn.length - 1; i >= 0; i--) { const d = drawn[i]; if (Math.hypot(x - d.x, y - d.y) <= Math.max(d.r, 3)) return d; }
+    return null;
+  }
   function thirds(values) {
     const sorted = values.filter(finite).sort((a, b) => a - b);
     const q = p => { if (!sorted.length) return null; const pos = (sorted.length - 1) * p, lo = Math.floor(pos), w = pos - lo; return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * w; };
@@ -108,7 +144,9 @@
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
-    const cache = new Map(), tilesets = new Map(), municipalCache = new Map();
+    const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
+    // Municipal circles and pies are drawn on their own canvas above the tiles.
+    let symbolHost = null, symbolCanvas = null, missingFill = null, drawnMarks = [], symbolsShown = false;
     let geometry = null, featuresById = new Map(), anchors = [], base = null, rendered = null, transform = d3.zoomIdentity, width = 0, height = 0;
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
 
@@ -126,7 +164,8 @@
     async function municipalValues(country, metric) {
       const key = country + '|' + metric;
       if (!municipalCache.has(key)) {
-        if (municipalCache.size > 6) municipalCache.delete(municipalCache.keys().next().value);
+        // Pies and the two-variable map read two more outputs per country.
+        if (municipalCache.size > 9) municipalCache.delete(municipalCache.keys().next().value);
         municipalCache.set(key, json('/api/municipal/values?' + new URLSearchParams({country, metric, statistic: 'Mean'})).catch(error => { municipalCache.delete(key); throw error; }));
       }
       return municipalCache.get(key);
@@ -135,6 +174,47 @@
       if (!tilesets.has(country)) tilesets.set(country, json('/api/municipal/tileset?' + new URLSearchParams({country})).catch(() => ({available: false})));
       return tilesets.get(country);
     }
+    function anchorsFor(country) {
+      if (!anchorSets.has(country)) {
+        if (anchorSets.size > 3) anchorSets.delete(anchorSets.keys().next().value);
+        anchorSets.set(country, json('/api/municipal/anchors?' + new URLSearchParams({country})).catch(() => { anchorSets.delete(country); return {available: false}; }));
+      }
+      return anchorSets.get(country);
+    }
+    // What a municipal map style needs beyond the chosen output, as the
+    // national map's loadExtras: the debris/burning split, the coverage and
+    // per-person pair, and one label point per unit for circles and pies.
+    async function municipalExtras(country, spec) {
+      const jobs = {};
+      if (s.style === 'composition') {
+        const perPerson = spec.unit === 'per_person';
+        jobs.debris = municipalValues(country, perPerson ? 'plas_debris_em_per_cap' : 'plas_debris_em');
+        jobs.burned = municipalValues(country, perPerson ? 'plas_burn_em_per_cap' : 'plas_burn_em');
+      }
+      if (s.style === 'bivariate') {
+        jobs.coverage = municipalValues(country, 'col_cov_pct_gen_exc_lit');
+        jobs.perPerson = municipalValues(country, 'plas_em_per_cap');
+      }
+      if (symbolStyle()) jobs.anchors = anchorsFor(country);
+      return Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([key, job]) => [key, await job])));
+    }
+    function applyMunicipalExtras(rows, extras) {
+      // Each payload holds one output, so its rows carry one released summary.
+      const means = payload => new Map((payload?.rows || []).map(r => [r.id, Object.values(r.values || {})[0]?.mean]));
+      s.extra = {};
+      if (extras.debris && extras.burned) {
+        const dm = means(extras.debris), bm = means(extras.burned);
+        for (const row of rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)};
+      }
+      if (extras.coverage && extras.perPerson) {
+        const cm = means(extras.coverage), pm = means(extras.perPerson);
+        for (const row of rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
+        s.extra.xBounds = thirds(rows.map(r => r.extra.coverage)); s.extra.yBounds = thirds(rows.map(r => r.extra.perPerson));
+      }
+      s.marks = symbolStyle() && extras.anchors?.available ? municipalMarks(rows, extras.anchors.anchors, s.municipal?.bounds || s.tileset?.bounds) : [];
+      s.marksMax = Math.max(0, ...s.marks.map(m => m.value).filter(finite));
+    }
+    const symbolStyle = () => s.style === 'symbols' || s.style === 'composition';
     const specNow = () => C.resolve(s.output, s.unit, s.level);
     function statsOf(row) { return row ? row.stats : null; }
 
@@ -182,6 +262,10 @@
       root = svg.append('g').attr('class', 'map-root');
       countryLayer = root.append('g').attr('class', 'map-countries');
       symbolLayer = root.append('g').attr('class', 'map-symbols');
+      // Municipal circles and pies: a canvas above the tiles and the country
+      // layer, below place names. Pointer events pass through to the SVG.
+      symbolHost = document.createElement('div'); symbolHost.className = 'map-symbols-host'; symbolHost.setAttribute('aria-hidden', 'true');
+      symbolCanvas = document.createElement('canvas'); symbolHost.append(symbolCanvas); labelHost.before(symbolHost);
       zoom = d3.zoom().scaleExtent([.8, maxZoom()]).clickDistance(4)
         .filter(event => !event.button && (event.type === 'wheel' || !event.ctrlKey))
         .wheelDelta(event => -event.deltaY * (event.deltaMode === 1 ? .05 : event.deltaMode ? 1 : .002) * 1.6)
@@ -224,7 +308,7 @@
     }
     function schedule() {
       if (frame !== null) return;
-      frame = requestAnimationFrame(() => { frame = null; applyRelative(); drawBasemap(); tiles?.update(); positionPinned(); });
+      frame = requestAnimationFrame(() => { frame = null; applyRelative(); drawBasemap(); tiles?.update(); drawMunicipalSymbols(); positionPinned(); });
     }
     function tileView() {
       if (s.level !== 'municipal' || !base || !width) return null;
@@ -298,7 +382,65 @@
       if (s.level === 'regional') return s.selected.kind === 'group' && s.memberOf?.get(id) === s.selected.id;
       return s.level === 'national' && s.selected.kind === 'country' && s.selected.id === id;
     }
+    // Redrawn every frame while panning or zooming: Brazil's 5,504 marks take
+    // a few milliseconds on canvas, whereas as many SVG nodes would not keep up.
+    function drawMunicipalSymbols() {
+      const wanted = s.level === 'municipal' && symbolStyle() && s.marks?.length > 0 && Boolean(base);
+      if (!symbolCanvas || (!wanted && !symbolsShown)) return;
+      const ratio = window.devicePixelRatio || 1, W = Math.max(1, Math.round(width * ratio)), H = Math.max(1, Math.round(height * ratio));
+      if (symbolCanvas.width !== W || symbolCanvas.height !== H) { symbolCanvas.width = W; symbolCanvas.height = H; }
+      const ctx = symbolCanvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+      drawnMarks = []; symbolsShown = wanted;
+      if (!wanted) return;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const cam = camera(), fit = fitBounds(s.municipal?.bounds || s.tileset?.bounds, width, height, 36);
+      const grow = zoomGrowth(cam.scale, fit?.scale), pies = s.style === 'composition';
+      const selectedId = s.selected?.kind === 'municipality' ? s.selected.id : null;
+      let selected = null;
+      if (pies && !missingFill) {
+        const tile = document.createElement('canvas'), g = tile.getContext('2d'); tile.width = tile.height = 6;
+        g.fillStyle = '#eceeea'; g.fillRect(0, 0, 6, 6); g.strokeStyle = '#c2c7c0'; g.lineWidth = .8;
+        g.beginPath(); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(0, 6); g.lineTo(6, 0); g.moveTo(5, 7); g.lineTo(7, 5); g.stroke();
+        missingFill = ctx.createPattern(tile, 'repeat');
+      }
+      const circleFill = d3.color(C.BRAND.magenta).copy({opacity: .62}).toString();
+      ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff';
+      for (const m of s.marks) {
+        const r = symbolRadius(m.value, s.marksMax, s.size, width) * grow;
+        if (!(r >= .4)) continue;
+        const x = cam.tx + cam.scale * m.X, y = cam.ty + cam.scale * m.Y;
+        if (x + r < 0 || y + r < 0 || x - r > width || y - r > height) continue;
+        const mark = {x, y, r, row: m.row}; drawnMarks.push(mark);
+        if (m.id === selectedId) selected = mark;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+        if (pies) {
+          if (m.wedges === undefined) m.wedges = pieWedges(m.row.extra?.debris, m.row.extra?.burned);
+          const wedges = m.wedges;
+          if (!wedges) { ctx.fillStyle = missingFill; ctx.fill(); }
+          else if (wedges.length === 1) { ctx.fillStyle = wedges[0].colour; ctx.fill(); }
+          else if (r < 2.5) {
+            // Too small to read as a pie: one dot in the two colours' mix.
+            m.blend ||= d3.interpolateRgb(DEBRIS, BURNED)((wedges[1].end - wedges[1].start) / TAU);
+            ctx.fillStyle = m.blend; ctx.fill();
+          } else {
+            // Burned fills the disc; the debris wedge is laid over it.
+            const w = wedges[0];
+            ctx.fillStyle = BURNED; ctx.fill();
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, w.start, w.end); ctx.closePath(); ctx.fillStyle = w.colour; ctx.fill();
+            if (r >= 4) { ctx.beginPath(); ctx.moveTo(x + r * Math.cos(w.start), y + r * Math.sin(w.start)); ctx.lineTo(x, y); ctx.lineTo(x + r * Math.cos(w.end), y + r * Math.sin(w.end)); ctx.lineWidth = .5; ctx.stroke(); }
+            ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+          }
+        } else { ctx.fillStyle = circleFill; ctx.fill(); }
+        if (r >= 2) { ctx.lineWidth = r >= 4 ? 1 : .6; ctx.stroke(); }
+      }
+      if (selected) {
+        ctx.beginPath(); ctx.arc(selected.x, selected.y, Math.max(selected.r, 3), 0, TAU);
+        ctx.strokeStyle = getComputedStyle(chart).getPropertyValue('--ink').trim() || '#232a33'; ctx.lineWidth = 2.4; ctx.stroke();
+      }
+    }
     function drawSymbols() {
+      drawMunicipalSymbols();
       if (!symbolLayer) return;
       symbolLayer.selectAll('*').remove();
       if (!rendered || s.level === 'municipal' || (s.style !== 'symbols' && s.style !== 'composition')) return;
@@ -334,16 +476,17 @@
       const box = $('map-legend'); if (!box) return;
       const spec = s.spec;
       if (!spec) { box.innerHTML = ''; return; }
-      if (s.style === 'bivariate' && s.level !== 'municipal') {
+      if (s.style === 'bivariate') {
         const xb = s.extra.xBounds, yb = s.extra.yBounds, f = v => C.compact(v);
         const xl = ['≤ ' + f(xb[0]) + '%', f(xb[0]) + '–' + f(xb[1]) + '%', '> ' + f(xb[1]) + '%'], yl = ['≤ ' + f(yb[0]), f(yb[0]) + '–' + f(yb[1]), '> ' + f(yb[1])];
         let grid = '<div class="bivariate-grid"><span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('');
         for (const y of [2, 1, 0]) { grid += '<span class="bv-y">' + esc(yl[y]) + '</span>'; for (const x of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[y][x]}" title="Collection ${esc(xl[x])}; emissions ${esc(yl[y])} kg/person/year"></span>`; }
-        box.innerHTML = '<div class="legend-title"><strong>Collection coverage → · plastic emissions per person ↑ (kg/person/year)</strong><span>Mean · thirds of the ' + (s.level === 'regional' ? 'groups' : 'countries') + ' shown</span></div>' + grid + '</div>';
+        box.innerHTML = '<div class="legend-title"><strong>Collection coverage → · plastic emissions per person ↑ (kg/person/year)</strong><span>Mean · thirds of the ' + esc(s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown') + '</span></div>' + grid + '</div>';
         return;
       }
-      if ((s.style === 'symbols' || s.style === 'composition') && s.level !== 'municipal') {
-        const keys = s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`;
+      if (s.style === 'symbols' || s.style === 'composition') {
+        const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
+          (s.level === 'municipal' ? '<span><i class="legend-missing"></i>Unavailable</span>' : '');
         box.innerHTML = '<div class="legend-title"><strong>' + esc(C.unitLabel(spec)) + '</strong><span>Mean</span></div><div class="legend-keys">' + keys + '</div>' + notes(spec);
         return;
       }
@@ -358,6 +501,7 @@
       const parts = [];
       if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
       if (s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
+      if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
       return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
     }
 
@@ -375,8 +519,8 @@
       const code = kind === 'municipality' ? target.id : kind === 'country' ? target.id : '';
       let body = '';
       if (!target.row) body = '<p class="popup-note">' + esc(target.note || 'No released value here.') + '</p>';
-      else if (s.style === 'bivariate' && s.level !== 'municipal') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
-      else if (s.style === 'composition' && s.level !== 'municipal') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
+      else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
+      else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
       else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
       const hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
       const profileId = kind === 'municipality' ? target.country : target.id;
@@ -448,7 +592,9 @@
     }
     function targetAt(event) {
       const [x, y] = d3.pointer(event, svg.node());
-      const unit = municipalAt(x, y);
+      // A circle or pie wins over the area beneath it: it can reach past its unit.
+      const mark = s.level === 'municipal' ? markAt(drawnMarks, x, y) : null;
+      const unit = mark ? {position: 0, row: mark.row} : municipalAt(x, y);
       if (unit) return {kind: 'municipality', id: unit.row.id, name: unit.row.name, area: unit.row.admin_names?.[0], country: s.country, row: unit.row, stats: unit.row.stats, position: unit.position, x, y};
       const feature = event.target?.__data__?.properties ? event.target.__data__ : null;
       const id = feature?.properties?.spot_id;
@@ -482,7 +628,7 @@
       s.selected = {kind: 'municipality', id: row.id, name: row.name, country: s.country};
       const location = invert(camera(), x, y);
       tiles?.setSelection(position || (s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0));
-      paintTiles();
+      paintTiles(); drawMunicipalSymbols();
       pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y);
       crumbs();
     }
@@ -553,7 +699,7 @@
       flyTo(viewFor(area?.bounds || s.municipal?.bounds || boundsForIds([result.country]) || WORLD, 48));
       if (row) setTimeout(() => {
         const position = s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0;
-        tiles?.setSelection(position); paintTiles();
+        tiles?.setSelection(position); paintTiles(); drawMunicipalSymbols();
         pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
       }, 700);
     }
@@ -597,18 +743,20 @@
         if (s.level === 'municipal') {
           const country = s.country || options.getEntity?.() || 'IND';
           s.country = entities.has(country) ? country : 'IND';
-          const [payload, tileset] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country)]);
+          const [payload, tileset, extras] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country), municipalExtras(s.country, spec)]);
           if (revision !== s.revision) return;
           s.municipal = payload; s.tileset = tileset?.available && tileset.country === s.country ? tileset : {available: false};
           const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
+          applyMunicipalExtras(rows, extras);
           s.municipalRows = new Map(rows.map(r => [r.id, r]));
           s.scale = scaleFor(rows.map(r => r.stats.mean), spec.kind);
           s.rows = []; s.byId = new Map(); s.countryRows = new Map();
           if (tiles) { tiles.setTileset(s.tileset); paintTiles(); }
           if (!s.tileset.available) status('Municipal map shapes are unavailable for ' + (payload.country?.name || s.country) + '. Use Search to look up a municipality’s values, or download them from the Data tab.');
+          else if (symbolStyle() && !s.marks.length) status('Circle positions are unavailable for ' + (payload.country?.name || s.country) + '. Hover the map to read values.');
           else status('');
         } else {
-          s.municipal = null; s.municipalRows = null; tiles?.setTileset(null);
+          s.municipal = null; s.municipalRows = null; s.marks = []; tiles?.setTileset(null);
           const payload = await load(s.level, metric);
           if (revision !== s.revision) return;
           const rows = payload.rows.map(row => ({...row, name: s.level === 'regional' ? C.groupName(row) : row.name, stats: C.statistics(row.v, spec, row.population)}));
@@ -648,13 +796,17 @@
     function paintTiles() {
       if (!tiles || !s.tileset?.available || !s.municipalRows) return;
       const rgb = value => { if (!finite(value)) return [205, 208, 204]; if (value <= 0) { const c = d3.rgb(C.ZERO); return [c.r, c.g, c.b]; } const c = d3.rgb(ramp(s.scale.fraction(value))); return [c.r, c.g, c.b]; };
-      tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour: row => rgb(row.stats.mean), selected: s.selected?.kind === 'municipality' ? s.selected.id : null, selectedColour: [31, 42, 68], d3}));
+      // Under circles and pies the areas stay quiet (grey where no value); the
+      // two-variable map colours each unit by its coverage and emissions thirds.
+      const bivariate = row => { const x = classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); if (x == null || y == null) return MUNICIPAL_MISSING; const c = d3.rgb(BIVARIATE[y][x]); return [c.r, c.g, c.b]; };
+      const colour = s.style === 'bivariate' ? bivariate : symbolStyle() ? row => finite(row.stats.mean) ? MUNICIPAL_BASE : MUNICIPAL_MISSING : row => rgb(row.stats.mean);
+      tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour, selected: s.selected?.kind === 'municipality' ? s.selected.id : null, selectedColour: [31, 42, 68], d3}));
       if (s.selected?.kind !== 'municipality') tiles.setSelection(0);
     }
     function titles() {
       const spec = s.spec, out = C.output(s.output);
-      $('map-chart-title').textContent = s.style === 'bivariate' && s.level !== 'municipal' ? 'Collection coverage and plastic emissions per person' : out.label;
-      const bivariate = s.style === 'bivariate' && s.level !== 'municipal';
+      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : out.label;
+      const bivariate = s.style === 'bivariate';
       $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + edition;
     }
 
@@ -676,7 +828,7 @@
         o.disabled = !spec.available; select.append(o);
       }
       if (chosen) select.value = chosen.unit;
-      select.disabled = s.style === 'bivariate' && s.level !== 'municipal';
+      select.disabled = s.style === 'bivariate';
       $('map-output').disabled = select.disabled;
     }
     function populatePlaces() {
@@ -703,12 +855,12 @@
     }
     function layersPanel() {
       const panel = $('map-layers-panel'); if (!panel) return;
-      const spec = specNow(), municipal = s.level === 'municipal', plastic = s.output === 'plas_em';
-      const allowed = {choropleth: true, symbols: !municipal && spec && spec.kind !== 'pct', composition: !municipal && plastic && spec && spec.kind !== 'pct', bivariate: !municipal};
+      const spec = specNow(), plastic = s.output === 'plas_em';
+      const allowed = {choropleth: true, symbols: spec && spec.kind !== 'pct', composition: plastic && spec && spec.kind !== 'pct', bivariate: true};
       if (!allowed[s.style]) s.style = 'choropleth';
       panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
         `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
-        (municipal ? '<p class="layers-note">Municipal maps show coloured areas only.</p>' : !plastic ? '<p class="layers-note">Pies need the debris and burning split, so they apply to plastic emissions.</p>' : '') +
+        (!plastic ? '<p class="layers-note">Pies need the debris and burning split, so they apply to plastic emissions.</p>' : '') +
         '</fieldset><fieldset><legend>Background</legend>' +
         `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
@@ -833,7 +985,7 @@
     };
   }
 
-  const api = {create, fitBounds, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {create, fitBounds, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
