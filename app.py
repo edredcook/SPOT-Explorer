@@ -80,7 +80,7 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def response_headers(response):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.basemaps.cartocdn.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         # Routes may set a longer policy themselves (versioned map tiles never change).
         if (response.status_code == 200 and request.path.startswith('/api/') and
                 not request.path.startswith('/api/auth/') and 'Cache-Control' not in response.headers):
