@@ -131,3 +131,5 @@
 .credits-page .pageshare{max-width:1000px;margin:0 auto;padding:0 22px 44px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
 .credits-page .pageshare h2{font-size:20px;font-weight:700}
 @media print{.spot-bar,.spot-sharebtn,.spot-share,.app-foot .af-share,.pageshare{display:none!important}}
+/* Placeholders on the credits page for the team to fill in; search credits.html for class="tbc". */
+.tbc{background:#fff4c2;outline:1px dashed #b88a00;outline-offset:1px;border-radius:3px;padding:0 4px;color:#5c4400;font-style:normal}
