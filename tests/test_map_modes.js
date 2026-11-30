@@ -62,55 +62,6 @@ test('multi-part boundaries yield one display location per native source entity'
   assert.ok(usa[0] > -125 && usa[0] < -66 && usa[1] > 24 && usa[1] < 50);
 });
 
-test('basis switches use native per-person indicators with their original units', () => {
-  const definitions = new Map(data.metrics.filter(metric => metric.family === 'outputs').map(metric => [metric.id, metric]));
-  for (const [total, perPerson] of Object.entries({plas_em:'plas_em_per_cap',plas_debris_em:'plas_debris_em_per_cap',plas_burn_em:'plas_burn_em_per_cap',wg:'wg_per_cap',pwg:'pwg_per_cap'})) {
-    assert.equal(map.metricForBasis(total, 'total'), total);
-    assert.equal(map.metricForBasis(total, 'per_capita'), perPerson);
-    assert.ok(definitions.has(total) && definitions.has(perPerson));
-    assert.notEqual(definitions.get(total).display_unit, definitions.get(perPerson).display_unit);
-  }
-  assert.equal(map.metricForBasis('col_cov_pct_gen_exc_lit', 'per_capita'), 'col_cov_pct_gen_exc_lit');
-});
-
-test('composition takes source means even when an input contains median point values', () => {
-  const source = data.national.IND.outputs;
-  const values = Object.fromEntries(['plas_em','plas_debris_em','plas_burn_em'].map(id => [id, {
-    value:source[id].Median, mean:source[id].Mean, low:source[id]['5th percentile'],
-    median:source[id].Median, high:source[id]['95th percentile']
-  }]));
-  const payload = {rows:[{id:'IND',name:'India',values}]};
-  const [composition] = map.atlasRows(payload, {mode:'composition',metric:'plas_em'});
-  const [ordinary] = map.atlasRows(payload, {mode:'choropleth',metric:'plas_em'});
-  assert.equal(composition.value, source.plas_em.Mean);
-  assert.equal(ordinary.value, source.plas_em.Median);
-  assert.notEqual(composition.value, ordinary.value);
-  assert.ok(Math.abs(composition.value - values.plas_debris_em.mean - values.plas_burn_em.mean) < 1e-7);
-  assert.equal(composition.low, source.plas_em['5th percentile']);
-});
-
-test('per-person composition uses three native annual indicators with matching totals', () => {
-  for(const entity of Object.values(data.national)) {
-    const total=entity.outputs.plas_em_per_cap.Mean;
-    const debris=entity.outputs.plas_debris_em_per_cap.Mean;
-    const burned=entity.outputs.plas_burn_em_per_cap.Mean;
-    assert.ok(Math.abs(total-debris-burned)<1e-8);
-    assert.equal(map.metricForBasis('plas_em','per_capita'),'plas_em_per_cap');
-    assert.equal(map.metricForBasis('plas_debris_em','per_capita'),'plas_debris_em_per_cap');
-    assert.equal(map.metricForBasis('plas_burn_em','per_capita'),'plas_burn_em_per_cap');
-  }
-});
-
-test('missing and zero stay distinct before marks and tables are built', () => {
-  const rows = [{id:'ZER',values:{plas_em:{value:0,mean:0,low:0,median:0,high:0}}},
-    {id:'NUL',values:{plas_em:{value:null,mean:null,low:null,median:null,high:null}}}];
-  for (const mode of ['choropleth','symbols','composition']) {
-    const transformed = map.atlasRows({rows}, {mode,metric:'plas_em'});
-    assert.equal(transformed[0].value, 0);
-    assert.equal(transformed[1].value, null);
-  }
-});
-
 test('bivariate thirds have explicit, stable boundaries and never classify missing as zero', () => {
   const boundaries = map.thirds([0,1,2,3,4,5,6,7,8,null,NaN]);
   assert.deepEqual(boundaries, [8/3,16/3]);
@@ -125,4 +76,54 @@ test('bivariate thirds have explicit, stable boundaries and never classify missi
     assert.ok(cuts.every(Number.isFinite));
     assert.equal(values.filter(value=>[0,1,2].includes(map.classIndex(value,cuts))).length,246);
   }
+});
+
+test('Mercator camera fits bounds, round-trips points and matches d3.geoMercator', () => {
+  const bounds = [68, 6, 98, 36], cam = map.fitBounds(bounds, 900, 600, 20);
+  assert.ok(cam && cam.scale > 0);
+  const projection = d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty]);
+  for (const point of [[68, 6], [98, 36], [77.2, 28.6]]) {
+    const [x, y] = projection(point), back = map.invert(cam, x, y);
+    assert.ok(Math.abs(back[0] - point[0]) < 1e-9 && Math.abs(back[1] - point[1]) < 1e-9);
+  }
+  const [x0, y0] = projection([68, 36]), [x1, y1] = projection([98, 6]);
+  assert.ok(x0 >= 19.999 && x1 <= 880.001 && y0 >= 19.999 && y1 <= 580.001, 'bounds fit inside the padding');
+  assert.ok(Math.abs((x1 - x0) - 860) < 1e-6 || Math.abs((y1 - y0) - 560) < 1e-6, 'one side fills the frame');
+  assert.equal(map.fitBounds([0, 0, 0, 0], 900, 600), null);
+  assert.equal(map.fitBounds(bounds, 30, 30, 20), null);
+});
+
+test('zoom transforms and cameras convert both ways without drift', () => {
+  const base = map.fitBounds([-180, -56, 180, 78], 1000, 600, 8);
+  const t = {k: 37.5, x: -1234.5, y: 456.25}, cam = map.cameraOf(base, t), back = map.transformFor(base, cam);
+  for (const key of ['k', 'x', 'y']) assert.ok(Math.abs(back[key] - t[key]) < 1e-6);
+});
+
+test('colour scales keep zero and unavailable apart and use log for masses, linear for percentages', () => {
+  const mass = map.scaleFor([0, null, 10, 1000, NaN], 'mass'), pct = map.scaleFor([0, 25, 50], 'pct');
+  assert.equal(mass.max, 1000); assert.equal(mass.linear, false); assert.equal(pct.linear, true);
+  assert.equal(mass.fraction(1000), 1); assert.equal(mass.fraction(0), 0); assert.equal(mass.fraction(null), 0);
+  assert.ok(mass.fraction(10) > 10 / 1000, 'log scale lifts small values');
+  assert.ok(Math.abs(mass.inverse(mass.fraction(10)) - 10) < 1e-9);
+  assert.equal(pct.fraction(25), .5);
+  assert.equal(map.scaleFor([null, 0], 'mass').max, 0);
+});
+
+test('a country belongs to one displayed group, and groups colour their released members only', () => {
+  const index = map.memberIndex([{id: 'g1', members: ['A', 'B']}, {id: 'g2', members: ['C']}]);
+  assert.equal(index.get('B'), 'g1'); assert.equal(index.get('C'), 'g2'); assert.equal(index.has('D'), false);
+  assert.throws(() => map.memberIndex([{id: 'g1', members: ['A']}, {id: 'g2', members: ['A']}]));
+  for (const scheme of ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World']) {
+    const fields = {'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd', 'Income category': 'income'};
+    const rows = data.groups.filter(g => g.scheme === scheme).map(g => ({id: g.id, members: data.entities.filter(e => !fields[scheme] || e[fields[scheme]] === g.name).map(e => e.id)}));
+    assert.doesNotThrow(() => map.memberIndex(rows), scheme);
+  }
+});
+
+test('the popup strip draws only the released statistics it is given', () => {
+  const full = map.stripSVG({mean: 5, p5: 1, q1: 3, median: 4, q3: 6, p95: 9});
+  assert.match(full, /strip-box/); assert.match(full, /strip-median/); assert.match(full, /strip-mean/);
+  const municipal = map.stripSVG({mean: 5, p5: 1, q1: null, median: 4, q3: null, p95: 9});
+  assert.doesNotMatch(municipal, /strip-box/); assert.match(municipal, /strip-range/);
+  assert.equal(map.stripSVG({mean: 5}), '');
 });

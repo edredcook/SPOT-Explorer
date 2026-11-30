@@ -1,0 +1,218 @@
+"""Read-only routes used by the redesigned explorer.
+
+Every number returned here is copied from the published release. Nothing is
+summed across levels, and no percentile is estimated from another statistic.
+Calculated display units (for example mass per person where the release has
+no per-person output) are made in the browser from the released mean and the
+released population, and are labelled there as calculated.
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import threading
+
+from flask import Response, jsonify, request
+
+STAT_KEYS = (('Mean', 'mean'), ('5th percentile', 'p5'), ('Lower quartile', 'q1'),
+             ('Median', 'median'), ('Upper quartile', 'q3'), ('95th percentile', 'p95'))
+SCHEMES = {'UN Region': 'region', 'UN Subregion': 'subregion',
+           'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd',
+           'Income category': 'income', 'World': None}
+ENTITY_FIELDS = ('id', 'name', 'population', 'rural_share', 'income', 'region',
+                 'subregion', 'intermediate_region', 'oecd')
+FAMILIES = ('outputs', 'processes', 'coefficients')
+
+
+def _released(source):
+    return {short: source.get(long) for long, short in STAT_KEYS}
+
+
+def register_site(app, bundle):
+    entities = {row['id']: row for row in bundle['entities']}
+    groups = {row['id']: row for row in bundle.get('groups', [])}
+    metrics = {(row['family'], row['id']): row for row in bundle['metrics']}
+    release = bundle['release']
+    search_lock = threading.Lock()
+    search_state = {'index': None}
+
+    class Invalid(ValueError):
+        pass
+
+    @app.errorhandler(Invalid)
+    def invalid(exc):
+        return jsonify(error={'code': 'invalid_query', 'message': str(exc)}), 400
+
+    def only(allowed):
+        for key in request.args:
+            if key not in allowed:
+                raise Invalid(f'Unsupported query parameter: {key}')
+            if len(request.args.getlist(key)) != 1:
+                raise Invalid(f'Use {key} once.')
+
+    def members_of(scheme, group):
+        field = SCHEMES[scheme]
+        return [e['id'] for e in entities.values() if field is None or e.get(field) == group['name']]
+
+    @app.get('/api/values')
+    def released_values():
+        """All released statistics of one metric for every country or group."""
+        only({'level', 'scheme', 'family', 'metric'})
+        level = request.args.get('level', 'national')
+        family = request.args.get('family', 'outputs')
+        metric = request.args.get('metric', 'plas_em')
+        if level not in ('national', 'regional'):
+            raise Invalid('Select national or regional values.')
+        if family not in FAMILIES or (family, metric) not in metrics:
+            raise Invalid('Select a released metric.')
+        rows = []
+        if level == 'national':
+            for key, entity in entities.items():
+                rows.append({**{f: entity.get(f) for f in ENTITY_FIELDS},
+                             'v': _released(bundle['national'][key][family][metric])})
+            scheme = None
+        else:
+            scheme = request.args.get('scheme', 'UN Region')
+            if scheme not in SCHEMES:
+                raise Invalid('Select a published regional grouping.')
+            for key, group in groups.items():
+                if group['scheme'] != scheme:
+                    continue
+                rows.append({'id': key, 'name': group['name'], 'scheme': scheme,
+                             'population': group.get('population'), 'rural_share': group.get('rural_share'),
+                             'members': members_of(scheme, group),
+                             'v': _released(bundle['aggregated'][key][family][metric])})
+        return jsonify(release=release, level=level, scheme=scheme, metric=metrics[(family, metric)],
+                       statistics=[short for _, short in STAT_KEYS], rows=rows)
+
+    def search_index():
+        with search_lock:
+            if search_state['index'] is None:
+                store = app.extensions.get('municipal_store')
+                names = []
+                try:
+                    meta = store.metadata() if store else {'available': False}
+                    if meta.get('available'):
+                        for country in meta['countries']:
+                            for row in store.names(country['id']):
+                                names.append((row['name'] or '', row['id'], country['id'],
+                                              (row.get('admin_names') or [None])[0]))
+                except Exception:  # Search must not take the site down.
+                    app.logger.exception('Municipal search index could not be built')
+                search_state['index'] = names
+            return search_state['index']
+
+    @app.get('/api/search')
+    def search():
+        """Countries, released groups and municipalities whose names match."""
+        only({'q'})
+        text = request.args.get('q', '').strip()
+        if not 2 <= len(text) <= 80:
+            raise Invalid('Type between 2 and 80 characters.')
+        needle = text.casefold()
+
+        def rank(name, code=''):
+            folded = name.casefold()
+            if folded == needle or code.casefold() == needle:
+                return 0
+            if folded.startswith(needle):
+                return 1
+            if needle in folded:
+                return 2
+            return None
+
+        results = []
+        for entity in entities.values():
+            r = rank(entity['name'], entity['id'])
+            if r is not None:
+                results.append((r, entity['name'], {'kind': 'country', 'id': entity['id'], 'name': entity['name']}))
+        for key, group in groups.items():
+            r = rank(group['name'])
+            if r is not None:
+                results.append((r + .5, group['name'], {'kind': 'group', 'id': key, 'name': group['name'],
+                                                        'scheme': group['scheme']}))
+        municipal = []
+        for name, unit_id, country, area in search_index():
+            r = rank(name, unit_id)
+            if r is not None:
+                municipal.append((r + 1, name, {'kind': 'municipality', 'id': unit_id, 'name': name,
+                                                'country': country, 'country_name': entities[country]['name'],
+                                                'area': area}))
+                if len(municipal) > 400:
+                    break
+        results.sort(key=lambda item: (item[0], item[1]))
+        municipal.sort(key=lambda item: (item[0], item[1]))
+        top = [item[2] for item in results[:12]] + [item[2] for item in municipal[:20]]
+        return jsonify(query=text, results=top)
+
+    @app.get('/api/municipal/unit')
+    def municipal_unit():
+        """Every released output for one municipality (for the map's pinned popup)."""
+        only({'id'})
+        unit_id = request.args.get('id', '')
+        store = app.extensions.get('municipal_store')
+        if not unit_id or len(unit_id) > 160 or unit_id.split('.', 1)[0] not in entities:
+            raise Invalid('Select a recognised municipality.')
+        try:
+            payload = store.profile(unit_id)
+        except KeyError:
+            raise Invalid('Select a recognised municipality.') from None
+        except Exception:
+            return jsonify(error={'code': 'municipal_unavailable', 'message': 'Municipal results are unavailable.'}), 503
+        return jsonify(release=release, country=payload['country_id'], row=payload['row'])
+
+    @app.get('/api/municipal/download')
+    def municipal_download():
+        """One country's released municipal results, every output, as CSV."""
+        only({'country'})
+        country = request.args.get('country', '')
+        if country not in entities:
+            raise Invalid('Select a recognised country or territory.')
+        store = app.extensions.get('municipal_store')
+        meta = store.metadata() if store else {'available': False}
+        if not meta.get('available'):
+            return jsonify(error={'code': 'municipal_unavailable', 'message': 'Municipal results are unavailable.'}), 503
+        ids = [m['id'] for m in meta['metrics']]
+        units = {m['id']: m.get('display_unit') or m.get('unit') or '' for m in meta['metrics']}
+        names = {m['id']: m.get('name', m['id']) for m in meta['metrics']}
+        version = release.get('version') or release.get('model_version')
+        year = release.get('model_year', 2020)
+        doi = (release.get('links') or {}).get('dataset', '')
+
+        def generate():
+            stream = io.StringIO(newline='')
+            writer = csv.writer(stream, lineterminator='\r\n')
+            stream.write('﻿')
+            writer.writerow(['release', 'model_year', 'source_doi', 'country_id', 'municipality_id',
+                             'municipality_name', 'admin_1', 'population', 'model_status', 'metric_id',
+                             'metric_name', 'mean', 'median', '5th_percentile', '95th_percentile', 'unit'])
+            for metric in ids:
+                payload = store.country(country, [metric], 'Mean')
+                for row in payload['rows']:
+                    v = row['values'][metric]
+                    writer.writerow([version, year, doi, country, row['id'], row['name'],
+                                     (row.get('admin_names') or [None])[0] or '', row.get('population'),
+                                     row.get('status'), metric, names[metric],
+                                     *['' if v[k] is None else v[k] for k in ('mean', 'median', 'low', 'high')],
+                                     units[metric]])
+                yield stream.getvalue()
+                stream.seek(0)
+                stream.truncate(0)
+
+        return Response(generate(), content_type='text/csv; charset=utf-8', headers={
+            'Content-Disposition': f'attachment; filename="SPOT_{version}_{country}_municipal_results.csv"'})
+
+    @app.after_request
+    def compress(response):
+        # Released JSON is repetitive; gzip it when the browser accepts it.
+        if (request.path.startswith('/api/') and response.status_code == 200 and
+                response.mimetype == 'application/json' and not response.direct_passthrough and
+                'Content-Encoding' not in response.headers and
+                request.accept_encodings['gzip'] > 0):
+            body = response.get_data()
+            if len(body) > 2048:
+                response.set_data(gzip.compress(body, compresslevel=5, mtime=0))
+                response.headers['Content-Encoding'] = 'gzip'
+                response.vary.add('Accept-Encoding')
+        return response

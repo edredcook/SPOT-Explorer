@@ -301,6 +301,25 @@ class GeoStore:
             self.cache[country] = result
             return result
 
+    def assignments(self, country):
+        """Ordered (native ID, area) pairs, matching _country and the paint cache.
+
+        Map tiles need only this registry and the prepared display arrays, so
+        they do not decode the country's finest shapes for every zoom level.
+        """
+        if not self.metadata(country).get('available'):
+            raise FileNotFoundError('Municipal geometry is unavailable.')
+        with self.lock:
+            cached = self.cache.get(country)
+            if cached is not None:
+                return [(native_id, area) for native_id, area, _ in cached.features]
+        try:
+            with closing(sqlite3.connect((self.root / 'geometry.sqlite').as_uri() + '?mode=ro', uri=True)) as connection:
+                return [tuple(row) for row in connection.execute(
+                    'SELECT native_id, area FROM features WHERE country=? ORDER BY native_id', (country,))]
+        except sqlite3.Error as exc:
+            raise FileNotFoundError('Municipal geometry is unavailable.') from exc
+
     def inspect(self, country, lon, lat, area=None):
         with self.lock:
             return self._inspect(country, lon, lat, area)

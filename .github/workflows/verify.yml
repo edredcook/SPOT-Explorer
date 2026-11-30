@@ -26,7 +26,7 @@ jobs:
         run: python scripts/prepare_municipal_values.py
       - name: Test release data and public API
         run: python -m unittest discover -s tests -v
-      - name: Check maps, source profiles and rankings
+      - name: Check maps, charts and catalogue
         run: node --test tests/test_*.js
       - name: Smoke test the production server
         shell: bash

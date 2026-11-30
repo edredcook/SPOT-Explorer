@@ -20,14 +20,17 @@ from municipal_data import MunicipalDataError, MunicipalStore
 
 def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
     from municipal_geometry import GeoStore
+    from municipal_tiles import StaleTileVersion, TileStore
 
     base = Path(__file__).resolve().parent
     store = MunicipalStore(data_root)
     geometry = GeoStore(geometry_root or base / '.runtime' / 'municipal')
+    tiles = TileStore(geometry)
     definitions = {m['id']: m for m in bundle['metrics'] if m['family'] == 'outputs'}
     countries = {row['id']: row for row in bundle['entities']}
     app.extensions['municipal_store'] = store
     app.extensions['municipal_geometry'] = geometry
+    app.extensions['municipal_tiles'] = tiles
     # Published responses are immutable for this worker. Retain a small number
     # of compressed bodies without keeping several countries' decoded rows.
     compressed_bodies = OrderedDict()
@@ -216,6 +219,52 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         # an outline needs neither all metric values nor another base-map paint.
         image = geometry.render_selection_png(country, native_id, area, *viewport())
         return Response(image, mimetype='image/png')
+
+    def tile_response(body):
+        # Tile URLs carry a geometry/renderer version, so a tile never changes.
+        response = Response(body, mimetype='image/png') if body else Response(status=204)
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return response
+
+    def tile_or_stale(*args):
+        try:
+            return tile_response(tiles.tile(*args))
+        except StaleTileVersion as exc:
+            response = jsonify(error={'code': 'stale_tiles', 'message': str(exc)})
+            response.status_code = 404
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
+    def tile_country(country):
+        if request.args:
+            raise ValueError('Map tiles do not accept query parameters.')
+        if country not in countries:
+            raise ValueError('Select a recognised country or territory.')
+        return country
+
+    @app.get('/api/municipal/tileset')
+    @handled
+    def municipal_tileset():
+        for key in request.args:
+            if key != 'country' or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use the country selector once.')
+        country = request.args.get('country')
+        if country not in countries:
+            raise ValueError('Select a recognised country or territory.')
+        response = compressed_json(tiles.tileset(country))
+        # Always recheck: it names the current tile version, which a deploy changes.
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+    @app.get('/api/municipal/tiles/<token>/<country>/<any(units, borders):kind>/<int:z>/<int:x>/<int:y>.png')
+    @handled
+    def municipal_tile(token, country, kind, z, x, y):
+        return tile_or_stale(token, tile_country(country), kind, z, x, y)
+
+    @app.get('/api/municipal/tiles/<token>/<country>/outline/<int:unit>/<int:z>/<int:x>/<int:y>.png')
+    @handled
+    def municipal_outline_tile(token, country, unit, z, x, y):
+        return tile_or_stale(token, tile_country(country), 'outline', z, x, y, unit)
 
     @app.get('/api/municipal/inspect')
     @handled

@@ -1,0 +1,196 @@
+"""Routes added for the redesigned explorer: released values per level,
+search, municipal extracts, and the optional download form."""
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault('SPOT_AUTH_LOCAL_PREVIEW', '1')
+from app import create_app  # noqa: E402
+import downloads  # noqa: E402
+
+BUNDLE = json.loads((ROOT / 'data' / 'results.json').read_text(encoding='utf-8'))
+APP = create_app()
+
+
+class FakeTables:
+    def __init__(self, ready=True, fail=False):
+        self._ready, self.fail, self.saved, self.events, self.unsubscribed = ready, fail, [], [], []
+
+    def ready(self):
+        return self._ready
+
+    def register(self, record):
+        if self.fail:
+            raise downloads.StoreError('down')
+        self.saved.append(record)
+        return '00000000-0000-4000-8000-%012d' % len(self.saved)
+
+    def event(self, registration_id, kind, detail, release):
+        self.events.append((registration_id, kind, detail, release))
+
+    def unsubscribe(self, registration_id):
+        self.unsubscribed.append(registration_id)
+
+
+class ValuesTests(unittest.TestCase):
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_national_values_copy_every_released_statistic(self):
+        body = self.client.get('/api/values?level=national&family=outputs&metric=plas_em').get_json()
+        self.assertEqual(len(body['rows']), len(BUNDLE['entities']))
+        india = next(r for r in body['rows'] if r['id'] == 'IND')
+        source = BUNDLE['national']['IND']['outputs']['plas_em']
+        self.assertEqual(india['v'], {'mean': source['Mean'], 'p5': source['5th percentile'], 'q1': source['Lower quartile'],
+                                      'median': source['Median'], 'q3': source['Upper quartile'], 'p95': source['95th percentile']})
+        self.assertEqual(india['region'], 'Asia')
+
+    def test_regional_values_are_the_released_group_values_with_their_members(self):
+        body = self.client.get('/api/values?level=regional&scheme=UN+Region&family=processes&metric=P1').get_json()
+        asia = next(r for r in body['rows'] if r['name'] == 'Asia')
+        self.assertEqual(asia['v']['mean'], BUNDLE['aggregated'][asia['id']]['processes']['P1']['Mean'])
+        self.assertIn('IND', asia['members'])
+        self.assertTrue(all(r['scheme'] == 'UN Region' for r in body['rows']))
+
+    def test_values_reject_unknown_choices(self):
+        for query in ('level=municipal', 'metric=nope', 'family=nope', 'level=regional&scheme=Nope', 'extra=1', 'metric=plas_em&metric=wg'):
+            self.assertEqual(self.client.get('/api/values?' + query).status_code, 400, query)
+
+    def test_large_json_is_gzipped_when_accepted(self):
+        response = self.client.get('/api/values?level=national', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual(response.headers.get('Content-Encoding'), 'gzip')
+        self.assertEqual(len(json.loads(gzip.decompress(response.data))['rows']), len(BUNDLE['entities']))
+
+
+class SearchTests(unittest.TestCase):
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_search_finds_countries_groups_and_ranks_exact_matches_first(self):
+        results = self.client.get('/api/search?q=india').get_json()['results']
+        self.assertEqual(results[0], {'kind': 'country', 'id': 'IND', 'name': 'India'})
+        self.assertTrue(any(r['kind'] == 'group' for r in self.client.get('/api/search?q=asia').get_json()['results']))
+
+    def test_search_validates_length(self):
+        self.assertEqual(self.client.get('/api/search?q=a').status_code, 400)
+        self.assertEqual(self.client.get('/api/search?q=' + 'a' * 81).status_code, 400)
+
+
+@unittest.skipUnless((ROOT / 'data' / 'municipal').exists(), 'municipal extract not present')
+class MunicipalExtractTests(unittest.TestCase):
+    def setUp(self):
+        self.client = APP.test_client()
+
+    def test_municipal_csv_has_one_row_per_unit_and_output(self):
+        response = self.client.get('/api/municipal/download?country=MLT')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('attachment', response.headers['Content-Disposition'])
+        rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True).lstrip('﻿'))))
+        metrics = {r['metric_id'] for r in rows}
+        units = {r['municipality_id'] for r in rows}
+        self.assertIn('plas_em', metrics)
+        self.assertEqual(len(rows), len(metrics) * len(units))
+        self.assertEqual({r['release'] for r in rows}, {'V1.4.1-G-0426'})
+
+    def test_municipal_unit_validates_ids(self):
+        self.assertEqual(self.client.get('/api/municipal/unit?id=XXX.1').status_code, 400)
+        self.assertEqual(self.client.get('/api/municipal/download?country=XXX').status_code, 400)
+
+
+class DownloadFormTests(unittest.TestCase):
+    def setUp(self):
+        self.client = APP.test_client()
+        self.saved_store = APP.extensions.get('spot_download_store')
+        APP.config['SPOT_DOWNLOAD_FORM'] = True
+
+    def tearDown(self):
+        APP.extensions['spot_download_store'] = self.saved_store
+        APP.config.pop('SPOT_DOWNLOAD_FORM', None)
+
+    def form(self, **changes):
+        data = {'name': 'Ada Lovelace', 'email': 'ADA@example.org', 'organisation': 'Analytical Engines',
+                'sector': 'Research or academia', 'purpose': 'Teaching', 'release_emails': True}
+        data.update(changes)
+        return self.client.post('/api/downloads/register', json=data, headers={'Origin': 'http://localhost'})
+
+    def test_downloads_stay_open_without_the_tables(self):
+        APP.extensions['spot_download_store'] = None
+        self.assertEqual(self.client.get('/api/downloads/status').get_json(), {'required': False, 'registered': False})
+        self.assertEqual(self.client.get('/api/download?entities=IND&family=outputs&metric=plas_em&statistic=Mean').status_code, 200)
+        APP.extensions['spot_download_store'] = FakeTables(ready=False)
+        self.assertEqual(self.client.get('/api/snapshot?entity=IND').status_code, 200)
+
+    def test_form_is_needed_once_then_downloads_are_recorded(self):
+        tables = FakeTables()
+        APP.extensions['spot_download_store'] = tables
+        self.assertEqual(self.client.get('/api/download?entities=IND&family=outputs&metric=plas_em&statistic=Mean').status_code, 401)
+        self.assertEqual(self.client.get('/api/values?level=national').status_code, 200, 'charts never need the form')
+        response = self.form()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()['registered'])
+        self.assertEqual(tables.saved[0]['email'], 'ada@example.org')
+        self.assertTrue(tables.saved[0]['release_emails'])
+        self.assertEqual(tables.saved[0]['release'], 'V1.4.1-G-0426')
+        self.assertIn('HttpOnly', response.headers['Set-Cookie'])
+        download = self.client.get('/api/download?entities=IND&family=outputs&metric=plas_em&statistic=Mean')
+        self.assertEqual(download.status_code, 200)
+        self.assertIn('private', download.headers['Cache-Control'])
+        self.assertTrue(self.client.get('/api/downloads/status').get_json()['registered'])
+
+    def test_form_validation_and_origin(self):
+        APP.extensions['spot_download_store'] = FakeTables()
+        self.assertEqual(self.form(email='not-an-email').status_code, 400)
+        self.assertEqual(self.form(name=' ').status_code, 400)
+        self.assertEqual(self.form(sector='Pirate').status_code, 400)
+        self.assertEqual(self.form(purpose='x' * 1001).status_code, 400)
+        cross = self.client.post('/api/downloads/register', json={}, headers={'Origin': 'https://evil.example'})
+        self.assertEqual(cross.status_code, 403)
+
+    def test_store_outage_never_blocks_a_download(self):
+        APP.extensions['spot_download_store'] = FakeTables(fail=True)
+        response = self.form()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()['registered'])
+        self.assertEqual(self.client.get('/api/snapshot?entity=IND').status_code, 200)
+
+    def test_unsubscribe_needs_a_signed_link(self):
+        tables = FakeTables()
+        APP.extensions['spot_download_store'] = tables
+        self.assertEqual(self.client.get('/downloads/unsubscribe?t=forged').status_code, 400)
+        from itsdangerous import URLSafeTimedSerializer
+        token = URLSafeTimedSerializer(APP.secret_key, salt='spot-unsubscribe').dumps({'u': '00000000-0000-4000-8000-000000000001'})
+        self.assertEqual(self.client.get('/downloads/unsubscribe', query_string={'t': token}).status_code, 200)
+        self.assertEqual(tables.unsubscribed, ['00000000-0000-4000-8000-000000000001'])
+
+    def test_admin_pages_need_the_owner(self):
+        self.assertEqual(self.client.get('/admin/downloads').status_code, 403)
+        self.assertEqual(self.client.get('/admin/downloads.csv').status_code, 403)
+
+    def test_privacy_page(self):
+        response = self.client.get('/privacy')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('{{contact}}', response.get_data(as_text=True))
+
+
+class PageTests(unittest.TestCase):
+    def test_page_loads_only_existing_scripts_and_styles(self):
+        client = APP.test_client()
+        html = client.get('/').get_data(as_text=True)
+        import re
+        for asset in re.findall(r'(?:src|href)="(/static/[^"]+)"', html):
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        for ident in ('map-output', 'map-unit', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
+            self.assertIn(f'id="{ident}"', html)
+
+
+if __name__ == '__main__':
+    unittest.main()

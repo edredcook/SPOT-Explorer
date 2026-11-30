@@ -13,6 +13,8 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory, Response
 from spot_auth import register_auth
 from municipal_api import register_municipal
+from site_api import register_site
+from downloads import register_downloads
 
 BASE = Path(__file__).resolve().parent
 FAMILIES = ('processes', 'coefficients', 'outputs')
@@ -78,8 +80,10 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def response_headers(response):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-        if response.status_code == 200 and request.path.startswith('/api/') and not request.path.startswith('/api/auth/'):
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.basemaps.cartocdn.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+        # Routes may set a longer policy themselves (versioned map tiles never change).
+        if (response.status_code == 200 and request.path.startswith('/api/') and
+                not request.path.startswith('/api/auth/') and 'Cache-Control' not in response.headers):
             response.headers['Cache-Control'] = 'public, max-age=300'
         return response
 
@@ -242,7 +246,9 @@ def create_app(data_path: str | Path | None = None) -> Flask:
         return jsonify(manifest)
 
     register_municipal(app, bundle)
+    register_site(app, bundle)
     register_auth(app)
+    register_downloads(app, bundle)
     return app
 
 
