@@ -1,0 +1,119 @@
+'use strict';
+// Save and share for each chart: the standard bar (Save chart PNG SVG CSV, Share)
+// under every chart, as on the Global Waste Trade Data Hub. Pictures carry a
+// title on top and a caption below (what is shown, source, site, licence).
+// CSVs carry the same lines under the rows. The views draw themselves; this
+// file only finds them, so it needs no changes in the view modules.
+(function () {
+  const S = window.SPOTShare; if (!S) return;
+  const q = (sel, root = document) => root.querySelector(sel);
+  const text = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+  const sentence = t => { t = String(t || '').trim(); return !t ? '' : /[.!?]$/.test(t) ? t : t + '.'; };
+  const cite = () => 'Cite as: ' + (window.SPOTCitation?.short || 'SPOT MFA V1.4.1-G-0426, Zenodo, doi:10.5281/zenodo.22231994');
+  const release = () => text(q('.release-version')) || 'V1.4.1-G-0426';
+  const source = () => `Source: SPOT MFA ${release()} (Cottom, Cook and Velis 2026), modelled year 2020. SPOT Explorer, ${location.host}, CC BY 4.0.`;
+  // The edition ("2020 (SPOT V1.4.1-G-0426)") is left to the source line, so it is not said twice.
+  const caption = (...parts) => [...parts.map(p => sentence(String(p || '').replace(/\s*·?\s*\d{4} \(SPOT [^)]*\)\s*·?\s*/g, ' ').trim())), source()].filter(Boolean).join(' ');
+  const lower = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; // "Plastic waste" → "plastic waste", "MSW" stays
+  const place = () => text(q('#profile-name')) || 'Country profile';
+  const viewTitle = k => `${place()}: ${text(q(`#pv-${k} .view-heading h2`))}`;
+  const viewNote = k => caption(text(q(`#pv-${k} .view-heading > span`)), text(q(`#pv-${k} .view-note`)));
+
+  // Each chart: where its bar goes, what the picture shows, and its data.
+  const CHARTS = {
+    map: {
+      host: () => q('.map-main .plot-heading'), compact: true,
+      el: () => q('#map-stage'),
+      title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
+      note: () => caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0])), 'Country boundaries: Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup',
+      csv: mapCSV,
+    },
+    summary: {
+      host: () => q('#profile-kpis'), after: true, label: 'Save summary', formats: ['png', 'svg'],
+      el: () => q('#profile-kpis'),
+      title: () => place(),
+      note: () => caption(text(q('#profile-context')), 'Means, with the 5th to 95th percentile range where shown'),
+    },
+    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('flows')},
+    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('mfa')},
+    sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('sources')},
+    compare: {
+      host: () => q('.compare-main .plot-heading'), compact: true,
+      el: () => q('.compare-main'),
+      title: () => text(q('#cmp-title')),
+      note: () => caption(text(q('#cmp-unit-label'))),
+      collapse: '.plot-heading,.compare-status,.chart-data,.spot-bar', fit: true,
+      // the release's own file: every statistic at full precision, through the download form when it is on
+      csv: () => { q('#cmp-download')?.click(); return null; },
+    },
+    relationships: {
+      host: () => q('#rel-plot'), after: true,
+      el: () => q('.rel-card'),
+      title: () => `${text(q('#rel-y-output')?.selectedOptions[0])} against ${lower(text(q('#rel-x-output')?.selectedOptions[0]))}`,
+      note: () => caption(text(q('.rel-head p'))),
+      collapse: '.rel-head,.rel-controls,.rel-more,.chart-data,#rel-status,.spot-bar,.rel-tooltip',
+      csv: () => { q('#rel-csv')?.click(); return null; },
+    },
+  };
+
+  // ---------- data ----------
+  // A profile chart's own data table, as shown, with numbers unformatted.
+  function tableCSV(k) {
+    const table = q(`#pv-${k} .chart-data table`); if (!table) throw Error('no table');
+    const keys = [...table.querySelectorAll('thead th')].map(text);
+    const value = t => t === '–' || t === '' ? '' : /^-?[\d,]+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t;
+    const rows = [...table.querySelectorAll('tbody tr')].map(tr => Object.fromEntries([...tr.children].map((c, i) => [keys[i], value(text(c))])));
+    return S.csv(keys, rows, [viewTitle(k), viewNote(k), cite()]);
+  }
+  // The map's values for the level shown, from the release, at full precision.
+  async function mapCSV() {
+    const C = window.SPOTCatalog, level = q('#map-resolution')?.value || 'national';
+    if (level === 'municipal') {
+      // one country's municipalities: the release extract, through the download form when it is on
+      const country = q('#map-place')?.value;
+      if (!country) throw Error('no country');
+      const a = document.createElement('a'); a.href = '/api/municipal/download?' + new URLSearchParams({country}); a.dataset.download = 'municipal'; a.hidden = true;
+      document.body.append(a); a.click(); a.remove(); return null;
+    }
+    const spec = C.resolve(q('#map-output').value, q('#map-unit').value, level), from = spec && (spec.metric || spec.from);
+    if (!from) throw Error('no metric');
+    const params = {level, family: from.family, metric: from.id};
+    if (level === 'regional') params.scheme = q('#map-grouping').value;
+    const response = await fetch('/api/values?' + new URLSearchParams(params), {headers: {Accept: 'application/json'}});
+    if (!response.ok) throw Error('values');
+    const data = await response.json(), unit = C.unitLabel(spec);
+    const keys = ['id', 'name', 'unit', 'mean', 'p5', 'q1', 'median', 'q3', 'p95'];
+    const rows = data.rows.map(r => { const s = C.statistics(r.v, spec, r.population); return {id: r.id, name: r.name, unit, mean: s.mean ?? '', p5: s.p5 ?? '', q1: s.q1 ?? '', median: s.median ?? '', q3: s.q3 ?? '', p95: s.p95 ?? ''}; });
+    return S.csv(keys, rows, [CHARTS.map.title(), CHARTS.map.note(), cite()]);
+  }
+
+  // ---------- files ----------
+  S.page = {
+    title: k => CHARTS[k]?.title() || document.title,
+    link: () => location.href,
+    async file(k, fmt) {
+      const c = CHARTS[k]; if (!c) throw Error('unknown chart');
+      const base = 'spot-' + S.slug(c.title()) + '-2020';
+      if (fmt === 'csv') { const data = await c.csv(); return data == null ? null : [base + '.csv', data]; }
+      const svg = await S.domSVG(c.el(), {title: c.title(), note: c.note(), skip: c.skip, collapse: c.collapse, fit: c.fit});
+      return fmt === 'svg' ? [base + '.svg', svg] : [base + '.png', await S.svgToPNG(svg)];
+    },
+  };
+
+  // ---------- bars ----------
+  function attach() {
+    for (const [k, c] of Object.entries(CHARTS)) {
+      if (document.querySelector(`.spot-bar [data-share="${k}"]`)) continue;
+      const host = c.host(); if (!host) continue;
+      const bar = S.bar(k, {label: c.label, formats: c.formats || (c.csv ? ['png', 'svg', 'csv'] : ['png', 'svg']), compact: c.compact});
+      if (c.after) host.after(bar);
+      else if (c.compact) host.append(bar);
+      else { const data = q('.chart-data', host); if (data) data.before(bar); else host.append(bar); }
+    }
+  }
+  let pending = false;
+  const observer = new MutationObserver(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; attach(); }); });
+  observer.observe(document.getElementById('app-main') || document.body, {childList: true, subtree: true});
+  attach();
+})();

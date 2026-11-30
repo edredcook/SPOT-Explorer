@@ -191,6 +191,29 @@ class PageTests(unittest.TestCase):
             self.assertEqual(client.get(asset).status_code, 200, asset)
         for ident in ('map-output', 'map-unit', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
             self.assertIn(f'id="{ident}"', html)
+        self.assertIn('href="/credits"', html)
+        self.assertEqual(html.count('class="site-foot"'), 3)
+        self.assertIn('data-app-foot', html)
+
+    def test_credits_page_names_the_illustrator_and_loads_its_assets(self):
+        client = APP.test_client()
+        response = client.get('/credits')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        import re
+        for asset in re.findall(r'(?:src|href)="(/static/[^"]+)"', html):
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        self.assertIn('Dr Angeliki Savvantoglou', html)
+        self.assertIn('href="https://bearbonesscience.com/"', html)
+        for ident in ('illustrations', 'cite', 'licence', 'team', 'sources', 'built', 'src-naturalearth', 'src-gadm'):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertNotIn('<script>', html)  # the CSP allows only the site's own script files
+
+    def test_social_card_exists(self):
+        response = APP.test_client().get('/static/assets/brand/social-card.jpg')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'image/jpeg')
+        response.close()
 
 
 class HomeTests(unittest.TestCase):

@@ -7,13 +7,9 @@
   const TABS = ['maps', 'country', 'compare', 'relationships', 'data'];
   const ALIASES = {'world-map': 'maps', downloads: 'data', profiles: 'country', rankings: 'compare'};
   const ZENODO = {record: '22231994', doi: '10.5281/zenodo.22231994'};
-  // Zenodo's suggested APA citation for the release, as shown on the record
-  // on 30 November 2026. Refresh it with each new release.
-  const CITATION = {
-    apa: 'Cottom, J. W., Cook, E., & Velis, C. (2026). SPOT MFA V1.4.1-G-0426 (Versions V1.4.1-G-0426) [Figure]. Zenodo. https://doi.org/10.5281/zenodo.22231994',
-    apaHTML: 'Cottom, J. W., Cook, E., &amp; Velis, C. (2026). <i>SPOT MFA V1.4.1-G-0426</i> (Versions V1.4.1-G-0426) [Figure]. Zenodo. <a href="https://doi.org/10.5281/zenodo.22231994" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.22231994</a>',
-    method: 'Cottom, J. W., Cook, E., & Velis, C. A. (2024). A local-to-global emissions inventory of macroplastic pollution. Nature, 633, 101–108. https://doi.org/10.1038/s41586-024-07758-6',
-  };
+  // Zenodo's suggested APA citation for the release lives in foot.js, shared
+  // with the credits page. Refresh it there with each new release.
+  const CITATION = window.SPOTCitation;
   const state = {meta: null, entity: 'IND', tab: 'home', views: {}};
 
   async function api(path) {

@@ -5,11 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="SPOT results for 2020 at municipal, national and regional scales: maps, country profiles, comparisons, relationships and data.">
 <title>SPOT Explorer</title>
+<meta property="og:site_name" content="SPOT Explorer">
+<meta property="og:title" content="SPOT Explorer: plastic pollution from municipal waste, 2020">
+<meta property="og:description" content="Maps, country profiles and data from the SPOT model of plastic pollution, for municipalities, countries and regions in 2020.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://spot-explorer.onrender.com/">
+<meta property="og:image" content="https://spot-explorer.onrender.com/static/assets/brand/social-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="World map of plastic emissions by country in 2020">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/sankey.css">
 <link rel="stylesheet" href="/static/profile.css">
+<link rel="stylesheet" href="/static/site.css">
 <script src="/static/vendor/d3.v7.9.0.min.js" defer></script>
+<script src="/static/share.js" defer></script>
+<script src="/static/foot.js" defer></script>
 <script src="/static/catalog.js" defer></script>
 <script src="/static/charts.js" defer></script>
 <script src="/static/sankey.js" defer></script>
@@ -21,6 +34,7 @@
 <script src="/static/downloads.js" defer></script>
 <script src="/static/home.js" defer></script>
 <script src="/static/app.js" defer></script>
+<script src="/static/save.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#app-main">Skip to content</a>
@@ -36,6 +50,7 @@
   <div class="app-identity">
     <button type="button" data-open-cite>Cite</button>
     <button type="button" data-open-methods>Methods</button>
+    <a href="/credits">Credits</a>
     <a href="/account" id="account-link" class="account-link">Account</a>
   </div>
 </header>
@@ -177,6 +192,7 @@
 <!-- Country profile -->
 <section id="tab-country" class="app-tab-panel scroll-panel" role="tabpanel" aria-labelledby="nav-country" hidden>
   <div id="profile-root" class="profile-workspace"></div>
+  <footer class="site-foot" data-updated="2026-11-30"></footer>
 </section>
 
 <!-- Compare -->
@@ -187,6 +203,7 @@
 <!-- Relationships -->
 <section id="tab-relationships" class="app-tab-panel scroll-panel" role="tabpanel" aria-labelledby="nav-relationships" hidden>
   <div id="relationships-panel" class="relationships-workspace"></div>
+  <footer class="site-foot" data-updated="2026-11-30"></footer>
 </section>
 
 <!-- Data -->
@@ -248,8 +265,10 @@
       <div><dt>Statistics</dt><dd>Mean, median, 5th and 95th percentiles; quartiles for countries and regions</dd></div>
     </dl>
   </div>
+  <footer class="site-foot" data-updated="2026-11-30"></footer>
 </section>
 </main>
+<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
 
 <!-- Download form -->
 <dialog id="download-dialog" class="app-dialog download-dialog" aria-labelledby="download-title">
@@ -336,6 +355,7 @@
       <a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Method paper, Nature 2024 ↗</a>
       <a href="https://github.com/SPOT-Model/SPOT-MFA" target="_blank" rel="noopener">Model source code ↗</a>
       <a href="/api/provenance" target="_blank" rel="noopener">This site’s source manifest ↗</a>
+      <a href="/credits">Credits and sources</a>
     </p>
   </div>
 </dialog>
