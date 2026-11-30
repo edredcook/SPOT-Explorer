@@ -42,7 +42,7 @@
       host: () => q('.compare-main .plot-heading'), compact: true,
       el: () => q('.compare-main'),
       title: () => text(q('#cmp-title')),
-      note: () => caption(text(q('#cmp-unit-label'))),
+      note: () => caption('Unit: ' + text(q('#cmp-unit-label'))),
       collapse: '.plot-heading,.compare-status,.chart-data,.spot-bar', fit: true,
       // the release's own file: every statistic at full precision, through the download form when it is on
       csv: () => { q('#cmp-download')?.click(); return null; },
