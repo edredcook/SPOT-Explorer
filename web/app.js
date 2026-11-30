@@ -42,8 +42,9 @@
       const next = {ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1}[event.key];
       if (i >= 0 && next !== undefined) { event.preventDefault(); showTab(tabs[next].dataset.appTab, true); }
     });
-    const requested = location.hash.slice(1);
-    showTab(ALIASES[requested] || requested || 'maps');
+    const fromHash = () => { const requested = location.hash.slice(1); showTab(ALIASES[requested] || requested || 'maps'); };
+    window.addEventListener('hashchange', fromHash);
+    fromHash();
   }
 
   // ---------- dialogs ----------
