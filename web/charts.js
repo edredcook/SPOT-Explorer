@@ -272,8 +272,8 @@
     svg.append('text').attr('class', 'chart-axis-title').attr('x', labelW + plotW / 2).attr('y', height - 6).attr('text-anchor', 'middle').text(unit);
     usable.forEach((r, i) => {
       const y = top + i * rowH + (narrow ? 18 : 6), g = svg.append('g').attr('class', r.focus ? 'source-row focus' : 'source-row');
-      if (narrow) g.append('text').attr('x', 0).attr('y', y - 5).attr('class', 'chart-row-label').text(r.name);
-      else g.append('text').attr('x', labelW - 10).attr('y', y + 15).attr('text-anchor', 'end').attr('class', 'chart-row-label').text(r.name);
+      if (narrow) g.append('text').attr('x', 0).attr('y', y - 5).attr('class', 'chart-row-label').text(C().shortName(r.name));
+      else g.append('text').attr('x', labelW - 10).attr('y', y + 15).attr('text-anchor', 'end').attr('class', 'chart-row-label').text(C().shortName(r.name));
       let at = 0;
       for (const p of r.parts) {
         const fill = p.kind === 'burned' ? hatch(defs, p.colour) : p.colour, w = x(at + p.value) - x(at);

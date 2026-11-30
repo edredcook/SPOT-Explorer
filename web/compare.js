@@ -172,7 +172,7 @@
         const g = svg.append('g').attr('class', 'cmp-row' + (focus ? ' focus' : '') + (r.group ? ' group' : '') + (r.extra ? ' extra' : ''));
         if (i % 2 === 0) g.append('rect').attr('x', 0).attr('y', y - rowH / 2).attr('width', width).attr('height', rowH).attr('class', 'cmp-band');
         if (rankW) g.append('text').attr('x', 0).attr('y', y + 4).attr('class', 'cmp-rank').text(r.rank ? r.rank : '');
-        const label = g.append('text').attr('x', labelW + rankW - 10).attr('y', y + 4).attr('text-anchor', 'end').attr('class', 'cmp-name').text(r.name.length > (narrow ? 16 : 30) ? r.name.slice(0, narrow ? 15 : 29) + '…' : r.name);
+        const short = C.shortName(r.name), label = g.append('text').attr('x', labelW + rankW - 10).attr('y', y + 4).attr('text-anchor', 'end').attr('class', 'cmp-name').text(short.length > (narrow ? 16 : 30) ? short.slice(0, narrow ? 15 : 29) + '…' : short);
         label.append('title').text(r.name);
         if (X(st.p5) !== null && X(st.p95) !== null) {
           g.append('line').attr('x1', X(st.p5)).attr('x2', X(st.p95)).attr('y1', y).attr('y2', y).attr('class', 'mk-range');
