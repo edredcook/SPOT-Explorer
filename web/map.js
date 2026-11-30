@@ -361,8 +361,12 @@
     function statsTable(stats, spec) {
       const cell = v => esc(finite(v) ? C.format(v, spec.kind) : '–');
       if (stats.calculated) return '<p class="popup-note">Calculated from the released mean and population. The release has no percentiles for this unit.</p>';
-      return stripSVG(stats) + '<table class="popup-table"><thead><tr><th>5th</th><th>25th</th><th>Median</th><th>75th</th><th>95th</th></tr></thead><tbody><tr><td>' +
-        [stats.p5, stats.q1, stats.median, stats.q3, stats.p95].map(cell).join('</td><td>') + '</td></tr></tbody></table>';
+      // The quartile columns appear only when the release has them (the
+      // municipal extract does not).
+      const columns = [['5th', stats.p5], ['25th', stats.q1, true], ['Median', stats.median], ['75th', stats.q3, true], ['95th', stats.p95]]
+        .filter(([, v, optional]) => !optional || finite(v));
+      return stripSVG(stats) + '<table class="popup-table"><thead><tr><th>' + columns.map(c => c[0]).join('</th><th>') + '</th></tr></thead><tbody><tr><td>' +
+        columns.map(c => cell(c[1])).join('</td><td>') + '</td></tr></tbody></table>';
     }
     function popupHTML(target, pinnedView) {
       const spec = s.spec, stats = target.stats, kind = target.kind;
