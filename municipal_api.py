@@ -19,6 +19,7 @@ from municipal_data import MunicipalDataError, MunicipalStore
 
 
 def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
+    from municipal_anchors import AnchorStore
     from municipal_geometry import GeoStore
     from municipal_tiles import StaleTileVersion, TileStore
 
@@ -26,11 +27,13 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
     store = MunicipalStore(data_root)
     geometry = GeoStore(geometry_root or base / '.runtime' / 'municipal')
     tiles = TileStore(geometry)
+    anchors = AnchorStore(geometry)
     definitions = {m['id']: m for m in bundle['metrics'] if m['family'] == 'outputs'}
     countries = {row['id']: row for row in bundle['entities']}
     app.extensions['municipal_store'] = store
     app.extensions['municipal_geometry'] = geometry
     app.extensions['municipal_tiles'] = tiles
+    app.extensions['municipal_anchors'] = anchors
     # Published responses are immutable for this worker. Retain a small number
     # of compressed bodies without keeping several countries' decoded rows.
     compressed_bodies = OrderedDict()
@@ -255,6 +258,22 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         # Always recheck: it names the current tile version, which a deploy changes.
         response.headers['Cache-Control'] = 'no-cache'
         return response
+
+    @app.get('/api/municipal/anchors')
+    @handled
+    def municipal_anchors():
+        # One rounded label point per unit, for circles and pies. Metric
+        # independent; revalidated like the tileset, since a deploy may change it.
+        for key in request.args:
+            if key != 'country' or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use the country selector once.')
+        country = request.args.get('country')
+        if country not in countries:
+            raise ValueError('Select a recognised country or territory.')
+        response = compressed_json(anchors.anchors(country))
+        response.headers['Cache-Control'] = 'no-cache'
+        response.add_etag()
+        return response.make_conditional(request)
 
     @app.get('/api/municipal/tiles/<token>/<country>/<any(units, borders):kind>/<int:z>/<int:x>/<int:y>.png')
     @handled

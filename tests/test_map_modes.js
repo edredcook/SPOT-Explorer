@@ -127,3 +127,51 @@ test('the popup strip draws only the released statistics it is given', () => {
   assert.doesNotMatch(municipal, /strip-box/); assert.match(municipal, /strip-range/);
   assert.equal(map.stripSVG({mean: 5}), '');
 });
+
+test('municipal marks sit at label points, largest first, across the dateline', () => {
+  const rows = [{id: 'A', stats: {mean: 5}}, {id: 'B', stats: {mean: 50}}, {id: 'C', stats: {mean: null}}, {id: 'D', stats: {mean: 1}}];
+  const anchors = {A: [0, 0], B: [-179, -16], C: [178, -17]};
+  const marks = map.municipalMarks(rows, anchors, [175, -20, -178, -12]);
+  assert.deepEqual(marks.map(m => m.id), ['B', 'A', 'C']);   // D has no point; C (no value) last
+  const byId = Object.fromEntries(marks.map(m => [m.id, m]));
+  assert.ok(Math.abs(byId.B.X - 181 * Math.PI / 180) < 1e-12);   // one world east of 180°
+  assert.ok(Math.abs(byId.C.X - 178 * Math.PI / 180) < 1e-12);
+  const projection = d3.geoMercator().scale(1).translate([0, 0]);
+  assert.ok(Math.abs(byId.B.Y - projection([-179, -16])[1]) < 1e-9);
+  // A country that does not cross 180° keeps every longitude as given.
+  const plain = Object.fromEntries(map.municipalMarks(rows, anchors, [-180, -20, 180, 20]).map(m => [m.id, m]));
+  assert.ok(Math.abs(plain.A.X) < 1e-12 && Math.abs(plain.A.Y) < 1e-12);
+  assert.ok(Math.abs(plain.B.X + 179 * Math.PI / 180) < 1e-12);
+  assert.deepEqual(map.municipalMarks(rows, null, null), []);
+});
+
+test('municipal marks grow with the square root of zoom, the same for every mark', () => {
+  assert.equal(map.zoomGrowth(100, 100), .7);
+  assert.ok(Math.abs(map.zoomGrowth(400, 100) - 1.4) < 1e-12);
+  assert.equal(map.zoomGrowth(1e6, 100), 2.5);
+  assert.equal(map.zoomGrowth(1, 100), .5);
+  assert.equal(map.zoomGrowth(100, null), .7);
+  for (const scale of [50, 100, 400, 3000]) {
+    const g = map.zoomGrowth(scale, 100), large = map.symbolRadius(100, 100, 1) * g, small = map.symbolRadius(25, 100, 1) * g;
+    assert.ok(Math.abs(large ** 2 / small ** 2 - 4) < 1e-12);
+  }
+});
+
+test('pie wedges start at 12 o\'clock, debris first, and close the circle', () => {
+  const [debris, burned] = map.pieWedges(1, 3);
+  assert.equal(debris.start, -Math.PI / 2);
+  assert.ok(Math.abs(debris.end - debris.start - Math.PI / 2) < 1e-12);
+  assert.equal(burned.start, debris.end);
+  assert.ok(Math.abs(burned.end - (debris.start + 2 * Math.PI)) < 1e-12);
+  assert.deepEqual(map.pieWedges(0, 2).map(w => w.colour), [burned.colour]);
+  assert.deepEqual(map.pieWedges(2, 0).map(w => w.colour), [debris.colour]);
+  for (const bad of [[null, 1], [1, NaN], [-1, 2], [0, 0]]) assert.equal(map.pieWedges(...bad), null);
+});
+
+test('the mark drawn last wins a pointer, with a small minimum target', () => {
+  const big = {x: 100, y: 100, r: 30}, small = {x: 110, y: 100, r: 1};
+  assert.equal(map.markAt([big, small], 111, 101), small);
+  assert.equal(map.markAt([big, small], 90, 100), big);
+  assert.equal(map.markAt([big, small], 200, 200), null);
+  assert.equal(map.markAt([], 0, 0), null);
+});
