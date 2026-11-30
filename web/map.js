@@ -395,8 +395,8 @@
     const tones = new Map();
     let tileColour = null;
     const luminance = (r, g, b) => [r, g, b].reduce((sum, v, i) => { v /= 255; return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0);
-    function toneAt(item, x, y, area) {
-      if (tones.has(item)) return tones.get(item);
+    function toneAt(key, x, y, area) {
+      if (tones.has(key)) return tones.get(key);
       let rgb = null, known = true;
       const unit = municipalAt(x, y);
       if (unit && tileColour) rgb = tileColour(unit.row);
@@ -409,7 +409,7 @@
         }
       }
       const tone = rgb && luminance(...rgb) < .225 ? 'dark' : 'light';
-      if (known) tones.set(item, tone);
+      if (known) tones.set(key, tone);
       return tone;
     }
     function drawLabels() {
@@ -455,7 +455,8 @@
           ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
           ctx.fillStyle = capital ? '#fff' : LABEL_INK; ctx.fill(); ctx.lineWidth = capital ? 1.6 : 1.2; ctx.strokeStyle = capital ? LABEL_INK : '#fff'; ctx.stroke();
           if (capital) { ctx.beginPath(); ctx.arc(x, y, 1.2, 0, TAU); ctx.fillStyle = LABEL_INK; ctx.fill(); }
-          write(item.name, tx, ty, align, LABEL_INK, toneAt(item, x, y, area));
+          // Judge the ground under the middle of the name, which may be sea beside a coastal town.
+          write(item.name, tx, ty, align, LABEL_INK, toneAt(`${item.X},${item.Y},${align},${ty > y ? 1 : ty < y ? -1 : 0}`, (x0 + x1) / 2, ty, area));
           return;
         }
       };
