@@ -185,7 +185,8 @@
   // points stay visible on white, and the two smallest-contrast pairs (South
   // Asia and Latin America, North America and East Asia) split by darkness.
   const WB_COLOURS = {'East Asia & Pacific': '#58A9DC', 'Europe & Central Asia': '#5D9844', 'Latin America & Caribbean': '#B84C97',
-    'Middle East & North Africa': '#D9AE17', 'North America': '#2F4B7C', 'South Asia': '#4A1F4F', 'Sub-Saharan Africa': '#F8941C'};
+    'Middle East, North Africa, Afghanistan & Pakistan': '#D9AE17', 'North America': '#2F4B7C', 'South Asia': '#4A1F4F',
+    'Sub-Saharan Africa': '#F8941C'};
   // Shorter names for chart labels, only where the released name is long
   // enough to crowd a chart's label column. Tooltips, popups, data tables and
   // downloads keep the released name.
@@ -196,7 +197,7 @@
     'Latin America and the Caribbean': 'Latin America & Caribbean',
     'Middle East and North Africa': 'Middle East & North Africa',
     'Latin America & Caribbean (World Bank)': 'Latin Am. & Caribbean (WB)',
-    'Middle East & North Africa (World Bank)': 'Mid. East & N. Africa (WB)',
+    'Middle East, North Africa, Afghanistan & Pakistan (World Bank)': 'MENA, Afg. & Pakistan (WB)',
   };
   const shortName = name => SHORT_NAMES[name] || String(name).replace(/ \(World Bank\)$/, ' (WB)');
   function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }

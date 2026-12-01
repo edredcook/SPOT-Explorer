@@ -82,7 +82,7 @@ test('World Bank regions are named as such, except in lists headed by their sche
   assert.equal(C.groupName(ssa, true), 'Sub-Saharan Africa');
   assert.equal(C.groupName({scheme: 'UN Subregion', name: 'Sub-Saharan Africa'}), 'Sub-Saharan Africa');
   assert.equal(C.shortName('Sub-Saharan Africa (World Bank)'), 'Sub-Saharan Africa (WB)');
-  assert.equal(C.shortName('Middle East & North Africa (World Bank)'), 'Mid. East & N. Africa (WB)');
+  assert.equal(C.shortName('Middle East, North Africa, Afghanistan & Pakistan (World Bank)'), 'MENA, Afg. & Pakistan (WB)');
 });
 
 test('World Bank region values keep the mean only and say why', () => {

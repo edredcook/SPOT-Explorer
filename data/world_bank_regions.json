@@ -1,7 +1,7 @@
 {
  "title": "World Bank regions for the SPOT countries and territories",
- "classification": "The seven World Bank regions as classified for 2020, the SPOT modelled year, with Afghanistan and Pakistan in South Asia.",
- "source": "World Bank country list, https://api.worldbank.org/v2/country (retrieved 1 December 2026). The current list places Afghanistan and Pakistan in a region named Middle East, North Africa, Afghanistan & Pakistan; this file keeps them in South Asia, as in the 2020 classification. Codes are the World Bank region codes.",
+ "classification": "The seven World Bank regions as currently classified, with Afghanistan and Pakistan in Middle East, North Africa, Afghanistan & Pakistan. In 2020, the SPOT modelled year, they were in South Asia.",
+ "source": "World Bank country list, https://api.worldbank.org/v2/country (retrieved 1 December 2026). Codes are the World Bank region codes.",
  "regions": [
   {
    "code": "EAS",
@@ -17,7 +17,7 @@
   },
   {
    "code": "MEA",
-   "name": "Middle East & North Africa"
+   "name": "Middle East, North Africa, Afghanistan & Pakistan"
   },
   {
    "code": "NAC",
@@ -34,7 +34,7 @@
  ],
  "countries": {
   "ABW": "LCN",
-  "AFG": "SAS",
+  "AFG": "MEA",
   "AGO": "SSF",
   "AIA": "LCN",
   "ALA": "ECS",
@@ -200,7 +200,7 @@
   "NRU": "EAS",
   "NZL": "EAS",
   "OMN": "MEA",
-  "PAK": "SAS",
+  "PAK": "MEA",
   "PAN": "LCN",
   "PCN": "EAS",
   "PER": "LCN",

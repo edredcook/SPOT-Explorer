@@ -31,13 +31,15 @@ class CrosswalkTests(unittest.TestCase):
         self.assertTrue(set(CROSSWALK['countries'].values()) <= codes)
         self.assertTrue(set(CROSSWALK['assigned_by_geography']) <= set(CROSSWALK['countries']))
 
-    def test_regions_as_classified_for_2020(self):
+    def test_regions_as_currently_classified(self):
         names = {row['code']: row['name'] for row in CROSSWALK['regions']}
         region = lambda iso: names[CROSSWALK['countries'][iso]]  # noqa: E731
-        self.assertEqual(region('AFG'), 'South Asia')
-        self.assertEqual(region('PAK'), 'South Asia')
+        self.assertEqual(region('AFG'), 'Middle East, North Africa, Afghanistan & Pakistan')
+        self.assertEqual(region('PAK'), 'Middle East, North Africa, Afghanistan & Pakistan')
         self.assertEqual(region('IND'), 'South Asia')
-        self.assertEqual(region('EGY'), 'Middle East & North Africa')
+        self.assertEqual(region('EGY'), 'Middle East, North Africa, Afghanistan & Pakistan')
+        self.assertEqual(sorted(iso for iso, code in CROSSWALK['countries'].items() if code == 'SAS'),
+                         ['BGD', 'BTN', 'IND', 'LKA', 'MDV', 'NPL'])
         self.assertEqual(region('SDN'), 'Sub-Saharan Africa')
         self.assertEqual(region('MEX'), 'Latin America & Caribbean')
         self.assertEqual(region('USA'), 'North America')
@@ -114,7 +116,7 @@ class ApiTests(unittest.TestCase):
 
     def test_national_values_carry_each_country_world_bank_region(self):
         rows = self.client.get('/api/values?level=national&family=outputs&metric=plas_em').get_json()['rows']
-        self.assertEqual({r['id']: r['wb_region'] for r in rows}['PAK'], 'South Asia')
+        self.assertEqual({r['id']: r['wb_region'] for r in rows}['PAK'], 'Middle East, North Africa, Afghanistan & Pakistan')
 
     def test_profile_csv_and_spatial_groups_label_calculated_values(self):
         profile = self.client.get('/api/profile?entity=world-bank-region:south-asia').get_json()
