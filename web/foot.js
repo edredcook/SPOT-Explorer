@@ -24,7 +24,7 @@
 
   // GWT-style page footer: <footer class="site-foot" data-updated="YYYY-MM-DD">
   function renderFoot(f) {
-    const upd = new Date((f.dataset.updated || '2026-11-30') + 'T00:00:00Z');
+    const upd = new Date((f.dataset.updated || '2026-12-01') + 'T00:00:00Z');
     f.innerHTML = `<div class="sf-left">
         <h2>Last updated</h2><p class="sf-upd"><time datetime="${upd.toISOString().slice(0, 10)}">${longDate(upd)}</time></p>
         <h2>Cite as</h2><div class="sf-cite">${CITATION.apaHTML}</div>

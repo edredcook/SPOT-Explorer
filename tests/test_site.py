@@ -192,7 +192,7 @@ class PageTests(unittest.TestCase):
         for ident in ('map-output', 'map-unit', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
             self.assertIn(f'id="{ident}"', html)
         self.assertIn('href="/credits"', html)
-        self.assertEqual(html.count('class="site-foot"'), 3)
+        self.assertEqual(html.count('class="site-foot"'), 4)  # home, profile, relationships, data
         self.assertIn('data-app-foot', html)
 
     def test_credits_page_names_the_illustrator_and_loads_its_assets(self):
