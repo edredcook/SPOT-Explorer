@@ -73,7 +73,7 @@ All routes are read-only. Invalid selectors, unknown query arguments and repeate
 | `/api/values?level=national&family=outputs&metric=plas_em` | Every released statistic (mean, 5th, quartiles, median, 95th) for one metric, for all countries or, with `level=regional&scheme=UN%20Region`, for the released group values with their member IDs. `scheme=World%20Bank%20region` gives the calculated World Bank regions (mean only, `calculated: true`) |
 | `/api/search?q=lagos` | Countries, regions and municipalities by name (2 to 80 characters), exact matches first |
 | `/api/municipal/unit?id=NGA.25_1` | One municipality's released values for every output |
-| `/api/municipal/download?country=NGA` | CSV of every municipality and output for one country |
+| `/api/municipal/download?country=NGA` | CSV of every municipality and output for one country: mean, 5th, 25th, median, 75th and 95th percentile columns |
 | `/api/profile?entity=IND` | One entity's country profile |
 | `/api/map?basis=total&statistic=Mean` | All national plastic-emissions values and their released 5th/median/95th summaries |
 | `/api/atlas?statistic=Mean` | All national entity metadata and all 68 released output metrics, with mean, median and 5th/95th summaries |
@@ -131,7 +131,7 @@ The matching municipal GIS member comes from the [SPOT release (2026)](https://d
 
 `python tools/prepare_municipal.py --source-root PATH` rebuilds the compressed numeric country partitions from the released municipal Outputs worksheet and input registry. It needs `lxml` in the preparation environment, which the running website does not use. Source-file hashes, metric-specific worksheet locators, units, all country/area counts and each compressed partition's hash are retained in `data/municipal/manifest.json`.
 
-`python tools/prepare_municipal_quartiles.py --download WORKDIR` (or `--source WORKBOOK`) adds the released 25th and 75th percentiles in `data/municipal_quartiles`: one ZIP per country with one JSON member per metric, so a request reads one metric only. It checks the workbook's length and SHA-256 against `data/municipal/manifest.json` and refuses to write unless every mean, median, 5th and 95th value equals the partitions exactly. `--download` fetches only the workbook member from the Zenodo archive by byte range. The quartile manifest binds to the partition manifest's hash; the map's municipal values then carry `q1` and `q3`, and the pinned popup shows all five percentiles.
+`python tools/prepare_municipal_quartiles.py --download WORKDIR` (or `--source WORKBOOK`) adds the released 25th and 75th percentiles in `data/municipal_quartiles`: one ZIP per country with one JSON member per metric, so a request reads one metric only. It checks the workbook's length and SHA-256 against `data/municipal/manifest.json` and refuses to write unless every mean, median, 5th and 95th value equals the partitions exactly. `--download` fetches only the workbook member from the Zenodo archive by byte range. The quartile manifest binds to the partition manifest's hash; the map's municipal values then carry `q1` and `q3`, the pinned popup shows all five percentiles, and the municipal CSV has `25th_percentile` and `75th_percentile` columns.
 
 ## Analysis views
 

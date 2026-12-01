@@ -81,7 +81,11 @@ class MunicipalAPITests(unittest.TestCase):
         self.assertEqual(payload['unit_count'], 50702)
         self.assertEqual(payload['no_modelled_population_unit_count'], 126)
         self.assertEqual(len(payload['source_statistics']), 6)
-        self.assertEqual(len(payload['prepared_statistics']), 4)
+        # The partitions hold four; the quartile sidecar, when prepared, adds the 25th and 75th.
+        quartiles = self.app.extensions['municipal_store']._quartile_index() is not None
+        self.assertEqual(len(payload['prepared_statistics']), 6 if quartiles else 4)
+        self.assertEqual(payload['prepared_statistics'],
+                         [s for s in payload['source_statistics'] if s in payload['prepared_statistics']])
         self.assertIsInstance(payload['geometry']['available'], bool)
         self.assertEqual(len(payload['countries']), 246)
         self.assertEqual(sum(row['count'] for row in payload['countries']), 50702)
