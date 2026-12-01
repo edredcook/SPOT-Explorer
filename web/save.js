@@ -35,7 +35,7 @@
       title: () => place(),
       note: () => caption(text(q('#profile-context')), 'Means, with the 5th to 95th percentile range where shown'),
     },
-    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('flows')},
+    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('flows'), prepare: wholeFlow},
     mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('mfa')},
     sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('sources')},
     compare: {
@@ -56,6 +56,18 @@
       csv: () => { q('#rel-csv')?.click(); return null; },
     },
   };
+
+  // The animated flow chart is saved whole: a running animation jumps to its end
+  // (a stage the reader chose stays), and its options and player are left out.
+  const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  async function wholeFlow() {
+    const widget = q('#pv-flows .spot-sankey'); if (!widget) return null;
+    widget.classList.add('sk-saving'); // also stops its fades, so labels are drawn at their final strength
+    const slider = q('.sk-range input', widget);
+    if (slider && q('.sk-play', widget)?.getAttribute('aria-pressed') === 'true') { slider.value = slider.max; slider.dispatchEvent(new Event('input')); }
+    await frames();
+    return async () => { widget.classList.remove('sk-saving'); };
+  }
 
   // ---------- data ----------
   // A profile chart's own data table, as shown, with numbers unformatted.
@@ -96,7 +108,10 @@
       const c = CHARTS[k]; if (!c) throw Error('unknown chart');
       const base = 'spot-' + S.slug(c.title()) + '-2020';
       if (fmt === 'csv') { const data = await c.csv(); return data == null ? null : [base + '.csv', data]; }
-      const svg = await S.domSVG(c.el(), {title: c.title(), note: c.note(), skip: c.skip, collapse: c.collapse, fit: c.fit});
+      const undo = c.prepare ? await c.prepare() : null;
+      let svg;
+      try { svg = await S.domSVG(c.el(), {title: c.title(), note: c.note(), skip: c.skip, collapse: c.collapse, fit: c.fit}); }
+      finally { if (undo) await undo(); }
       return fmt === 'svg' ? [base + '.svg', svg] : [base + '.png', await S.svgToPNG(svg)];
     },
   };

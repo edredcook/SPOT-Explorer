@@ -133,3 +133,10 @@
 @media print{.spot-bar,.spot-sharebtn,.spot-share,.app-foot .af-share,.pageshare{display:none!important}}
 /* Placeholders on the credits page for the team to fill in; search credits.html for class="tbc". */
 .tbc{background:#fff4c2;outline:1px dashed #b88a00;outline-offset:1px;border-radius:3px;padding:0 4px;color:#5c4400;font-style:normal}
+/* The flow chart's own options and player stay out of a saved picture (save.js adds .sk-saving while it draws).
+   Its Download SVG button gives way to the standard Save chart bar. */
+.spot-sankey.sk-saving .sk-layout{grid-template-columns:minmax(0,1fr);border:0}
+.spot-sankey.sk-saving :is(.sk-selectors,.sk-context,.sk-play,.sk-range,.sk-tooltip,.sk-exports){display:none}
+.spot-sankey.sk-saving .sk-display{padding:0}
+.spot-sankey.sk-saving *{transition:none!important}
+#pv-flows .sk-exports{display:none}
