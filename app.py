@@ -91,6 +91,10 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def index():
         return send_from_directory(BASE / 'web', 'index.html')
 
+    @app.get('/credits')
+    def credits():
+        return send_from_directory(BASE / 'web', 'credits.html')
+
     @app.get('/healthz')
     def health():
         args(set())
