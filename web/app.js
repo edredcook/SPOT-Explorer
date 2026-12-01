@@ -14,7 +14,7 @@
     apaHTML: 'Cottom, J. W., Cook, E., &amp; Velis, C. (2026). <i>SPOT MFA V1.4.1-G-0426</i> (Versions V1.4.1-G-0426) [Figure]. Zenodo. <a href="https://doi.org/10.5281/zenodo.22231994" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.22231994</a>',
     method: 'Cottom, J. W., Cook, E., & Velis, C. A. (2024). A local-to-global emissions inventory of macroplastic pollution. Nature, 633, 101–108. https://doi.org/10.1038/s41586-024-07758-6',
   };
-  const state = {meta: null, entity: 'IND', tab: 'maps', views: {}};
+  const state = {meta: null, entity: 'IND', tab: 'home', views: {}};
 
   async function api(path) {
     const response = await fetch(path, {headers: {Accept: 'application/json'}});
@@ -24,12 +24,14 @@
   function status(message, error) { const el = $('global-status'); el.textContent = message || ''; el.classList.toggle('error', Boolean(error)); }
 
   // ---------- tabs ----------
+  // Home has no tab of its own: the SPOT logo opens it, and it owns the bare URL.
   function showTab(name, focus) {
-    if (!TABS.includes(name)) name = 'maps';
+    if (name !== 'home' && !TABS.includes(name)) name = 'home';
     state.tab = name;
-    document.querySelectorAll('[data-app-tab]').forEach(b => { const on = b.dataset.appTab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-    TABS.forEach(tab => { $('tab-' + tab).hidden = tab !== name; });
-    const url = new URL(location.href); url.hash = name; history.replaceState(null, '', url);
+    document.querySelectorAll('[data-app-tab]').forEach((b, i) => { const on = b.dataset.appTab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (name === 'home' && i === 0) ? 0 : -1; if (on && focus) b.focus(); });
+    ['home', ...TABS].forEach(tab => { $('tab-' + tab).hidden = tab !== name; });
+    if (name === 'home') state.views.home?.show(); else state.views.home?.hide();
+    const url = new URL(location.href); url.hash = name === 'home' ? '' : name; history.replaceState(null, '', url);
     requestAnimationFrame(() => {
       const view = {maps: state.views.map, country: state.views.profile, compare: state.views.compare, relationships: state.views.relationships}[name];
       view?.resize?.();
@@ -42,7 +44,8 @@
       const next = {ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1}[event.key];
       if (i >= 0 && next !== undefined) { event.preventDefault(); showTab(tabs[next].dataset.appTab, true); }
     });
-    const fromHash = () => { const requested = location.hash.slice(1); showTab(ALIASES[requested] || requested || 'maps'); };
+    document.querySelector('.app-brand')?.addEventListener('click', event => { event.preventDefault(); showTab('home'); });
+    const fromHash = () => { const requested = location.hash.slice(1); showTab(ALIASES[requested] || requested || 'home'); };
     window.addEventListener('hashchange', fromHash);
     fromHash();
   }
@@ -125,6 +128,7 @@
   }
 
   async function init() {
+    if (window.SPOTHome) state.views.home = window.SPOTHome.create({onProfile: id => { if (state.meta) setEntity(id, 'home'); showTab('country'); }});
     setupTabs(); setupDialogs(); renderCite();
     try {
       const meta = state.meta = await api('/api/meta');

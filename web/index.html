@@ -19,6 +19,7 @@
 <script src="/static/compare.js" defer></script>
 <script src="/static/relationships.js" defer></script>
 <script src="/static/downloads.js" defer></script>
+<script src="/static/home.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -42,8 +43,40 @@
 <main id="app-main" class="app-main">
 <div id="global-status" class="status-banner" role="status" aria-live="polite">Loading results…</div>
 
+<!-- Home -->
+<section id="tab-home" class="app-tab-panel scroll-panel home-panel" aria-labelledby="home-title">
+  <div class="home-hero">
+    <div id="home-map" class="home-map" aria-hidden="true"></div>
+    <div class="home-copy">
+      <h1 id="home-title"><span class="home-big" id="home-total">53.9 Mt</span> of plastic waste was emitted to the environment in <span id="home-year">2020</span></h1>
+      <p class="home-range" id="home-range"></p>
+      <ul class="home-key">
+        <li><i class="home-swatch burned"></i>Openly burned <b id="home-burned"></b></li>
+        <li><i class="home-swatch debris"></i>Debris <b id="home-debris"></b></li>
+      </ul>
+      <p class="home-counter"><b id="home-count">0 t</b> <span id="home-rate">emitted since you opened this page</span></p>
+      <div class="home-actions"><a class="button button-primary" href="#maps">Open the map</a><a class="button" href="#country">Profile a country</a></div>
+    </div>
+    <div id="home-callout" class="home-callout" hidden></div>
+    <div class="home-tools"><span>Column height is each country’s total: openly burned below, debris above. Drag to turn.</span><button type="button" id="home-tour" class="button" aria-pressed="false">Pause tour</button></div>
+    <p id="home-map-status" class="home-map-status" role="status" hidden></p>
+  </div>
+  <div id="home-figures" class="home-figures" aria-label="Key figures"></div>
+  <nav class="home-explore" aria-labelledby="home-explore-title">
+    <h2 id="home-explore-title">Explore the results</h2>
+    <div class="home-cards">
+      <a class="home-card" style="--card:var(--orange)" href="#maps"><b>Maps</b><span>Any measure for every country, down to municipal areas.</span></a>
+      <a class="home-card" style="--card:var(--green)" href="#country"><b>Country profile</b><span>Key figures and waste flows for a country, region or income group.</span></a>
+      <a class="home-card" style="--card:var(--light-blue)" href="#compare"><b>Compare</b><span>Rank places side by side on one measure.</span></a>
+      <a class="home-card" style="--card:var(--blue)" href="#relationships"><b>Relationships</b><span>Plot one measure against another, one circle per country.</span></a>
+      <a class="home-card" style="--card:var(--magenta)" href="#data"><b>Data</b><span>The full release on Zenodo and extracts from this site.</span></a>
+    </div>
+    <p class="home-source small muted">SPOT MFA <span class="release-version">V1.4.1-G-0426</span> results for 2020. <button type="button" class="plain-button" data-open-cite>Cite this release</button> · <button type="button" class="plain-button" data-open-methods>Methods and definitions</button> · Boundaries: Natural Earth.</p>
+  </nav>
+</section>
+
 <!-- Maps -->
-<section id="tab-maps" class="app-tab-panel" role="tabpanel" aria-labelledby="nav-maps">
+<section id="tab-maps" class="app-tab-panel" role="tabpanel" aria-labelledby="nav-maps" hidden>
   <div class="analysis-card map-workspace">
     <aside class="analysis-controls map-controls" aria-label="Map choices">
       <section class="control-group">

@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -190,6 +191,35 @@ class PageTests(unittest.TestCase):
             self.assertEqual(client.get(asset).status_code, 200, asset)
         for ident in ('map-output', 'map-unit', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
             self.assertIn(f'id="{ident}"', html)
+
+
+class HomeTests(unittest.TestCase):
+    """The Home page's 3D skyline: its files, its outline map and the site's script rule."""
+
+    def test_home_owns_the_bare_url_and_its_files_are_served(self):
+        client = APP.test_client()
+        response = client.get('/')
+        html = response.get_data(as_text=True)
+        for ident in ('tab-home', 'home-map', 'home-total', 'home-figures', 'home-tour'):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertIn('id="tab-maps"', html)
+        home = (ROOT / 'web' / 'home.js').read_text(encoding='utf-8')
+        deck = re.search(r"'(/static/vendor/deck\.gl-[0-9.]+\.min\.js)'", home)
+        self.assertIsNotNone(deck, 'home.js names the vendored deck.gl file')
+        for asset in ('/static/home.js', deck.group(1), '/static/assets/home_world.json'):
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        # deck.gl is served from the site itself, so scripts stay same-origin only.
+        self.assertIn("script-src 'self';", response.headers['Content-Security-Policy'])
+
+    def test_outline_map_places_a_column_for_every_country(self):
+        world = json.loads((ROOT / 'web' / 'assets' / 'home_world.json').read_text(encoding='utf-8'))
+        labels = world['labels']
+        for entity in BUNDLE['entities']:
+            self.assertIn(entity['id'], labels, entity['id'])
+            lon, lat = labels[entity['id']]
+            self.assertTrue(-180 <= lon <= 180 and -90 <= lat <= 90, entity['id'])
+        self.assertTrue(world['features'])
+        self.assertTrue(all(f['geometry']['type'] in ('Polygon', 'MultiPolygon') for f in world['features']))
 
 
 if __name__ == '__main__':
