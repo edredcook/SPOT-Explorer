@@ -73,20 +73,19 @@
       <div class="home-actions"><a class="button button-primary" href="#maps">Open the map</a><a class="button" href="#country">Profile a country</a></div>
     </div>
     <div id="home-callout" class="home-callout" hidden></div>
-    <div class="home-tools"><span>Column height is each country’s total: openly burned below, debris above. <span id="home-hint">Drag to move the map.</span></span><button type="button" id="home-tour" class="button" aria-pressed="false">Pause tour</button></div>
+    <div class="home-tools"><span id="home-hint">Drag to move the map.</span><button type="button" id="home-tour" class="button" aria-pressed="false">Pause tour</button></div>
     <p id="home-map-status" class="home-map-status" role="status" hidden></p>
   </div>
   <div id="home-figures" class="home-figures" aria-label="Key figures"></div>
   <nav class="home-explore" aria-labelledby="home-explore-title">
     <h2 id="home-explore-title">Explore the results</h2>
     <div class="home-cards">
-      <a class="home-card" style="--card:var(--orange)" href="#maps"><b>Maps</b><span>Any measure for every country, down to municipal areas.</span></a>
-      <a class="home-card" style="--card:var(--green)" href="#country"><b>Country profile</b><span>Key figures and waste flows for a country, region or income group.</span></a>
-      <a class="home-card" style="--card:var(--light-blue)" href="#compare"><b>Compare</b><span>Rank places side by side on one measure.</span></a>
-      <a class="home-card" style="--card:var(--blue)" href="#relationships"><b>Relationships</b><span>Plot one measure against another, one circle per country.</span></a>
-      <a class="home-card" style="--card:var(--magenta)" href="#data"><b>Data</b><span>The full release on Zenodo and extracts from this site.</span></a>
+      <a class="home-card" style="--card:var(--orange)" href="#maps">Maps</a>
+      <a class="home-card" style="--card:var(--green)" href="#country">Country profile</a>
+      <a class="home-card" style="--card:var(--light-blue)" href="#compare">Compare</a>
+      <a class="home-card" style="--card:var(--blue)" href="#relationships">Relationships</a>
+      <a class="home-card" style="--card:var(--magenta)" href="#data">Data</a>
     </div>
-    <p class="home-source small muted">SPOT MFA <span class="release-version">V1.4.1-G-0426</span> results for 2020. <button type="button" class="plain-button" data-open-cite>Cite this release</button> · <button type="button" class="plain-button" data-open-methods>Methods and definitions</button> · Boundaries: Natural Earth.</p>
   </nav>
   <footer class="site-foot" data-updated="2026-12-01"></footer>
 </section>
@@ -253,11 +252,6 @@
       </div>
       <p class="data-region-note" id="data-region-note" hidden>World Bank regions are not in the SPOT release. Their files hold means calculated from their countries’ released means: masses and people are summed, rates per person divide by the summed population, and shares divide summed means. Percentiles and model coefficients are left blank, and each row of the CSV says how its value was made.</p>
       <p class="data-note" id="downloads-note">Downloads are free. The first time, we ask who you are and how you will use the data, so the SPOT team can report the release’s use and tell you about new releases if you wish. <a href="/privacy">Privacy notice</a>.</p>
-    </section>
-
-    <section class="data-section" aria-labelledby="cite-title">
-      <h2 id="cite-title">Cite this release</h2>
-      <div class="cite-box" data-cite-box></div>
     </section>
 
     <dl class="source-facts">

@@ -50,7 +50,11 @@
 .app-foot .af-credit{display:flex;flex-wrap:wrap;gap:2px 0;min-width:0}
 .app-foot .af-credit>span+span:before{content:"·";margin:0 8px;color:var(--line-strong)}
 .app-foot a{color:var(--ink)}
-.app-foot .af-share{display:flex;align-items:center;gap:10px}
+.app-foot .af-share{display:flex;align-items:center;gap:10px;margin-left:auto}
+/* Pages with the full footer (Home, Country profile, Relationships, Data) carry the
+   version, licence and credits there, so the bar keeps only Share this page. Maps
+   and Compare have no room for the footer and keep the credit line in the bar. */
+body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}
 .app-foot .sps-row{gap:4px}
 .app-foot h2{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap}
 .app-foot .sps-copy{padding:6px 11px;font-size:12px}
