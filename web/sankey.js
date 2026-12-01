@@ -9,22 +9,22 @@
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const finite = v => typeof v === 'number' && Number.isFinite(v);
-  const STAGES = ['Generated', 'Collected or not', 'Sent on', 'At uncontrolled sites', 'Where it ended up'];
+  const STAGES = ['Generated', 'Collection', 'Transport', 'Control', 'Destination'];
   // Colours are stylesheet tokens, so site themes restyle the chart. Waste in
   // transit is neutral; colour marks where it ends up.
   const NODES = [
     {id: 'gen', stage: 0, label: 'Generated', process: 'P1', colour: '--sk-transit'},
     {id: 'collected', stage: 1, label: 'Collected', process: 'P5', colour: '--sk-transit'},
     {id: 'uncollected', stage: 1, label: 'Uncollected', process: 'P4', colour: '--sk-uncollected'},
-    {id: 'recovery', stage: 2, label: 'Sent to treatment or recovery', process: 'P9', colour: '--green'},
-    {id: 'disposal', stage: 2, label: 'Sent to disposal', process: 'P8', colour: '--sk-transit'},
-    {id: 'uncontrolled', stage: 3, label: 'Sent to uncontrolled disposal', process: 'P10', colour: '--yellow'},
+    {id: 'recovery', stage: 2, label: 'Treatment or recovery', process: 'P9', colour: '--green'},
+    {id: 'disposal', stage: 2, label: 'Disposal', process: 'P8', colour: '--sk-transit'},
+    {id: 'uncontrolled', stage: 3, label: 'Uncontrolled disposal', process: 'P10', colour: '--yellow'},
     // Final fates, best at the top and worst at the bottom.
     {id: 'formal', stage: 4, fate: 'managed', label: 'Collected for recycling, formal', process: 'P15', colour: '--green'},
     {id: 'informal', stage: 4, fate: 'managed', label: 'Collected for recycling, informal', process: 'P14', colour: '--green'},
-    {id: 'compost', stage: 4, fate: 'managed', label: 'Sent to composting or AD', process: 'P12i', colour: '--green'},
-    {id: 'incineration', stage: 4, fate: 'managed', label: 'Sent to incineration', process: 'P12ii', colour: '--green'},
-    {id: 'controlled', stage: 4, fate: 'managed', label: 'Sent to controlled disposal', process: 'P11', colour: '--light-blue'},
+    {id: 'compost', stage: 4, fate: 'managed', label: 'Composting or AD', process: 'P12i', colour: '--green'},
+    {id: 'incineration', stage: 4, fate: 'managed', label: 'Incineration', process: 'P12ii', colour: '--green'},
+    {id: 'controlled', stage: 4, fate: 'managed', label: 'Controlled disposal', process: 'P11', colour: '--light-blue'},
     {id: 'retained', stage: 4, fate: 'retained', label: 'Retained at uncontrolled sites', process: 'P18', colour: '--yellow'},
     {id: 'burned', stage: 4, fate: 'burned', label: 'Open burned', colour: '--orange'},
     {id: 'debris', stage: 4, fate: 'debris', label: 'Released as debris', colour: '--magenta'},
@@ -34,17 +34,17 @@
     {id: 'P5', source: 'gen', target: 'collected', label: 'Collected'},
     {id: 'P4', source: 'gen', target: 'uncollected', label: 'Uncollected'},
     {id: 'P2', source: 'gen', target: 'debris', label: 'Littered'},
-    {id: 'P9', source: 'collected', target: 'recovery', label: 'Sent to treatment or recovery'},
-    {id: 'P8', source: 'collected', target: 'disposal', label: 'Sent to disposal'},
+    {id: 'P9', source: 'collected', target: 'recovery', label: 'Treatment or recovery'},
+    {id: 'P8', source: 'collected', target: 'disposal', label: 'Disposal'},
     {id: 'P6', source: 'collected', target: 'debris', label: 'Lost during collection'},
     {id: 'P21', source: 'uncollected', target: 'burned', label: 'Uncollected and open burned'},
     {id: 'P20', source: 'uncollected', target: 'debris', label: 'Uncollected and left unburned'},
     {id: 'P15', source: 'recovery', target: 'formal', label: 'Collected for recycling, formal'},
     {id: 'P14', source: 'recovery', target: 'informal', label: 'Collected for recycling, informal'},
-    {id: 'P12i', source: 'recovery', target: 'compost', label: 'Sent to composting or AD'},
-    {id: 'P12ii', source: 'recovery', target: 'incineration', label: 'Sent to incineration'},
-    {id: 'P11', source: 'disposal', target: 'controlled', label: 'Sent to controlled disposal'},
-    {id: 'P10', source: 'disposal', target: 'uncontrolled', label: 'Sent to uncontrolled disposal'},
+    {id: 'P12i', source: 'recovery', target: 'compost', label: 'Composting or AD'},
+    {id: 'P12ii', source: 'recovery', target: 'incineration', label: 'Incineration'},
+    {id: 'P11', source: 'disposal', target: 'controlled', label: 'Controlled disposal'},
+    {id: 'P10', source: 'disposal', target: 'uncontrolled', label: 'Uncontrolled disposal'},
     {id: 'P18', source: 'uncontrolled', target: 'retained', label: 'Retained at uncontrolled sites'},
     {id: 'P17', source: 'uncontrolled', target: 'burned', label: 'Open burned at uncontrolled sites'},
     {id: 'P19', source: 'uncontrolled', target: 'debris', label: 'Released from uncontrolled sites'},
@@ -55,7 +55,7 @@
     {id: 'burned', label: 'Open burned', colour: '--orange'},
     {id: 'debris', label: 'Released as debris', colour: '--magenta'},
   ];
-  const KEY = [['Collected, in transit', '--sk-transit'], ['Uncollected', '--sk-uncollected'], ['Sent to treatment or recovery', '--green'], ['Sent to controlled disposal', '--light-blue'],
+  const KEY = [['Collected, in transit', '--sk-transit'], ['Uncollected', '--sk-uncollected'], ['Treatment or recovery', '--green'], ['Controlled disposal', '--light-blue'],
     ['Retained at uncontrolled sites', '--yellow'], ['Open burned', '--orange'], ['Released as debris', '--magenta']];
   const LONG = {mean: 'Mean', p5: '5th percentile', median: 'Median', p95: '95th percentile'};
   const NODE_W = 12, TOP = 58, GAP = 14, MAX_H = 600, MIN_W = 720, LINE = 14;
@@ -292,8 +292,8 @@
       return [
         [tonnes(mean('gen')), 'of municipal solid waste generated a year'],
         [short(share('P5')) + '%', `collected · ${short(share('P4'))}% uncollected · ${short(share('P2'))}% littered`],
-        [short(share('P9')) + '%', `sent to treatment or recovery · ${short(share('P8'))}% sent to disposal · ${short(share('P6'))}% lost during collection`],
-        [short(share('P10')) + '%', 'sent to uncontrolled disposal sites'],
+        [short(share('P9')) + '%', `to treatment or recovery · ${short(share('P8'))}% to disposal · ${short(share('P6'))}% lost during collection`],
+        [short(share('P10')) + '%', 'to uncontrolled disposal'],
         [short(fates.managed) + '%', `managed · ${short(fates.retained)}% retained at uncontrolled sites · ${short(fates.burned)}% open burned · ${short(fates.debris)}% released as debris`],
       ][stage];
     }

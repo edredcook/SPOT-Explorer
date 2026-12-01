@@ -62,7 +62,7 @@
         </div>
         <div id="pv-flows" role="tabpanel" aria-labelledby="pt-flows" class="profile-view">
           <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(year)}</span></div>
-          <p class="view-note">Follow municipal solid waste from where it is generated, through collection, to where it ended up. Final fates run from best at the top to worst at the bottom.</p>
+          <p class="view-note">Follow municipal solid waste from where it is generated, through collection, to its destination. Destinations run from best at the top to worst at the bottom.</p>
           <div id="profile-sankey" class="chart-box"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">Median</th><th scope="col" class="number">95th</th><th scope="col" class="number">% of generated</th></tr></thead><tbody id="profile-sankey-table"></tbody></table></div></details>
         </div>
@@ -198,7 +198,7 @@
         card({iconName: 'bin', stage: 'generation', title: 'MSW generated', value: C.format(wgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(wg.mean, 'mass') + ' t a year in total'), range: rangeOf(wgp, 'rate'), rank: 'wg_per_cap'}),
         card({iconName: 'bottle', stage: 'generation', title: 'Plastic waste generated', value: C.format(pwgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(pwg.mean, 'mass') + ' t a year' + (finite(share.mean) ? ', ' + pct(share.mean) + '% of MSW' : '')), range: rangeOf(pwgp, 'rate'), rank: 'pwg_per_cap'}),
         card({iconName: 'truck', stage: 'collection', title: 'Collection coverage', value: pct(cov.mean) + '%', sub: 'of MSW generated, excluding litter', range: rangeOf(cov, 'pct', '%')}),
-        card({iconName: 'site', stage: 'managed', title: 'Sent to controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
+        card({iconName: 'site', stage: 'managed', title: 'Controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
         card({iconName: 'check', stage: 'managed', title: 'Managed in controlled facilities', value: pct(sdg.mean) + '%', sub: 'of MSW generated (SDG 11.6.1)', range: rangeOf(sdg, 'pct', '%')}),
         card({iconName: 'wave', stage: 'emissions', title: 'Plastic emissions', value: C.format(em.mean, 'mass'), unit: 't a year', sub: esc(C.format(emp.mean, 'rate') + ' kg/person/year'), range: rangeOf(em, 'mass', ' t'), rank: 'plas_em'}),
         card({iconName: 'pie', stage: 'emissions', title: 'Largest source of plastic emissions', value: top ? top.label : 'Unavailable', sub: top ? esc(pct(top.value) + '% of plastic emissions, ' + C.format(top.total, 'mass') + ' t a year') : ''}),

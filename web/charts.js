@@ -71,13 +71,13 @@
     {id: 'P20', parent: 'P4', label: 'Uncollected and left unburned', colour: COLOURS.debris, end: 'Released as debris'},
     {id: 'P21', parent: 'P4', label: 'Uncollected and open burned', colour: COLOURS.burned, end: 'Open burned'},
     {id: 'P6', parent: 'P5', label: 'Lost during collection', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P8', parent: 'P5', label: 'Sent to disposal', colour: COLOURS.collected},
-    {id: 'P9', parent: 'P5', label: 'Sent to treatment or recovery', colour: COLOURS.recovered},
-    {id: 'P11', parent: 'P8', label: 'Sent to controlled disposal', colour: COLOURS.managed, end: 'Managed'},
-    {id: 'P16', parent: 'P8', label: 'Sent to uncontrolled disposal, left unburned', colour: COLOURS.uncontrolled},
+    {id: 'P8', parent: 'P5', label: 'Disposal', colour: COLOURS.collected},
+    {id: 'P9', parent: 'P5', label: 'Treatment or recovery', colour: COLOURS.recovered},
+    {id: 'P11', parent: 'P8', label: 'Controlled disposal', colour: COLOURS.managed, end: 'Managed'},
+    {id: 'P16', parent: 'P8', label: 'Uncontrolled disposal, left unburned', colour: COLOURS.uncontrolled},
     {id: 'P17', parent: 'P8', label: 'Open burned at uncontrolled sites', colour: COLOURS.burned, end: 'Open burned'},
-    {id: 'P12i', parent: 'P9', label: 'Sent to composting or AD', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P12ii', parent: 'P9', label: 'Sent to incineration', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P12i', parent: 'P9', label: 'Composting or AD', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P12ii', parent: 'P9', label: 'Incineration', colour: COLOURS.recovered, end: 'Managed'},
     {id: 'P14', parent: 'P9', label: 'Collected for recycling, informal', colour: COLOURS.recovered, end: 'Managed'},
     {id: 'P15', parent: 'P9', label: 'Collected for recycling, formal', colour: COLOURS.recovered, end: 'Managed'},
     {id: 'P18', parent: 'P16', label: 'Retained at uncontrolled sites', colour: COLOURS.uncontrolled, end: 'Retained at uncontrolled sites'},
@@ -137,7 +137,7 @@
       }
     }
     labelG.append('text').attr('x', left).attr('y', 12).attr('class', 'sankey-stage').text('Generated');
-    ['Collected or not', 'Sent on', 'Sent to treatment or disposal', 'At uncontrolled sites'].forEach((label, i) =>
+    ['Collection', 'Transport', 'Control', 'Destination'].forEach((label, i) =>
       labelG.append('text').attr('x', left + (i + 1) * step).attr('y', 12).attr('class', 'sankey-stage').text(narrow ? '' : label));
     container.replaceChildren(svg.node());
     const legend = document.createElement('ul'); legend.className = 'chart-legend';
@@ -158,17 +158,17 @@
     gen: {label: 'Generated', x: 16, y: 264, w: 168},
     col: {label: 'Collected', x: 230, y: 176, w: 172},
     uncol: {label: 'Uncollected', x: 230, y: 372, w: 172},
-    treat: {label: 'Sent to treatment or recovery', x: 462, y: 84, w: 204},
-    disp: {label: 'Sent to disposal', x: 462, y: 224, w: 204},
-    uncont: {label: 'Sent to uncontrolled disposal', x: 700, y: 304, w: 204},
+    treat: {label: 'Treatment or recovery', x: 462, y: 84, w: 184},
+    disp: {label: 'Disposal', x: 462, y: 224, w: 184},
+    uncont: {label: 'Uncontrolled disposal', x: 704, y: 304, w: 184},
   };
   const RETAINED = '#d4ad12';
   // [key, label, colour, flows arriving, top to bottom]
   const DESTINATIONS = [
     ['recycle', 'Collected for recycling', COLOURS.recovered, ['informal', 'formal']],
-    ['compost', 'Sent to composting or AD', COLOURS.recovered, ['compost']],
-    ['incin', 'Sent to incineration', COLOURS.recovered, ['incin']],
-    ['controlled', 'Sent to controlled disposal', COLOURS.managed, ['disp_cont']],
+    ['compost', 'Composting or AD', COLOURS.recovered, ['compost']],
+    ['incin', 'Incineration', COLOURS.recovered, ['incin']],
+    ['controlled', 'Controlled disposal', COLOURS.managed, ['disp_cont']],
     ['retained', 'Retained at uncontrolled sites', RETAINED, ['uncont_ret']],
     ['burn', 'Open burned', COLOURS.burned, ['uncont_burn', 'uncol_burn']],
     ['env', 'Released as debris', COLOURS.debris, ['uncont_env', 'col_env', 'uncol_env', 'litter']],
@@ -181,15 +181,15 @@
     ['uncol_env', 'uncol', 'env', 'Uncollected and left unburned', 'Uncollected'],
     ['uncol_burn', 'uncol', 'burn', 'Uncollected and open burned', 'Uncollected'],
     ['col_env', 'col', 'env', 'Lost during collection', 'Lost during collection'],
-    ['col_disp', 'col', 'disp', 'Sent to disposal'],
-    ['col_treat', 'col', 'treat', 'Sent to treatment or recovery'],
-    ['disp_uncont', 'disp', 'uncont', 'Sent to uncontrolled disposal'],
-    ['disp_cont', 'disp', 'controlled', 'Sent to controlled disposal'],
+    ['col_disp', 'col', 'disp', 'Disposal'],
+    ['col_treat', 'col', 'treat', 'Treatment or recovery'],
+    ['disp_uncont', 'disp', 'uncont', 'Uncontrolled disposal'],
+    ['disp_cont', 'disp', 'controlled', 'Controlled disposal'],
     ['uncont_burn', 'uncont', 'burn', 'Open burned at uncontrolled sites', 'At uncontrolled sites'],
     ['uncont_env', 'uncont', 'env', 'Released from uncontrolled sites', 'From uncontrolled sites'],
     ['uncont_ret', 'uncont', 'retained', 'Retained at uncontrolled sites'],
-    ['compost', 'treat', 'compost', 'Sent to composting or AD'],
-    ['incin', 'treat', 'incin', 'Sent to incineration'],
+    ['compost', 'treat', 'compost', 'Composting or AD'],
+    ['incin', 'treat', 'incin', 'Incineration'],
     ['informal', 'treat', 'recycle', 'Collected for recycling, informal', 'Informal'],
     ['formal', 'treat', 'recycle', 'Collected for recycling, formal', 'Formal'],
   ];
