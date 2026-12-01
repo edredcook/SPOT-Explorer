@@ -7,7 +7,12 @@
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const mercatorY = lat => -Math.log(Math.tan(Math.PI / 4 + Math.max(-85.05112878, Math.min(85.05112878, lat)) * RAD / 2));
-  const WORLD = [-180, -56, 180, 78];
+  // The world view runs from just above Alaska (72°N) to just below Cape Horn
+  // (57°S), so the places people live fill the frame rather than the high
+  // Arctic and the Southern Ocean. Panning and zooming still reach the Arctic.
+  const WORLD = [-180, -57, 180, 72];
+  // Antarctica has no SPOT values and no permanent population, so it is not drawn.
+  const NOT_DRAWN = {iso: 'ATA', name: 'Antarctica'};
   const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World'];
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Debris and burning pies', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
@@ -18,14 +23,16 @@
   // ---- geometry helpers (also used by tests) ----
   // Padding is a number for every side, or {top, right, bottom, left}.
   const sides = p => typeof p === 'number' ? {top: p, right: p, bottom: p, left: p} : {top: 0, right: 0, bottom: 0, left: 0, ...p};
-  // The camera that fits bounds in the frame; cx, cy is where their centre lands.
-  function fitBounds(bounds, width, height, padding = 24) {
+  // The camera that fits bounds in the frame; cx, cy is where their centre
+  // lands. align 'top' puts them against the top of the frame when the frame
+  // is taller than they are, rather than centring them.
+  function fitBounds(bounds, width, height, padding = 24, align = 'middle') {
     const pad = sides(padding), w = width - pad.left - pad.right, h = height - pad.top - pad.bottom;
     if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(finite) || !(w > 0) || !(h > 0)) return null;
     const [west, south, rawEast, north] = bounds, east = rawEast < west ? rawEast + 360 : rawEast;
     const x0 = west * RAD, x1 = east * RAD, y0 = mercatorY(north), y1 = mercatorY(south);
     if (!(x1 > x0) || !(y1 > y0)) return null;
-    const scale = Math.min(w / (x1 - x0), h / (y1 - y0)), cx = pad.left + w / 2, cy = pad.top + h / 2;
+    const scale = Math.min(w / (x1 - x0), h / (y1 - y0)), cx = pad.left + w / 2, cy = pad.top + (align === 'top' ? scale * (y1 - y0) : h) / 2;
     return {scale, tx: cx - scale * (x0 + x1) / 2, ty: cy - scale * (y0 + y1) / 2, cx, cy};
   }
   // Fit bounds clear of the boxes that float over the map (the legend, the
@@ -34,16 +41,24 @@
   // edges. Every combination is tried and the one that shows the place
   // largest wins, so the world moves up above a legend on a tall screen and
   // a tall country moves right of it on a wide one.
-  function fitClear(bounds, width, height, padding = 24, boxes = [], gap = 8) {
+  function fitClear(bounds, width, height, padding = 24, boxes = [], gap = 8, align = 'middle') {
     let options = [sides(padding)];
     for (const b of boxes) {
       const across = b.x0 + b.x1 < width ? ['left', b.x1 + gap] : ['right', width - b.x0 + gap];
       const down = b.y0 + b.y1 < height ? ['top', b.y1 + gap] : ['bottom', height - b.y0 + gap];
       options = options.flatMap(o => [across, down].map(([side, d]) => ({...o, [side]: Math.max(o[side], d)})));
     }
+    const fits = options.map(pad => ({pad, cam: fitBounds(bounds, width, height, pad, align)})).filter(f => f.cam);
     let best = null;
-    for (const pad of options) { const cam = fitBounds(bounds, width, height, pad); if (cam && (!best || cam.scale > best.scale)) best = cam; }
-    return best || fitBounds(bounds, width, height, padding);
+    for (const f of fits) if (!best || f.cam.scale > best.cam.scale) best = f;
+    // A view held to the top of the frame (the world) keeps its top edge there
+    // when that costs at most a tenth of its size, rather than dropping below
+    // the tools and showing the Arctic it was cut to leave out.
+    if (best && align === 'top') {
+      const floor = .9 * best.cam.scale;
+      for (const f of fits) if (f.cam.scale >= floor && (f.pad.top < best.pad.top || f.pad.top === best.pad.top && f.cam.scale > best.cam.scale)) best = f;
+    }
+    return best ? best.cam : fitBounds(bounds, width, height, padding, align);
   }
   function cameraOf(base, t) { return {scale: base.scale * t.k, tx: base.tx * t.k + t.x, ty: base.ty * t.k + t.y}; }
   function transformFor(base, cam) { const k = cam.scale / base.scale; return {k, x: cam.tx - base.tx * k, y: cam.ty - base.ty * k}; }
@@ -172,7 +187,7 @@
     let geometry = null, featuresById = new Map(), anchors = [], base = null, rendered = null, transform = d3.zoomIdentity, width = 0, height = 0;
     // The bounds the view was last fitted to, until someone pans or zooms. The
     // view is fitted again when the map or its legend changes size.
-    let fitted = {bounds: WORLD, padding: 8}, minK = .8, firstFit = true;
+    let fitted = {bounds: WORLD, padding: 8, align: 'top'}, minK = .8, firstFit = true;
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
 
     // ---------- data ----------
@@ -261,8 +276,8 @@
       }
       return boxes;
     }
-    function viewFor(bounds, padding = 36) {
-      const target = fitClear(bounds, width, height, padding, overlays());
+    function viewFor(bounds, padding = 36, align = 'middle') {
+      const target = fitClear(bounds, width, height, padding, overlays(), 8, align);
       if (!target) return d3.zoomIdentity;
       let t = transformFor(base, target);
       // The world view sets how far out anyone can zoom.
@@ -274,10 +289,12 @@
         t = transformFor(base, {scale, tx: target.cx - (target.cx - target.tx) * r, ty: target.cy - (target.cy - target.ty) * r});
       }
       const view = d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
-      view.fit = {bounds, padding};
+      view.fit = {bounds, padding, align};
       return view;
     }
-    const worldView = () => viewFor(WORLD, 8);
+    // The world sits at the top of the frame, so any spare height goes to the
+    // empty ocean in the south (where the legend is), not back to the Arctic.
+    const worldView = () => viewFor(WORLD, 8, 'top');
     function maxZoom() { return Math.max(1, 6e7 / base.scale); }
     function flyTo(t, instant) {
       if (!svg) return;
@@ -288,7 +305,7 @@
     // Fit the last fitted place again, for a new map size or legend size.
     function refit(instant) {
       if (!fitted || !svg || !chart.clientWidth || !chart.clientHeight) return;
-      const view = viewFor(fitted.bounds, fitted.padding), last = fitted.view || transform;
+      const view = viewFor(fitted.bounds, fitted.padding, fitted.align), last = fitted.view || transform;
       if (Math.abs(view.k - last.k) < 1e-3 * last.k && Math.hypot(view.x - last.x, view.y - last.y) < 1) return;
       flyTo(view, instant || firstFit);
       firstFit = false;
@@ -420,7 +437,7 @@
       if (placesLoading) return;
       placesLoading = json('/static/assets/map_places.json').then(data => {
         const prepare = list => list.map(([name, lon, lat, low, extra]) => ({name, X: lon * RAD, Y: mercatorY(lat), low, extra}));
-        places = {countries: prepare(data.countries), places: prepare(data.places)};
+        places = {countries: prepare(data.countries.filter(([name]) => name !== NOT_DRAWN.name)), places: prepare(data.places)};
         document.fonts?.ready.then(() => { labelWidths.clear(); schedule(); });
         schedule();
       }).catch(() => { placesLoading = null; });
@@ -1190,6 +1207,7 @@
 
     populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
     json('/static/assets/world_boundaries.geojson').then(data => {
+      data.features = data.features.filter(f => f.properties?.iso_a3 !== NOT_DRAWN.iso);
       geometry = data; featuresById = new Map();
       for (const f of data.features) { const id = f.properties?.spot_id; if (!id) continue; if (!featuresById.has(id)) featuresById.set(id, []); featuresById.get(id).push(f); }
       anchors = entityAnchors(data, d3);
@@ -1221,7 +1239,7 @@
     };
   }
 
-  const api = {create, fitBounds, fitClear, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {WORLD, create, fitBounds, fitClear, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

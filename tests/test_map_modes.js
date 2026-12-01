@@ -113,6 +113,29 @@ test('fitted views keep clear of the legend and tools, whichever strip keeps the
   assert.equal(pad.cx, 10 + (1000 - 70) / 2); assert.equal(pad.cy, 10 + (600 - 160) / 2);
 });
 
+test('the world view runs from just above Alaska to just below Cape Horn and sits at the top', () => {
+  const [west, south, east, north] = map.WORLD;
+  assert.deepEqual([west, east], [-180, 180]);
+  assert.ok(north > 71.4 && north < 74, 'Point Barrow (71.4°N) in, the high Arctic out');
+  assert.ok(south < -56 && south > -60, 'Cape Horn (56°S) in, Antarctica out');
+  // A frame taller than the world: the world's top edge sits on the top padding.
+  const W = 1012, H = 645, legend = {x0: 10, x1: 330, y0: 490, y1: 635}, tools = {x0: 956, x1: 1002, y0: 10, y1: 314};
+  const top = (cam, lat) => d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty])([0, lat])[1];
+  const tall = map.fitBounds(map.WORLD, 1000, 900, 8, 'top');
+  assert.ok(Math.abs(top(tall, north) - 8) < 1e-6);
+  assert.equal(tall.scale, map.fitBounds(map.WORLD, 1000, 900, 8).scale, 'aligning does not change the size');
+  // On an iPad the world fills the width above the legend and beside the tools.
+  const ipad = map.fitClear(map.WORLD, W, H, 8, [legend, tools], 8, 'top');
+  assert.ok(Math.abs(top(ipad, north) - 8) < 1e-6, 'the top edge stays just above Alaska');
+  assert.ok(top(ipad, south) <= legend.y0 - 8, 'South America ends above the legend');
+  // In portrait the tools' strip would push the world down and show the Arctic
+  // above it; keeping the top costs under a tenth, so the top wins.
+  const portrait = map.fitClear(map.WORLD, 670, 963, 8, [{x0: 10, x1: 330, y0: 809, y1: 954}, {x0: 614, x1: 660, y0: 10, y1: 314}], 8, 'top');
+  assert.ok(Math.abs(top(portrait, north) - 8) < 1e-6);
+  // Centred fits are unchanged by the option.
+  assert.deepEqual(map.fitClear(map.WORLD, W, H, 8, [legend, tools]), map.fitClear(map.WORLD, W, H, 8, [legend, tools], 8, 'middle'));
+});
+
 test('zoom transforms and cameras convert both ways without drift', () => {
   const base = map.fitBounds([-180, -56, 180, 78], 1000, 600, 8);
   const t = {k: 37.5, x: -1234.5, y: 456.25}, cam = map.cameraOf(base, t), back = map.transformFor(base, cam);
