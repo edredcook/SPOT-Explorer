@@ -100,8 +100,15 @@ textarea{width:100%;resize:vertical}
 .crumb-sep{color:var(--muted)}
 .map-status,.compare-status{font-size:12px;padding:2px 0;flex-shrink:0;color:var(--blue-ink)}
 .map-status:empty,.compare-status:empty{display:none}
-.map-stage{position:relative;flex:1;min-height:200px;overflow:hidden;background:#c9d9e6;border-radius:6px;border:1px solid #b6c6d4;margin-top:6px}
-.world-map-chart{position:absolute;inset:0;min-height:0;overflow:hidden}
+/* The map frame holds the map, then the key and the base map credit under it,
+   so neither ever covers a place and both save with the map. At the world and
+   country levels the map takes the world view's shape (map.js shape()), so no
+   empty ocean is left under South America; at the municipal level it fills
+   the space, as a country can be tall. */
+.map-stage{position:relative;flex:1;min-height:200px;overflow:hidden;background:#c9d9e6;border-radius:6px;border:1px solid #b6c6d4;margin-top:6px;display:flex;flex-direction:column}
+.map-stage.is-world-shaped{flex:0 1 auto}
+.world-map-chart{position:relative;flex:1 1 auto;min-height:200px;overflow:hidden}
+.map-stage.is-world-shaped .world-map-chart{flex:0 1 auto;height:var(--world-height,auto)}
 .world-map-chart[aria-busy="true"] .world-map-svg{opacity:.6}
 .world-map-chart>*{position:absolute;inset:0}
 .world-map-svg{display:block;width:100%;height:100%;outline-offset:-4px;touch-action:none}
@@ -184,20 +191,29 @@ textarea{width:100%;resize:vertical}
 .mini-legend span{flex:1;min-width:0}
 .mini-legend b{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mini-legend-list{grid-template-columns:1fr}
-/* The legend floats in the bottom-left corner, and the map fits each place
-   clear of it (map.js fitClear). It folds down to its title; on phones it
-   sits under the map instead (see the 600px rules). */
-.map-legend{position:absolute;left:10px;bottom:10px;z-index:5;background:#fff;border:1px solid #b9c5d1;border-radius:8px;padding:8px 8px 9px 12px;width:min(320px,calc(100% - 76px));font-size:12px;box-shadow:0 4px 14px rgba(22,39,58,.14)}
+/* The key is a bar under the map: its title, then the colour ramp beside the
+   notes. It folds down to its title. On phones it stacks (see the 600px rules). */
+.map-legend{flex:none;background:#fff;border-top:1px solid #b6c6d4;padding:7px 10px 8px 12px;font-size:12px;display:flex;align-items:flex-start;gap:4px 22px}
 .map-legend:empty{display:none}
-.legend-head{display:flex;align-items:center;gap:6px;margin:-4px -2px 0 0}
+.legend-head{display:flex;align-items:center;gap:6px;flex:0 1 auto;max-width:260px;margin:-4px 0 -4px 0}
+@media (min-width:601px){
+  .map-legend>.legend-body{flex:1 1 auto;min-width:0;display:grid;grid-template-columns:minmax(180px,340px) minmax(0,1fr);column-gap:22px;align-items:start}
+  .map-legend>.legend-body:not(:has(.legend-gradient,.bivariate-grid)){display:block}
+  .map-legend>.legend-body[hidden]{display:none}
+  .map-legend>.legend-body>*{grid-column:2;margin:0}
+  .map-legend>.legend-body>.legend-gradient{grid-column:1;grid-row:1;margin-top:2px}
+  .map-legend>.legend-body>.legend-ticks{grid-column:1;grid-row:2}
+  .map-legend>.legend-body>.bivariate-grid{grid-column:1;grid-row:1/span 3}
+  .map-legend>.legend-body>.legend-sub{grid-row:1}
+  .map-legend>.legend-body>.legend-keys{grid-row:2}
+  .map-legend>.legend-body>.legend-note{grid-row:3}
+}
 .legend-name{flex:1;min-width:0;font-size:13px;font-weight:700;line-height:1.3}
 .legend-sub{color:var(--muted);font-size:11px;line-height:1.35;margin:0 0 5px}
 .legend-body{padding-right:4px}
 .legend-toggle{flex:none;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--ink)}
 .legend-toggle:hover{background:#eef2f6}
 .legend-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
-.map-legend.is-folded{width:auto;max-width:min(320px,calc(100% - 76px));padding:6px 8px 6px 12px}
-.map-legend.is-folded .legend-head{margin:-4px -2px -4px 0}
 .map-legend.is-folded .legend-toggle svg{transform:rotate(180deg)}
 .legend-gradient{height:12px;border-radius:2px}
 .legend-ticks{position:relative;height:16px;margin-top:2px}
@@ -214,10 +230,9 @@ textarea{width:100%;resize:vertical}
 .bv-cell{height:20px;border-radius:2px}
 .bv-x{text-align:center;writing-mode:horizontal-tb;color:var(--muted)}
 .bv-y{text-align:right;padding-right:4px;color:var(--muted)}
-.map-attribution{position:absolute;right:8px;bottom:6px;z-index:5;max-width:calc(100% - 16px);font-size:10px;line-height:1.35;text-align:right;color:#4b535c;background:rgba(255,255,255,.8);padding:1px 6px;border-radius:4px}
+/* The base map credit has its own line under the key (Esri asks that it is not covered). */
+.map-attribution{flex:none;font-size:10px;line-height:1.35;color:#4b535c;background:#fff;padding:2px 12px 4px}
 .map-attribution:empty{display:none}
-/* Keep the base map credit clear of the legend (Esri asks that it is not covered). */
-.map-legend:has(~ .map-attribution:not(:empty)){bottom:30px}
 
 /* Country profile */
 /* The profile reads as a report page: white ground, a tinted header band,
@@ -489,6 +504,7 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .analysis-controls{border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .control-foot{grid-column:1/-1;flex-direction:row;align-items:center}
   .map-workspace .map-main{height:72vh;min-height:460px}
+  .map-workspace .map-main:has(.map-stage.is-world-shaped){height:auto;min-height:0}
   .sources-layout{grid-template-columns:minmax(0,1fr)}
   .rel-controls{grid-template-columns:minmax(0,1fr)}
   .source-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -497,13 +513,11 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .analysis-controls{grid-template-columns:minmax(0,1fr)}
   .kpi-grid{grid-template-columns:minmax(0,1fr)}
   .form-grid{grid-template-columns:minmax(0,1fr)}
-  /* Phones: the legend and the base map credit go under the map, in the
-     map's frame, so they never cover a place and still save with the map. */
-  .map-stage{display:flex;flex-direction:column}
-  .world-map-chart{position:relative;inset:auto;flex:1 1 auto;min-height:220px}
-  .map-legend,.map-legend.is-folded{position:static;width:auto;max-width:none;border:0;border-top:1px solid #b6c6d4;border-radius:0;box-shadow:none;padding:8px 8px 9px 12px}
-  .map-legend:has(~ .map-attribution:not(:empty)){bottom:auto}
-  .map-attribution{position:static;max-width:none;text-align:left;border-radius:0;background:#fff;padding:2px 12px 4px}
+  /* Phones: the key stacks under the map. */
+  .world-map-chart{min-height:220px}
+  .map-legend{display:block;padding:8px 8px 9px 12px}
+  .legend-head{max-width:none;margin:-4px -2px 0 0}
+  .map-legend.is-folded .legend-head{margin:-4px -2px -4px 0}
   .map-tools{flex-direction:row;top:8px;right:8px;gap:2px;padding:3px}
   .map-tool{width:34px;height:34px}
   .map-tool-gap{width:1px;height:auto;margin:4px 2px}
