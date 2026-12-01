@@ -56,32 +56,32 @@
   }
   function emissionMix(outputs) {
     const S = C().SOURCES, pick = id => Array.isArray(id) ? id.map(x => outputs[x]).reduce((a, b) => finite(a) && finite(b) ? a + b : null, 0) : outputs[id];
-    const split = [{label: 'Debris', value: outputs.plas_debris_em_pct_em, colour: COLOURS.debris}, {label: 'Open burned', value: outputs.plas_burn_em_pct_em, colour: COLOURS.burned}];
+    const split = [{label: 'Released as debris', value: outputs.plas_debris_em_pct_em, colour: COLOURS.debris}, {label: 'Open burned', value: outputs.plas_burn_em_pct_em, colour: COLOURS.burned}];
     const sources = S.map(s => ({label: s.label, value: pick(s.id === 'recycling' ? 'plas_recy_em_pct_em' : s.total + '_pct_em'), colour: s.colour}));
-    return '<p class="mini-title">Debris and burning, % of plastic emissions</p>' + bar(split) +
+    return '<p class="mini-title">Released as debris or open burned, % of plastic emissions</p>' + bar(split) +
       '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources, true);
   }
 
   // ---------- Sankey of municipal solid waste ----------
   const SANKEY = [
-    {id: 'P1', label: 'MSW generated', colour: COLOURS.ink},
-    {id: 'P2', parent: 'P1', label: 'Uncollected litter', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P4', parent: 'P1', label: 'Uncollected waste', colour: COLOURS.uncollected},
+    {id: 'P1', label: 'Generated', colour: COLOURS.ink},
+    {id: 'P2', parent: 'P1', label: 'Littered', colour: COLOURS.debris, end: 'Released as debris'},
+    {id: 'P4', parent: 'P1', label: 'Uncollected', colour: COLOURS.uncollected},
     {id: 'P5', parent: 'P1', label: 'Collected', colour: COLOURS.collected},
-    {id: 'P20', parent: 'P4', label: 'Left unburned', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P21', parent: 'P4', label: 'Open burned', colour: COLOURS.burned, end: 'Open burned'},
-    {id: 'P6', parent: 'P5', label: 'Lost from collection', colour: COLOURS.debris, end: 'Released as debris'},
+    {id: 'P20', parent: 'P4', label: 'Uncollected and left unburned', colour: COLOURS.debris, end: 'Released as debris'},
+    {id: 'P21', parent: 'P4', label: 'Uncollected and open burned', colour: COLOURS.burned, end: 'Open burned'},
+    {id: 'P6', parent: 'P5', label: 'Lost during collection', colour: COLOURS.debris, end: 'Released as debris'},
     {id: 'P8', parent: 'P5', label: 'Sent to disposal', colour: COLOURS.collected},
     {id: 'P9', parent: 'P5', label: 'Sent to treatment or recovery', colour: COLOURS.recovered},
-    {id: 'P11', parent: 'P8', label: 'Controlled disposal', colour: COLOURS.managed, end: 'Managed'},
-    {id: 'P16', parent: 'P8', label: 'Uncontrolled, not burned', colour: COLOURS.uncontrolled},
-    {id: 'P17', parent: 'P8', label: 'Uncontrolled, open burned', colour: COLOURS.burned, end: 'Open burned'},
-    {id: 'P12i', parent: 'P9', label: 'Composting and AD', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P12ii', parent: 'P9', label: 'Incineration', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P14', parent: 'P9', label: 'Informal recycling collection', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P15', parent: 'P9', label: 'Formal recycling collection', colour: COLOURS.recovered, end: 'Managed'},
-    {id: 'P18', parent: 'P16', label: 'Retained at the site', colour: COLOURS.uncontrolled, end: 'Retained at uncontrolled sites'},
-    {id: 'P19', parent: 'P16', label: 'Released from the site', colour: COLOURS.debris, end: 'Released as debris'},
+    {id: 'P11', parent: 'P8', label: 'Sent to controlled disposal', colour: COLOURS.managed, end: 'Managed'},
+    {id: 'P16', parent: 'P8', label: 'Sent to uncontrolled disposal, left unburned', colour: COLOURS.uncontrolled},
+    {id: 'P17', parent: 'P8', label: 'Open burned at uncontrolled sites', colour: COLOURS.burned, end: 'Open burned'},
+    {id: 'P12i', parent: 'P9', label: 'Sent to composting or AD', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P12ii', parent: 'P9', label: 'Sent to incineration', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P14', parent: 'P9', label: 'Collected for recycling, informal', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P15', parent: 'P9', label: 'Collected for recycling, formal', colour: COLOURS.recovered, end: 'Managed'},
+    {id: 'P18', parent: 'P16', label: 'Retained at uncontrolled sites', colour: COLOURS.uncontrolled, end: 'Retained at uncontrolled sites'},
+    {id: 'P19', parent: 'P16', label: 'Released from uncontrolled sites', colour: COLOURS.debris, end: 'Released as debris'},
   ];
   const FATES = [['Managed', COLOURS.recovered], ['Retained at uncontrolled sites', COLOURS.uncontrolled], ['Open burned', COLOURS.burned], ['Released as debris', COLOURS.debris]];
 
@@ -136,8 +136,8 @@
           .text(`${tonnes(n.s.mean)} · ${C().format(n.s.mean / total * 100, 'pct')}%`);
       }
     }
-    labelG.append('text').attr('x', left).attr('y', 12).attr('class', 'sankey-stage').text('Generation');
-    ['Collection', 'First destination', 'Treatment and disposal', 'Uncontrolled sites'].forEach((label, i) =>
+    labelG.append('text').attr('x', left).attr('y', 12).attr('class', 'sankey-stage').text('Generated');
+    ['Collected or not', 'Sent on', 'Sent to treatment or disposal', 'At uncontrolled sites'].forEach((label, i) =>
       labelG.append('text').attr('x', left + (i + 1) * step).attr('y', 12).attr('class', 'sankey-stage').text(narrow ? '' : label));
     container.replaceChildren(svg.node());
     const legend = document.createElement('ul'); legend.className = 'chart-legend';
@@ -149,49 +149,49 @@
 
   // ---------- Simplified material flow analysis ----------
   // Destinations sit in one column on the right, best first (recycling) and
-  // worst last (open burning, then debris); the processes keep the same order
+  // worst last (open burned, then released as debris); the processes keep the same order
   // from top to bottom. Every box carries the released mean and 5th to 95th
   // percentile range of the flow into it, so no label sits on a line. Boxes
   // fed by several flows list one row per flow, in the order the lines arrive.
   const MFA = {W: 1240, head: 18, cardH: 52, rowH: 20, gap: 12, destX: 954, destW: 270, top: 12};
   const NODES = {
-    gen: {label: 'Generation', x: 16, y: 264, w: 168},
-    col: {label: 'Collection', x: 230, y: 176, w: 172},
+    gen: {label: 'Generated', x: 16, y: 264, w: 168},
+    col: {label: 'Collected', x: 230, y: 176, w: 172},
     uncol: {label: 'Uncollected', x: 230, y: 372, w: 172},
-    treat: {label: 'Treatment and recovery', x: 462, y: 84, w: 184},
-    disp: {label: 'Disposal', x: 462, y: 224, w: 184},
-    uncont: {label: 'Uncontrolled disposal', x: 704, y: 304, w: 184},
+    treat: {label: 'Sent to treatment or recovery', x: 462, y: 84, w: 204},
+    disp: {label: 'Sent to disposal', x: 462, y: 224, w: 204},
+    uncont: {label: 'Sent to uncontrolled disposal', x: 700, y: 304, w: 204},
   };
   const RETAINED = '#d4ad12';
   // [key, label, colour, flows arriving, top to bottom]
   const DESTINATIONS = [
-    ['recycle', 'Recycling', COLOURS.recovered, ['informal', 'formal']],
-    ['compost', 'Composting and AD', COLOURS.recovered, ['compost']],
-    ['incin', 'Incineration', COLOURS.recovered, ['incin']],
-    ['controlled', 'Controlled disposal', COLOURS.managed, ['disp_cont']],
-    ['retained', 'Retained at the site', RETAINED, ['uncont_ret']],
-    ['burn', 'Open burning', COLOURS.burned, ['uncont_burn', 'uncol_burn']],
-    ['env', 'Land and water (debris)', COLOURS.debris, ['uncont_env', 'col_env', 'uncol_env', 'litter']],
+    ['recycle', 'Collected for recycling', COLOURS.recovered, ['informal', 'formal']],
+    ['compost', 'Sent to composting or AD', COLOURS.recovered, ['compost']],
+    ['incin', 'Sent to incineration', COLOURS.recovered, ['incin']],
+    ['controlled', 'Sent to controlled disposal', COLOURS.managed, ['disp_cont']],
+    ['retained', 'Retained at uncontrolled sites', RETAINED, ['uncont_ret']],
+    ['burn', 'Open burned', COLOURS.burned, ['uncont_burn', 'uncol_burn']],
+    ['env', 'Released as debris', COLOURS.debris, ['uncont_env', 'col_env', 'uncol_env', 'litter']],
   ];
   // [key, from, to, label, row label inside a destination with several inflows]
   const ROUTES = [
-    ['litter', 'gen', 'env', 'Litter', 'Litter'],
+    ['litter', 'gen', 'env', 'Littered', 'Littered'],
     ['uncollected', 'gen', 'uncol', 'Uncollected'],
     ['collected', 'gen', 'col', 'Collected'],
-    ['uncol_env', 'uncol', 'env', 'Left unburned', 'Uncollected waste'],
-    ['uncol_burn', 'uncol', 'burn', 'Open burned', 'Uncollected waste'],
-    ['col_env', 'col', 'env', 'Collection losses', 'Collection losses'],
-    ['col_disp', 'col', 'disp', 'To disposal'],
-    ['col_treat', 'col', 'treat', 'To treatment or recovery'],
-    ['disp_uncont', 'disp', 'uncont', 'Uncontrolled'],
-    ['disp_cont', 'disp', 'controlled', 'Controlled'],
-    ['uncont_burn', 'uncont', 'burn', 'Open burned', 'Uncontrolled sites'],
-    ['uncont_env', 'uncont', 'env', 'Released', 'Uncontrolled sites'],
-    ['uncont_ret', 'uncont', 'retained', 'Retained'],
-    ['compost', 'treat', 'compost', 'Composting, AD'],
-    ['incin', 'treat', 'incin', 'Incineration'],
-    ['informal', 'treat', 'recycle', 'Informal recycling', 'Informal'],
-    ['formal', 'treat', 'recycle', 'Formal recycling', 'Formal'],
+    ['uncol_env', 'uncol', 'env', 'Uncollected and left unburned', 'Uncollected'],
+    ['uncol_burn', 'uncol', 'burn', 'Uncollected and open burned', 'Uncollected'],
+    ['col_env', 'col', 'env', 'Lost during collection', 'Lost during collection'],
+    ['col_disp', 'col', 'disp', 'Sent to disposal'],
+    ['col_treat', 'col', 'treat', 'Sent to treatment or recovery'],
+    ['disp_uncont', 'disp', 'uncont', 'Sent to uncontrolled disposal'],
+    ['disp_cont', 'disp', 'controlled', 'Sent to controlled disposal'],
+    ['uncont_burn', 'uncont', 'burn', 'Open burned at uncontrolled sites', 'At uncontrolled sites'],
+    ['uncont_env', 'uncont', 'env', 'Released from uncontrolled sites', 'From uncontrolled sites'],
+    ['uncont_ret', 'uncont', 'retained', 'Retained at uncontrolled sites'],
+    ['compost', 'treat', 'compost', 'Sent to composting or AD'],
+    ['incin', 'treat', 'incin', 'Sent to incineration'],
+    ['informal', 'treat', 'recycle', 'Collected for recycling, informal', 'Informal'],
+    ['formal', 'treat', 'recycle', 'Collected for recycling, formal', 'Formal'],
   ];
   // Where each flow leaves its source: stacked down the right side unless named.
   const EXITS = {
@@ -208,7 +208,7 @@
   // Plastic: the release publishes the plastic flows that leave the system and
   // plastic collected for recycling; the other plastic flows are not released.
   const PLASTIC_IDS = {litter: 'P2a', uncol_env: 'P20a', uncol_burn: 'P21a', col_env: 'P6a', uncont_burn: 'P17a', uncont_env: 'P19a', informal: 'P14a', formal: 'P15a'};
-  const REJECTS = [['Sorting rejects released', ['P31aa', 'P31ab', 'P33aa', 'P33ab'], 'env'], ['Sorting rejects open burned', ['P30aa', 'P30ab', 'P32aa', 'P32ab'], 'burn']];
+  const REJECTS = [['Recycling rejects released as debris', ['P31aa', 'P31ab', 'P33aa', 'P33ab'], 'env'], ['Recycling rejects open burned', ['P30aa', 'P30ab', 'P32aa', 'P32ab'], 'burn']];
   const MSW_FLOWS = ROUTES.map(r => [MSW_IDS[r[0]], r[1], r[2], r[3]]);
   const PLASTIC_FLOWS = ROUTES.map(r => [PLASTIC_IDS[r[0]] || null, r[1], r[2], r[3]]);
 
@@ -269,7 +269,7 @@
       const rows = keys.map(k => { const f = flows.get(k); return {flow: k, label: keys.length > 1 ? f.rowLabel : '', stats: f.stats, known: f.known, zero: f.zero}; });
       if (plastic) for (const [rejectLabel, list, to] of REJECTS) if (to === key) {
         const mean = sumMeans(profile, list);
-        rows.push({flow: null, label: 'Sorting rejects', title: rejectLabel, ids: list, stats: {mean, p5: null, p95: null}, known: finite(mean), zero: mean === 0, combined: true});
+        rows.push({flow: null, label: 'Recycling rejects', title: rejectLabel, ids: list, stats: {mean, p5: null, p95: null}, known: finite(mean), zero: mean === 0, combined: true});
       }
       const h = rows.length > 1 ? 32 + MFA.rowH * rows.length : MFA.cardH;
       rows.forEach((r, i) => { r.cy = y + (rows.length > 1 ? 36 + MFA.rowH * i : h / 2); });
@@ -410,7 +410,7 @@
       for (const p of r.parts) {
         const fill = p.kind === 'burned' ? hatch(defs, p.colour) : p.colour, w = x(at + p.value) - x(at);
         g.append('rect').attr('x', x(at)).attr('y', y).attr('width', Math.max(0, w)).attr('height', 22).attr('fill', fill).attr('stroke', p.kind === 'burned' ? p.colour : 'none').attr('stroke-width', .6)
-          .append('title').text(`${r.name} · ${p.label} (${p.kind === 'burned' ? 'open burned' : 'debris'}): ${fmt(p.value)}`);
+          .append('title').text(`${r.name} · ${p.label} (${p.kind === 'burned' ? 'open burned' : 'released as debris'}): ${fmt(p.value)}`);
         at += p.value;
       }
       g.append('text').attr('x', x(at) + 6).attr('y', y + 15).attr('class', 'chart-value').text(fmt(at));
@@ -419,24 +419,24 @@
   }
   function sourceLegend() {
     return '<ul class="chart-legend">' + C().SOURCES.map(s => `<li><i style="background:${s.colour}"></i>${esc(s.label)}</li>`).join('') +
-      '<li class="legend-sep"><i class="swatch-solid"></i>Debris</li><li><i class="swatch-hatched"></i>Open burned</li></ul>';
+      '<li class="legend-sep"><i class="swatch-solid"></i>Released as debris</li><li><i class="swatch-hatched"></i>Open burned</li></ul>';
   }
 
-  // ---------- Nested donut: debris and burning inside, sources outside ----------
+  // ---------- Nested donut: released as debris or open burned inside, sources outside ----------
   function donut(container, parts, options = {}) {
     const total = parts.reduce((a, p) => a + (finite(p.value) ? p.value : 0), 0);
     if (!(total > 0)) { empty(container, 'Unavailable'); return; }
     const size = options.size || 220, r = size / 2, svg = d3.create('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('class', 'donut-chart').attr('role', 'img')
       .attr('aria-label', options.label || 'Shares of plastic emissions');
     const defs = svg.append('defs'), g = svg.append('g').attr('transform', `translate(${r},${r})`);
-    const inner = [{label: 'Debris', value: parts.filter(p => p.kind === 'debris').reduce((a, p) => a + p.value, 0), colour: '#5d6670'},
+    const inner = [{label: 'Released as debris', value: parts.filter(p => p.kind === 'debris').reduce((a, p) => a + p.value, 0), colour: '#5d6670'},
       {label: 'Open burned', value: parts.filter(p => p.kind === 'burned').reduce((a, p) => a + p.value, 0), colour: '#5d6670', hatched: true}];
     const pie = d3.pie().sort(null).value(d => d.value);
     g.selectAll('path.inner').data(pie(inner)).join('path').attr('class', 'inner').attr('d', d3.arc().innerRadius(r * .34).outerRadius(r * .6)).attr('fill', d => d.data.hatched ? hatch(defs, d.data.colour) : d.data.colour).attr('stroke', d => d.data.hatched ? d.data.colour : '#fff')
       .append('title').text(d => `${d.data.label}: ${C().format(d.data.value / total * 100, 'pct')}%`);
     g.selectAll('path.outer').data(pie(parts)).join('path').attr('class', 'outer').attr('d', d3.arc().innerRadius(r * .64).outerRadius(r * .97))
       .attr('fill', d => d.data.kind === 'burned' ? hatch(defs, d.data.colour) : d.data.colour).attr('stroke', d => d.data.kind === 'burned' ? d.data.colour : '#fff').attr('stroke-width', .7)
-      .append('title').text(d => `${d.data.label} (${d.data.kind === 'burned' ? 'open burned' : 'debris'}): ${C().format(d.data.value / total * 100, 'pct')}%`);
+      .append('title').text(d => `${d.data.label} (${d.data.kind === 'burned' ? 'open burned' : 'released as debris'}): ${C().format(d.data.value / total * 100, 'pct')}%`);
     g.append('text').attr('text-anchor', 'middle').attr('y', 5).attr('class', 'donut-centre').text(options.centre || '');
     container.replaceChildren(svg.node());
   }

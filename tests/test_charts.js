@@ -55,7 +55,7 @@ test('released statistics are copied, and missing ones stay null', () => {
 test('popup mini charts read the release’s own percentage outputs', () => {
   const outputs = Object.fromEntries(Object.entries(data.national.IND.outputs).map(([k, v]) => [k, v.Mean]));
   const html = K.emissionMix(outputs);
-  assert.match(html, /Debris/); assert.match(html, /Uncollected waste/);
+  assert.match(html, /Released as debris/); assert.match(html, /Open burned/); assert.match(html, /Uncollected waste/);
   assert.doesNotMatch(html, /NaN|undefined/);
   // Shares show one decimal place.
   assert.doesNotMatch(html, /(>|: )\d+\.\d{2,}%/);

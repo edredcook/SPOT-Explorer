@@ -62,7 +62,7 @@
         </div>
         <div id="pv-flows" role="tabpanel" aria-labelledby="pt-flows" class="profile-view">
           <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(year)}</span></div>
-          <p class="view-note">Follow municipal solid waste from generation through collection to its final fate. Final fates run from best at the top to worst at the bottom.</p>
+          <p class="view-note">Follow municipal solid waste from where it is generated, through collection, to where it ended up. Final fates run from best at the top to worst at the bottom.</p>
           <div id="profile-sankey" class="chart-box"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">Median</th><th scope="col" class="number">95th</th><th scope="col" class="number">% of generated</th></tr></thead><tbody id="profile-sankey-table"></tbody></table></div></details>
         </div>
@@ -77,9 +77,9 @@
           <div class="view-heading"><h2>Plastic emissions by source</h2><span id="sources-unit">Mean tonnes a year · ${esc(year)}</span>
             <div class="segmented" role="radiogroup" aria-label="Unit"><button type="button" role="radio" aria-checked="true" data-basis="mass">Mass</button><button type="button" role="radio" aria-checked="false" data-basis="per_person">Per person</button></div></div>
           <div id="profile-sources-legend"></div>
-          <div class="sources-layout"><div id="profile-sources" class="chart-box"></div><figure class="donut-box"><div id="profile-donut"></div><figcaption>Inner ring: debris and burning. Outer ring: sources.</figcaption></figure></div>
+          <div class="sources-layout"><div id="profile-sources" class="chart-box"></div><figure class="donut-box"><div id="profile-donut"></div><figcaption>Inner ring: released as debris or open burned. Outer ring: sources.</figcaption></figure></div>
           <p class="view-note" id="sources-note"></p>
-          <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Place</th><th scope="col">Source</th><th scope="col" class="number">Debris</th><th scope="col" class="number">Open burned</th><th scope="col" class="number">Total</th></tr></thead><tbody id="profile-sources-table"></tbody></table></div></details>
+          <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Place</th><th scope="col">Source</th><th scope="col" class="number">Released as debris</th><th scope="col" class="number">Open burned</th><th scope="col" class="number">Total</th></tr></thead><tbody id="profile-sources-table"></tbody></table></div></details>
         </div>
       </div>`;
     const $ = id => root.querySelector('#' + id);
@@ -198,7 +198,7 @@
         card({iconName: 'bin', stage: 'generation', title: 'MSW generated', value: C.format(wgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(wg.mean, 'mass') + ' t a year in total'), range: rangeOf(wgp, 'rate'), rank: 'wg_per_cap'}),
         card({iconName: 'bottle', stage: 'generation', title: 'Plastic waste generated', value: C.format(pwgp.mean, 'rate'), unit: 'kg/person/day', sub: esc(C.format(pwg.mean, 'mass') + ' t a year' + (finite(share.mean) ? ', ' + pct(share.mean) + '% of MSW' : '')), range: rangeOf(pwgp, 'rate'), rank: 'pwg_per_cap'}),
         card({iconName: 'truck', stage: 'collection', title: 'Collection coverage', value: pct(cov.mean) + '%', sub: 'of MSW generated, excluding litter', range: rangeOf(cov, 'pct', '%')}),
-        card({iconName: 'site', stage: 'managed', title: 'Controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
+        card({iconName: 'site', stage: 'managed', title: 'Sent to controlled disposal', value: pct(cont.mean) + '%', sub: 'of MSW generated', range: rangeOf(cont, 'pct', '%')}),
         card({iconName: 'check', stage: 'managed', title: 'Managed in controlled facilities', value: pct(sdg.mean) + '%', sub: 'of MSW generated (SDG 11.6.1)', range: rangeOf(sdg, 'pct', '%')}),
         card({iconName: 'wave', stage: 'emissions', title: 'Plastic emissions', value: C.format(em.mean, 'mass'), unit: 't a year', sub: esc(C.format(emp.mean, 'rate') + ' kg/person/year'), range: rangeOf(em, 'mass', ' t'), rank: 'plas_em'}),
         card({iconName: 'pie', stage: 'emissions', title: 'Largest source of plastic emissions', value: top ? top.label : 'Unavailable', sub: top ? esc(pct(top.value) + '% of plastic emissions, ' + C.format(top.total, 'mass') + ' t a year') : ''}),
@@ -254,7 +254,7 @@
     function drawMFA() {
       const rows = K.mfa($('profile-mfa'), s.profile, {name: nameOf(s.id), material: s.material});
       $('mfa-note').textContent = s.material === 'plastic'
-        ? 'Destinations run from best at the top to worst at the bottom. The release publishes the plastic flows that leave the waste system and plastic collected for recycling; dashed grey lines are plastic flows it does not publish. Sorting rejects combine four released flows, so they show the sum of means without a range.'
+        ? 'Destinations run from best at the top to worst at the bottom. The release publishes the plastic flows that leave the waste system and plastic collected for recycling; dashed grey lines are plastic flows it does not publish. Recycling rejects combine four released flows, so they show the sum of means without a range.'
         : 'Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.';
       $('profile-mfa-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.id || 'not released')}</td><td class="number">${r.stats ? cell(r.stats.mean) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p5) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p95) : '–'}</td></tr>`).join('');
     }
@@ -291,11 +291,11 @@
         rows = rows.concat(context.filter(Boolean));
       }
       K.sources($('profile-sources'), rows, {unit: perPerson ? 'kg/person/year' : 't/year', format: perPerson ? v => C.format(v, 'rate') : K.tonnes,
-        label: `Plastic emissions by source in ${nameOf(s.id)}, ${perPerson ? 'kg per person per year, calculated' : 'mean tonnes per year'}. Solid bars are debris and hatched bars are open burned plastic.`});
-      K.donut($('profile-donut'), focusParts.filter(p => finite(p.value)), {centre: perPerson ? C.format(focusParts.reduce((a, p) => a + (p.value || 0), 0), 'rate') + ' kg' : K.tonnes(focusParts.reduce((a, p) => a + (p.value || 0), 0)), label: 'Shares of plastic emissions by source and by debris or burning'});
+        label: `Plastic emissions by source in ${nameOf(s.id)}, ${perPerson ? 'kg per person per year, calculated' : 'mean tonnes per year'}. Solid bars are plastic released as debris and hatched bars are open burned plastic.`});
+      K.donut($('profile-donut'), focusParts.filter(p => finite(p.value)), {centre: perPerson ? C.format(focusParts.reduce((a, p) => a + (p.value || 0), 0), 'rate') + ' kg' : K.tonnes(focusParts.reduce((a, p) => a + (p.value || 0), 0)), label: 'Shares of plastic emissions by source, released as debris or open burned'});
       $('sources-note').textContent = perPerson
         ? 'Per person values divide the released mean masses by the released population, so they have no range. The other rows give context: the subregion, the income group and the world.'
-        : 'Debris (solid) and open burned plastic (hatched) from each source, as released means. Recycling covers informal and formal sorting rejects.';
+        : 'Plastic released as debris (solid) and open burned (hatched) from each source, as released means. Recycling rejects cover informal and formal sorting.';
       const fmt = perPerson ? v => C.format(v, 'rate') : v => C.format(v, 'mass');
       $('profile-sources-table').innerHTML = rows.flatMap(r => C.SOURCES.map(src => {
         const d = r.parts.find(p => p.source === src.id && p.kind === 'debris')?.value, b = r.parts.find(p => p.source === src.id && p.kind === 'burned')?.value;

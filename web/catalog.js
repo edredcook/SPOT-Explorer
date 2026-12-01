@@ -21,33 +21,33 @@
   const missing = (unit, label) => ({unit, label, missing: true});
 
   const GROUPS = [
-    {id: 'generation', label: 'Generation', outputs: [
-      {id: 'msw', label: 'MSW generation', units: [mass(O('wg')), perPersonDay(O('wg_per_cap'))]},
-      {id: 'plastic', label: 'Plastic waste generation', units: [mass(O('pwg')), perPersonDay(O('pwg_per_cap')), pct('pct_msw', '% of MSW generated', C('C0'))]},
-      {id: 'rigid', label: 'Rigid plastic waste generation', units: [mass(O('rigid_pwg')), perPersonCalc(O('rigid_pwg')), pct('pct_plastic', '% of plastic waste generated', C('C0a'))]},
-      {id: 'flexible', label: 'Flexible plastic waste generation', units: [mass(O('flex_pwg')), perPersonCalc(O('flex_pwg')), missing('pct_plastic', '% of plastic waste generated')]},
+    {id: 'generation', label: 'Waste generated', outputs: [
+      {id: 'msw', label: 'MSW generated', units: [mass(O('wg')), perPersonDay(O('wg_per_cap'))]},
+      {id: 'plastic', label: 'Plastic waste generated', units: [mass(O('pwg')), perPersonDay(O('pwg_per_cap')), pct('pct_msw', '% of MSW generated', C('C0'))]},
+      {id: 'rigid', label: 'Rigid plastic waste generated', units: [mass(O('rigid_pwg')), perPersonCalc(O('rigid_pwg')), pct('pct_plastic', '% of plastic waste generated', C('C0a'))]},
+      {id: 'flexible', label: 'Flexible plastic waste generated', units: [mass(O('flex_pwg')), perPersonCalc(O('flex_pwg')), missing('pct_plastic', '% of plastic waste generated')]},
     ]},
     {id: 'management', label: 'MSW management', outputs: [
       {id: 'coverage', label: 'Collection coverage', units: [pct('pct_gen', '% of MSW generated, excluding litter', O('col_cov_pct_gen_exc_lit')), mass(P('P5'), {label: 'Mass collected'}), perPersonCalc(P('P5'))]},
       {id: 'uncollected', label: 'Uncollected waste', units: [pct('pct_gen', '% of MSW generated', O('uncol_em_pct_gen')), mass(P('P4')), perPersonCalc(P('P4'))]},
-      {id: 'controlled', label: 'Controlled disposal', units: [pct('pct_gen', '% of MSW generated', O('cont_disp_pct_gen')), pct('pct_disp', '% of MSW disposed', O('cont_disp_pct_disp')), mass(P('P11')), perPersonCalc(P('P11'))]},
-      {id: 'uncontrolled', label: 'Uncontrolled disposal', units: [pct('pct_gen', '% of MSW generated', O('uncont_disp_pct_gen')), pct('pct_disp', '% of MSW disposed', O('uncont_disp_pct_disp')), mass(P('P10')), perPersonCalc(P('P10'))]},
-      {id: 'compost', label: 'Composting and anaerobic digestion', units: [pct('pct_gen', '% of MSW generated', O('compost_pct_gen')), mass(P('P12i')), perPersonCalc(P('P12i'))]},
-      {id: 'incineration', label: 'Incineration', units: [pct('pct_gen', '% of MSW generated', O('incin_pct_gen')), mass(P('P12ii')), perPersonCalc(P('P12ii'))]},
-      {id: 'recycling', label: 'Collection for recycling', units: [pct('pct_gen', '% of MSW generated', O('recy_pct_gen')), mass(P('P13')), perPersonCalc(P('P13'))]},
+      {id: 'controlled', label: 'Sent to controlled disposal', units: [pct('pct_gen', '% of MSW generated', O('cont_disp_pct_gen')), pct('pct_disp', '% of MSW disposed', O('cont_disp_pct_disp')), mass(P('P11')), perPersonCalc(P('P11'))]},
+      {id: 'uncontrolled', label: 'Sent to uncontrolled disposal', units: [pct('pct_gen', '% of MSW generated', O('uncont_disp_pct_gen')), pct('pct_disp', '% of MSW disposed', O('uncont_disp_pct_disp')), mass(P('P10')), perPersonCalc(P('P10'))]},
+      {id: 'compost', label: 'Sent to composting or AD', units: [pct('pct_gen', '% of MSW generated', O('compost_pct_gen')), mass(P('P12i')), perPersonCalc(P('P12i'))]},
+      {id: 'incineration', label: 'Sent to incineration', units: [pct('pct_gen', '% of MSW generated', O('incin_pct_gen')), mass(P('P12ii')), perPersonCalc(P('P12ii'))]},
+      {id: 'recycling', label: 'Collected for recycling', units: [pct('pct_gen', '% of MSW generated', O('recy_pct_gen')), mass(P('P13')), perPersonCalc(P('P13'))]},
       {id: 'sdg', label: 'Managed in controlled facilities (SDG 11.6.1)', units: [pct('pct_gen', '% of MSW generated', O('man_cont_pct_gen'))]},
       {id: 'mismanaged', label: 'Mismanaged MSW', units: [mass(P('P100')), perPersonCalc(P('P100')), missing('pct_gen', '% of MSW generated')]},
       {id: 'msw_burned', label: 'MSW open burned', units: [mass(O('open_burn_MSW')), perPersonCalc(O('open_burn_MSW')), pct('pct_gen', '% of MSW generated', O('open_burn_MSW_pct_gen'))]},
     ]},
     {id: 'plastic_emissions', label: 'Plastic emissions', outputs: [
       {id: 'plas_em', label: 'Plastic emissions', plastic: true, units: [mass(O('plas_em')), perPersonYear(O('plas_em_per_cap')), pct('pct_pwg', '% of plastic waste generated', O('plas_em_pct_pwg'))]},
-      {id: 'debris', label: 'Debris emissions', plastic: true, units: [mass(O('plas_debris_em')), perPersonYear(O('plas_debris_em_per_cap')), pct('pct_em', '% of plastic emissions', O('plas_debris_em_pct_em')), missing('pct_pwg', '% of plastic waste generated')]},
+      {id: 'debris', label: 'Plastic released as debris', plastic: true, units: [mass(O('plas_debris_em')), perPersonYear(O('plas_debris_em_per_cap')), pct('pct_em', '% of plastic emissions', O('plas_debris_em_pct_em')), missing('pct_pwg', '% of plastic waste generated')]},
       {id: 'burned', label: 'Open burned plastic', plastic: true, units: [mass(O('plas_burn_em')), perPersonYear(O('plas_burn_em_per_cap')), pct('pct_em', '% of plastic emissions', O('plas_burn_em_pct_em')), missing('pct_pwg', '% of plastic waste generated')]},
-      {id: 'litter', label: 'Emissions from littering', plastic: true, units: [mass(O('plas_litter_em')), perPersonCalc(O('plas_litter_em')), pct('pct_em', '% of plastic emissions', O('plas_litter_em_pct_em'))]},
+      {id: 'litter', label: 'Emissions from litter', plastic: true, units: [mass(O('plas_litter_em')), perPersonCalc(O('plas_litter_em')), pct('pct_em', '% of plastic emissions', O('plas_litter_em_pct_em'))]},
       {id: 'uncol_em', label: 'Emissions from uncollected waste', plastic: true, units: [mass(O('plas_uncol_em')), perPersonCalc(O('plas_uncol_em')), pct('pct_em', '% of plastic emissions', O('plas_uncol_em_pct_em'))]},
       {id: 'collection_em', label: 'Emissions from the collection system', plastic: true, units: [mass(O('plas_collection_em')), perPersonCalc(O('plas_collection_em')), pct('pct_em', '% of plastic emissions', O('plas_collection_em_pct_em'))]},
-      {id: 'disposal_em', label: 'Emissions from disposal', plastic: true, units: [mass(O('plas_disp_em')), perPersonCalc(O('plas_disp_em')), pct('pct_em', '% of plastic emissions', O('plas_disp_em_pct_em'))]},
-      {id: 'recycling_em', label: 'Emissions from recycling', plastic: true, units: [mass(O('plas_recy_em')), perPersonCalc(O('plas_recy_em')), pct('pct_em', '% of plastic emissions', O('plas_recy_em_pct_em'))]},
+      {id: 'disposal_em', label: 'Emissions from uncontrolled disposal', plastic: true, units: [mass(O('plas_disp_em')), perPersonCalc(O('plas_disp_em')), pct('pct_em', '% of plastic emissions', O('plas_disp_em_pct_em'))]},
+      {id: 'recycling_em', label: 'Emissions from recycling rejects', plastic: true, units: [mass(O('plas_recy_em')), perPersonCalc(O('plas_recy_em')), pct('pct_em', '% of plastic emissions', O('plas_recy_em_pct_em'))]},
     ]},
     {id: 'air', label: 'Other emissions (open burning of plastic)', outputs: [
       {id: 'co2', label: 'Carbon dioxide (CO₂)', units: [mass(P('CO2_ob_plas')), perPersonCalc(P('CO2_ob_plas'))]},
@@ -217,8 +217,8 @@
   // Emission sources, one colour each (as in Cottom et al. 2024, Fig. 4).
   const SOURCES = [
     {id: 'uncollected', label: 'Uncollected waste', colour: BRAND.orange, mass: {debris: ['P20a'], burned: ['P21a']}, pct: {debris: 'plas_uncol_deb_em_pct_em', burned: 'plas_uncol_ob_em_pct_em'}, total: 'plas_uncol_em'},
-    {id: 'litter', label: 'Littering', colour: BRAND.yellow, mass: {debris: ['P2a'], burned: []}, pct: {debris: 'plas_litter_deb_em_pct_em', burned: null}, total: 'plas_litter_em'},
-    {id: 'disposal', label: 'Disposal', colour: BRAND.magenta, mass: {debris: ['P19a'], burned: ['P17a']}, pct: {debris: 'plas_disp_deb_em_pct_em', burned: 'plas_disp_ob_em_pct_em'}, total: 'plas_disp_em'},
+    {id: 'litter', label: 'Litter', colour: BRAND.yellow, mass: {debris: ['P2a'], burned: []}, pct: {debris: 'plas_litter_deb_em_pct_em', burned: null}, total: 'plas_litter_em'},
+    {id: 'disposal', label: 'Uncontrolled disposal', colour: BRAND.magenta, mass: {debris: ['P19a'], burned: ['P17a']}, pct: {debris: 'plas_disp_deb_em_pct_em', burned: 'plas_disp_ob_em_pct_em'}, total: 'plas_disp_em'},
     {id: 'collection', label: 'Collection system', colour: BRAND.lightBlue, mass: {debris: ['P6a'], burned: []}, pct: {debris: 'plas_collection_deb_em_pct_em', burned: null}, total: 'plas_collection_em'},
     {id: 'recycling', label: 'Recycling rejects', colour: BRAND.green, mass: {debris: ['P31aa', 'P31ab', 'P33aa', 'P33ab'], burned: ['P30aa', 'P30ab', 'P32aa', 'P32ab']}, pct: {debris: ['plas_inf_deb_em_pct_em', 'plas_form_deb_em_pct_em'], burned: ['plas_inf_ob_em_pct_em', 'plas_form_ob_em_pct_em']}, total: 'plas_recy_em'},
   ];
