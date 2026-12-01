@@ -68,7 +68,7 @@
         <div id="pv-mfa" role="tabpanel" aria-labelledby="pt-mfa" class="profile-view" hidden>
           <div class="view-heading"><h2>Material flows with uncertainty</h2><span>Mean, with the 5th to 95th percentile range · ${esc(edition)}</span>
             <div class="segmented" role="radiogroup" aria-label="Material"><button type="button" role="radio" aria-checked="true" data-material="msw">All MSW</button><button type="button" role="radio" aria-checked="false" data-material="plastic">Plastic</button></div></div>
-          <p class="view-note" id="mfa-note">Arrow widths grow with the mean mass. The second line of each label is the 5th to 95th percentile range.</p>
+          <p class="view-note" id="mfa-note">Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.</p>
           <div id="profile-mfa" class="chart-box mfa-scroll"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">From</th><th scope="col">To</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">95th</th></tr></thead><tbody id="profile-mfa-table"></tbody></table></div></details>
         </div>
@@ -251,8 +251,8 @@
     function drawMFA() {
       const rows = K.mfa($('profile-mfa'), s.profile, {name: nameOf(s.id), material: s.material});
       $('mfa-note').textContent = s.material === 'plastic'
-        ? 'The release publishes the plastic flows that leave the waste system and plastic collected for recycling. Dashed arrows are plastic flows the release does not publish. Sorting rejects combine four released flows, so they show the sum of means without a range.'
-        : 'Arrow widths grow with the mean mass. The second line of each label is the 5th to 95th percentile range.';
+        ? 'Destinations run from best at the top to worst at the bottom. The release publishes the plastic flows that leave the waste system and plastic collected for recycling; dashed grey lines are plastic flows it does not publish. Sorting rejects combine four released flows, so they show the sum of means without a range.'
+        : 'Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.';
       $('profile-mfa-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.id || 'not released')}</td><td class="number">${r.stats ? cell(r.stats.mean) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p5) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p95) : '–'}</td></tr>`).join('');
     }
     function contextIds(id) {

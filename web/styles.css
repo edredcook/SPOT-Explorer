@@ -265,14 +265,29 @@ textarea{width:100%;resize:vertical}
 .sankey-stage{font-size:11px;letter-spacing:.02em;text-transform:none;fill:var(--ink);font-weight:600}
 .sankey-link:hover{fill-opacity:.75}
 .mfa-scroll{overflow-x:auto}
-.mfa-scroll svg{min-width:760px}
-.mfa-box{fill:#fff;stroke:#5d6670;stroke-width:1.4}
-.mfa-sink{fill:#eef2f6;stroke:#aab0b7;stroke-width:1.2}
-.mfa-box-label{font-size:13px;font-weight:600;fill:var(--ink)}
-.mfa-label-bg{fill:#fff;fill-opacity:.9}
-.mfa-flow-name{font-size:11px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
-.mfa-flow-missing{font-size:10.5px;fill:#8a929b;font-style:italic}
-.mfa-flow-range{font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.mfa-scroll svg{min-width:820px}
+.mfa-casing{fill:none;stroke:#fff;stroke-linecap:butt;stroke-linejoin:round}
+.mfa-line{fill:none;stroke-opacity:.72;stroke-linecap:butt;stroke-linejoin:round}
+.mfa-head{fill-opacity:.85}
+.mfa-flow.is-unreleased .mfa-line,.mfa-flow.is-pale .mfa-line{stroke-opacity:1}
+.mfa-flow.is-pale .mfa-head{fill-opacity:1}
+.mfa-flow:hover .mfa-line{stroke-opacity:1}
+.mfa-card-bg{stroke-width:1}
+.mfa-process .mfa-card-bg{fill:#fff;stroke:var(--line)}
+.mfa-destination .mfa-card-bg{fill:color-mix(in srgb,var(--mfa-c) 9%,#fff);stroke:color-mix(in srgb,var(--mfa-c) 38%,#fff)}
+.mfa-source .mfa-card-bg{fill:var(--ink);stroke:var(--ink)}
+.mfa-name{font-size:12px;font-weight:600;fill:var(--ink)}
+.mfa-source .mfa-name,.mfa-source .mfa-value{fill:#fff}
+.mfa-source .mfa-range{fill:#b9c0c8}
+.mfa-value{font-size:12.5px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
+.mfa-range{font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.mfa-row-label{font-size:11px;fill:var(--muted)}
+.mfa-column-head{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;fill:var(--muted)}
+.mfa-missing{font-size:11px;font-style:italic;fill:#8a929b}
+.mfa-card.is-zero{opacity:.5}
+.mfa-destination.is-unreleased{opacity:.72}
+.mfa-card.is-zero .mfa-card-bg{stroke-dasharray:3 3}
+text.is-zero .mfa-value{font-weight:400;fill:var(--muted)}
 .sources-layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:18px;align-items:center}
 .donut-box{text-align:center}
 .donut-box figcaption{font-size:11px;color:var(--muted);margin-top:4px}
