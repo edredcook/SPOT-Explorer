@@ -1,5 +1,5 @@
 'use strict';
-// Home: a tilted world with one column per country (openly burned below,
+// Home: a tilted world with one column per country (open burned below,
 // debris above), a camera tour of the largest emitters and the key figures.
 // deck.gl is loaded only when Home is first shown. Every value is a released
 // mean or percentile from the API; nothing is summed or estimated here.

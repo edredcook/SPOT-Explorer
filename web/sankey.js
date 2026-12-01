@@ -26,7 +26,7 @@
     {id: 'incineration', stage: 4, fate: 'managed', label: 'Incineration', process: 'P12ii', colour: '--green'},
     {id: 'controlled', stage: 4, fate: 'managed', label: 'Controlled disposal', process: 'P11', colour: '--light-blue'},
     {id: 'retained', stage: 4, fate: 'retained', label: 'Retained at uncontrolled sites', process: 'P18', colour: '--yellow'},
-    {id: 'burned', stage: 4, fate: 'burned', label: 'Openly burned', colour: '--orange'},
+    {id: 'burned', stage: 4, fate: 'burned', label: 'Open burned', colour: '--orange'},
     {id: 'debris', stage: 4, fate: 'debris', label: 'Released as debris', colour: '--magenta'},
   ];
   // One band per released process: the mass that flows from source to target.
@@ -37,7 +37,7 @@
     {id: 'P9', source: 'collected', target: 'recovery', label: 'Sent to treatment or recovery'},
     {id: 'P8', source: 'collected', target: 'disposal', label: 'Sent to disposal'},
     {id: 'P6', source: 'collected', target: 'debris', label: 'Lost from collection'},
-    {id: 'P21', source: 'uncollected', target: 'burned', label: 'Uncollected, openly burned'},
+    {id: 'P21', source: 'uncollected', target: 'burned', label: 'Uncollected, open burned'},
     {id: 'P20', source: 'uncollected', target: 'debris', label: 'Uncollected, left unburned'},
     {id: 'P15', source: 'recovery', target: 'formal', label: 'Formal recycling collection'},
     {id: 'P14', source: 'recovery', target: 'informal', label: 'Informal recycling collection'},
@@ -46,17 +46,17 @@
     {id: 'P11', source: 'disposal', target: 'controlled', label: 'Controlled disposal'},
     {id: 'P10', source: 'disposal', target: 'uncontrolled', label: 'Uncontrolled disposal'},
     {id: 'P18', source: 'uncontrolled', target: 'retained', label: 'Retained at the site'},
-    {id: 'P17', source: 'uncontrolled', target: 'burned', label: 'Openly burned at the site'},
+    {id: 'P17', source: 'uncontrolled', target: 'burned', label: 'Open burned at the site'},
     {id: 'P19', source: 'uncontrolled', target: 'debris', label: 'Released from the site'},
   ];
   const FATES = [
     {id: 'managed', label: 'Managed', colour: '--green'},
     {id: 'retained', label: 'Retained at uncontrolled sites', colour: '--yellow'},
-    {id: 'burned', label: 'Openly burned', colour: '--orange'},
+    {id: 'burned', label: 'Open burned', colour: '--orange'},
     {id: 'debris', label: 'Released as debris', colour: '--magenta'},
   ];
   const KEY = [['In transit', '--sk-transit'], ['Uncollected', '--sk-uncollected'], ['Treatment and recovery', '--green'], ['Controlled disposal', '--light-blue'],
-    ['Retained at uncontrolled sites', '--yellow'], ['Openly burned', '--orange'], ['Released as debris', '--magenta']];
+    ['Retained at uncontrolled sites', '--yellow'], ['Open burned', '--orange'], ['Released as debris', '--magenta']];
   const LONG = {mean: 'Mean', p5: '5th percentile', median: 'Median', p95: '95th percentile'};
   const NODE_W = 12, TOP = 58, GAP = 14, MAX_H = 600, MIN_W = 720, LINE = 14;
 
@@ -211,7 +211,7 @@
     const tooltip = make('div', 'sk-tooltip', display); tooltip.hidden = true; tooltip.setAttribute('role', 'tooltip');
     const legend = make('ul', 'sk-key', display); legend.setAttribute('aria-label', 'Colours');
     KEY.forEach(([label, colour]) => { const li = make('li', '', legend); make('i', '', li).style.background = `var(${colour})`; li.append(label); });
-    make('p', 'sk-caption', display, 'Band widths are mean tonnes a year, on one scale within each place. Openly burned and released as debris add up the bands that end there; percentile ranges do not add up, so they appear only in the tips of single flows.');
+    make('p', 'sk-caption', display, 'Band widths are mean tonnes a year, on one scale within each place. Open burned and released as debris add up the bands that end there; percentile ranges do not add up, so they appear only in the tips of single flows.');
     const actions = make('div', 'sk-exports', display), svgButton = make('button', '', actions, 'Download SVG'); svgButton.type = 'button';
     const empty = make('p', 'chart-empty', widget, 'The complete waste flow is not available for this place.'); empty.hidden = true;
 
@@ -294,7 +294,7 @@
         [short(share('P5')) + '%', `collected · ${short(share('P4'))}% uncollected · ${short(share('P2'))}% littered`],
         [short(share('P9')) + '%', `sent to treatment or recovery · ${short(share('P8'))}% to disposal · ${short(share('P6'))}% lost from collection`],
         [short(share('P10')) + '%', 'sent to uncontrolled disposal sites'],
-        [short(fates.managed) + '%', `managed · ${short(fates.retained)}% retained at uncontrolled sites · ${short(fates.burned)}% openly burned · ${short(fates.debris)}% released as debris`],
+        [short(fates.managed) + '%', `managed · ${short(fates.retained)}% retained at uncontrolled sites · ${short(fates.burned)}% open burned · ${short(fates.debris)}% released as debris`],
       ][stage];
     }
     function render() {

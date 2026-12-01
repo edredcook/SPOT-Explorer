@@ -718,7 +718,7 @@
         return;
       }
       if (s.style === 'symbols' || s.style === 'composition') {
-        const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
+        const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Open burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
           (s.level === 'municipal' ? '<span><i class="legend-missing"></i>Unavailable</span>' : '');
         legendBox(box, esc(C.unitLabel(spec)), 'Mean', '<div class="legend-keys">' + keys + '</div>' + notes(spec));
         return;

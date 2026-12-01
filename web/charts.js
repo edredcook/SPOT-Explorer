@@ -56,7 +56,7 @@
   }
   function emissionMix(outputs) {
     const S = C().SOURCES, pick = id => Array.isArray(id) ? id.map(x => outputs[x]).reduce((a, b) => finite(a) && finite(b) ? a + b : null, 0) : outputs[id];
-    const split = [{label: 'Debris', value: outputs.plas_debris_em_pct_em, colour: COLOURS.debris}, {label: 'Openly burned', value: outputs.plas_burn_em_pct_em, colour: COLOURS.burned}];
+    const split = [{label: 'Debris', value: outputs.plas_debris_em_pct_em, colour: COLOURS.debris}, {label: 'Open burned', value: outputs.plas_burn_em_pct_em, colour: COLOURS.burned}];
     const sources = S.map(s => ({label: s.label, value: pick(s.id === 'recycling' ? 'plas_recy_em_pct_em' : s.total + '_pct_em'), colour: s.colour}));
     return '<p class="mini-title">Debris and burning, % of plastic emissions</p>' + bar(split) +
       '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources, true);
@@ -69,13 +69,13 @@
     {id: 'P4', parent: 'P1', label: 'Uncollected waste', colour: COLOURS.uncollected},
     {id: 'P5', parent: 'P1', label: 'Collected', colour: COLOURS.collected},
     {id: 'P20', parent: 'P4', label: 'Left unburned', colour: COLOURS.debris, end: 'Released as debris'},
-    {id: 'P21', parent: 'P4', label: 'Openly burned', colour: COLOURS.burned, end: 'Openly burned'},
+    {id: 'P21', parent: 'P4', label: 'Open burned', colour: COLOURS.burned, end: 'Open burned'},
     {id: 'P6', parent: 'P5', label: 'Lost from collection', colour: COLOURS.debris, end: 'Released as debris'},
     {id: 'P8', parent: 'P5', label: 'Sent to disposal', colour: COLOURS.collected},
     {id: 'P9', parent: 'P5', label: 'Sent to treatment or recovery', colour: COLOURS.recovered},
     {id: 'P11', parent: 'P8', label: 'Controlled disposal', colour: COLOURS.managed, end: 'Managed'},
     {id: 'P16', parent: 'P8', label: 'Uncontrolled, not burned', colour: COLOURS.uncontrolled},
-    {id: 'P17', parent: 'P8', label: 'Uncontrolled, openly burned', colour: COLOURS.burned, end: 'Openly burned'},
+    {id: 'P17', parent: 'P8', label: 'Uncontrolled, open burned', colour: COLOURS.burned, end: 'Open burned'},
     {id: 'P12i', parent: 'P9', label: 'Composting and AD', colour: COLOURS.recovered, end: 'Managed'},
     {id: 'P12ii', parent: 'P9', label: 'Incineration', colour: COLOURS.recovered, end: 'Managed'},
     {id: 'P14', parent: 'P9', label: 'Informal recycling collection', colour: COLOURS.recovered, end: 'Managed'},
@@ -83,7 +83,7 @@
     {id: 'P18', parent: 'P16', label: 'Retained at the site', colour: COLOURS.uncontrolled, end: 'Retained at uncontrolled sites'},
     {id: 'P19', parent: 'P16', label: 'Released from the site', colour: COLOURS.debris, end: 'Released as debris'},
   ];
-  const FATES = [['Managed', COLOURS.recovered], ['Retained at uncontrolled sites', COLOURS.uncontrolled], ['Openly burned', COLOURS.burned], ['Released as debris', COLOURS.debris]];
+  const FATES = [['Managed', COLOURS.recovered], ['Retained at uncontrolled sites', COLOURS.uncontrolled], ['Open burned', COLOURS.burned], ['Released as debris', COLOURS.debris]];
 
   function sankey(container, profile, options = {}) {
     const nodes = SANKEY.map(n => ({...n, s: stat(profile, 'processes', n.id)}));
@@ -179,13 +179,13 @@
     ['uncollected', 'gen', 'uncol', 'Uncollected'],
     ['collected', 'gen', 'col', 'Collected'],
     ['uncol_env', 'uncol', 'env', 'Left unburned', 'Uncollected waste'],
-    ['uncol_burn', 'uncol', 'burn', 'Openly burned', 'Uncollected waste'],
+    ['uncol_burn', 'uncol', 'burn', 'Open burned', 'Uncollected waste'],
     ['col_env', 'col', 'env', 'Collection losses', 'Collection losses'],
     ['col_disp', 'col', 'disp', 'To disposal'],
     ['col_treat', 'col', 'treat', 'To treatment or recovery'],
     ['disp_uncont', 'disp', 'uncont', 'Uncontrolled'],
     ['disp_cont', 'disp', 'controlled', 'Controlled'],
-    ['uncont_burn', 'uncont', 'burn', 'Openly burned', 'Uncontrolled sites'],
+    ['uncont_burn', 'uncont', 'burn', 'Open burned', 'Uncontrolled sites'],
     ['uncont_env', 'uncont', 'env', 'Released', 'Uncontrolled sites'],
     ['uncont_ret', 'uncont', 'retained', 'Retained'],
     ['compost', 'treat', 'compost', 'Composting, AD'],
@@ -208,7 +208,7 @@
   // Plastic: the release publishes the plastic flows that leave the system and
   // plastic collected for recycling; the other plastic flows are not released.
   const PLASTIC_IDS = {litter: 'P2a', uncol_env: 'P20a', uncol_burn: 'P21a', col_env: 'P6a', uncont_burn: 'P17a', uncont_env: 'P19a', informal: 'P14a', formal: 'P15a'};
-  const REJECTS = [['Sorting rejects released', ['P31aa', 'P31ab', 'P33aa', 'P33ab'], 'env'], ['Sorting rejects openly burned', ['P30aa', 'P30ab', 'P32aa', 'P32ab'], 'burn']];
+  const REJECTS = [['Sorting rejects released', ['P31aa', 'P31ab', 'P33aa', 'P33ab'], 'env'], ['Sorting rejects open burned', ['P30aa', 'P30ab', 'P32aa', 'P32ab'], 'burn']];
   const MSW_FLOWS = ROUTES.map(r => [MSW_IDS[r[0]], r[1], r[2], r[3]]);
   const PLASTIC_FLOWS = ROUTES.map(r => [PLASTIC_IDS[r[0]] || null, r[1], r[2], r[3]]);
 
@@ -410,7 +410,7 @@
       for (const p of r.parts) {
         const fill = p.kind === 'burned' ? hatch(defs, p.colour) : p.colour, w = x(at + p.value) - x(at);
         g.append('rect').attr('x', x(at)).attr('y', y).attr('width', Math.max(0, w)).attr('height', 22).attr('fill', fill).attr('stroke', p.kind === 'burned' ? p.colour : 'none').attr('stroke-width', .6)
-          .append('title').text(`${r.name} · ${p.label} (${p.kind === 'burned' ? 'openly burned' : 'debris'}): ${fmt(p.value)}`);
+          .append('title').text(`${r.name} · ${p.label} (${p.kind === 'burned' ? 'open burned' : 'debris'}): ${fmt(p.value)}`);
         at += p.value;
       }
       g.append('text').attr('x', x(at) + 6).attr('y', y + 15).attr('class', 'chart-value').text(fmt(at));
@@ -419,7 +419,7 @@
   }
   function sourceLegend() {
     return '<ul class="chart-legend">' + C().SOURCES.map(s => `<li><i style="background:${s.colour}"></i>${esc(s.label)}</li>`).join('') +
-      '<li class="legend-sep"><i class="swatch-solid"></i>Debris</li><li><i class="swatch-hatched"></i>Openly burned</li></ul>';
+      '<li class="legend-sep"><i class="swatch-solid"></i>Debris</li><li><i class="swatch-hatched"></i>Open burned</li></ul>';
   }
 
   // ---------- Nested donut: debris and burning inside, sources outside ----------
@@ -430,13 +430,13 @@
       .attr('aria-label', options.label || 'Shares of plastic emissions');
     const defs = svg.append('defs'), g = svg.append('g').attr('transform', `translate(${r},${r})`);
     const inner = [{label: 'Debris', value: parts.filter(p => p.kind === 'debris').reduce((a, p) => a + p.value, 0), colour: '#5d6670'},
-      {label: 'Openly burned', value: parts.filter(p => p.kind === 'burned').reduce((a, p) => a + p.value, 0), colour: '#5d6670', hatched: true}];
+      {label: 'Open burned', value: parts.filter(p => p.kind === 'burned').reduce((a, p) => a + p.value, 0), colour: '#5d6670', hatched: true}];
     const pie = d3.pie().sort(null).value(d => d.value);
     g.selectAll('path.inner').data(pie(inner)).join('path').attr('class', 'inner').attr('d', d3.arc().innerRadius(r * .34).outerRadius(r * .6)).attr('fill', d => d.data.hatched ? hatch(defs, d.data.colour) : d.data.colour).attr('stroke', d => d.data.hatched ? d.data.colour : '#fff')
       .append('title').text(d => `${d.data.label}: ${C().format(d.data.value / total * 100, 'pct')}%`);
     g.selectAll('path.outer').data(pie(parts)).join('path').attr('class', 'outer').attr('d', d3.arc().innerRadius(r * .64).outerRadius(r * .97))
       .attr('fill', d => d.data.kind === 'burned' ? hatch(defs, d.data.colour) : d.data.colour).attr('stroke', d => d.data.kind === 'burned' ? d.data.colour : '#fff').attr('stroke-width', .7)
-      .append('title').text(d => `${d.data.label} (${d.data.kind === 'burned' ? 'openly burned' : 'debris'}): ${C().format(d.data.value / total * 100, 'pct')}%`);
+      .append('title').text(d => `${d.data.label} (${d.data.kind === 'burned' ? 'open burned' : 'debris'}): ${C().format(d.data.value / total * 100, 'pct')}%`);
     g.append('text').attr('text-anchor', 'middle').attr('y', 5).attr('class', 'donut-centre').text(options.centre || '');
     container.replaceChildren(svg.node());
   }

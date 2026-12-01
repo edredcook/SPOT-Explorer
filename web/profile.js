@@ -79,7 +79,7 @@
           <div id="profile-sources-legend"></div>
           <div class="sources-layout"><div id="profile-sources" class="chart-box"></div><figure class="donut-box"><div id="profile-donut"></div><figcaption>Inner ring: debris and burning. Outer ring: sources.</figcaption></figure></div>
           <p class="view-note" id="sources-note"></p>
-          <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Place</th><th scope="col">Source</th><th scope="col" class="number">Debris</th><th scope="col" class="number">Openly burned</th><th scope="col" class="number">Total</th></tr></thead><tbody id="profile-sources-table"></tbody></table></div></details>
+          <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Place</th><th scope="col">Source</th><th scope="col" class="number">Debris</th><th scope="col" class="number">Open burned</th><th scope="col" class="number">Total</th></tr></thead><tbody id="profile-sources-table"></tbody></table></div></details>
         </div>
       </div>`;
     const $ = id => root.querySelector('#' + id);
@@ -291,11 +291,11 @@
         rows = rows.concat(context.filter(Boolean));
       }
       K.sources($('profile-sources'), rows, {unit: perPerson ? 'kg/person/year' : 't/year', format: perPerson ? v => C.format(v, 'rate') : K.tonnes,
-        label: `Plastic emissions by source in ${nameOf(s.id)}, ${perPerson ? 'kg per person per year, calculated' : 'mean tonnes per year'}. Solid bars are debris and hatched bars are openly burned plastic.`});
+        label: `Plastic emissions by source in ${nameOf(s.id)}, ${perPerson ? 'kg per person per year, calculated' : 'mean tonnes per year'}. Solid bars are debris and hatched bars are open burned plastic.`});
       K.donut($('profile-donut'), focusParts.filter(p => finite(p.value)), {centre: perPerson ? C.format(focusParts.reduce((a, p) => a + (p.value || 0), 0), 'rate') + ' kg' : K.tonnes(focusParts.reduce((a, p) => a + (p.value || 0), 0)), label: 'Shares of plastic emissions by source and by debris or burning'});
       $('sources-note').textContent = perPerson
         ? 'Per person values divide the released mean masses by the released population, so they have no range. The other rows give context: the subregion, the income group and the world.'
-        : 'Debris (solid) and openly burned plastic (hatched) from each source, as released means. Recycling covers informal and formal sorting rejects.';
+        : 'Debris (solid) and open burned plastic (hatched) from each source, as released means. Recycling covers informal and formal sorting rejects.';
       const fmt = perPerson ? v => C.format(v, 'rate') : v => C.format(v, 'mass');
       $('profile-sources-table').innerHTML = rows.flatMap(r => C.SOURCES.map(src => {
         const d = r.parts.find(p => p.source === src.id && p.kind === 'debris')?.value, b = r.parts.find(p => p.source === src.id && p.kind === 'burned')?.value;
