@@ -25,7 +25,12 @@ class MunicipalAPITests(unittest.TestCase):
         native = self.app.extensions['municipal_store'].profile('ABW', 'Median')['row']['values']['plas_em_per_cap']
         self.assertEqual(payload['country']['id'], 'ABW')
         self.assertEqual(payload['count'], 1)
-        self.assertEqual(payload['rows'][0]['values'], {'plas_em_per_cap': native})
+        # The map's values also carry the released quartiles when they were prepared;
+        # Aruba is one unit, so they equal its national quartiles.
+        quartiles = self.app.extensions['municipal_store']._quartile_index() is not None
+        released = json.loads((ROOT / 'data/results.json').read_bytes())['national']['ABW']['outputs']['plas_em_per_cap']
+        expected = {**native, 'q1': released['Lower quartile'], 'q3': released['Upper quartile']} if quartiles else native
+        self.assertEqual(payload['rows'][0]['values'], {'plas_em_per_cap': expected})
         self.assertEqual(payload['metric']['display_unit'], 'kg/person/year')
         source_definition = next(m for m in self.app.extensions['municipal_store'].metadata()['metrics']
                                  if m['id'] == 'plas_em_per_cap')
