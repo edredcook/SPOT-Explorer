@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory, Response
@@ -58,6 +59,15 @@ def create_app(data_path: str | Path | None = None) -> Flask:
 
     def values_for(key):
         return bundle['national'][key] if key in entities else bundle['aggregated'][key]
+
+    version = bundle['release'].get('version') or bundle['release'].get('model_version') or 'V1.4.1-G-0426'
+
+    def filename(places, kind, extension):
+        # Name downloads after the release and the place, so files for
+        # different places do not overwrite each other. Group IDs such as
+        # 'world-bank-region:south-asia' lose characters filenames cannot hold.
+        place = re.sub(r'[^A-Za-z0-9-]+', '_', places[0]) if len(places) == 1 else 'selected'
+        return f'SPOT_{version}_{place}_{kind}.{extension}'
 
     def selectors(allow_all=False):
         args({'entities', 'family', 'metric', 'statistic'})
@@ -245,14 +255,14 @@ def create_app(data_path: str | Path | None = None) -> Flask:
                                          '' if value is None else value,
                                          definition.get('display_unit') or definition.get('unit', ''), note])
         return Response('\ufeff' + stream.getvalue(), content_type='text/csv; charset=utf-8',
-                        headers={'Content-Disposition': 'attachment; filename="SPOT_2020_selected_results.csv"'})
+                        headers={'Content-Disposition': f'attachment; filename="{filename(selected, "results", "csv")}"'})
 
     @app.get('/api/snapshot')
     def snapshot():
         args({'entity'})
         key = entity_id()
         response = jsonify({**profile_value(key), 'metrics': bundle['metrics'], 'provenance': manifest})
-        response.headers['Content-Disposition'] = 'attachment; filename="SPOT_2020_snapshot.json"'
+        response.headers['Content-Disposition'] = f'attachment; filename="{filename([key], "snapshot", "json")}"'
         return response
 
     @app.get('/api/provenance')

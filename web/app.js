@@ -90,22 +90,44 @@
   }
 
   // ---------- data tab ----------
+  // Region schemes in the order Compare lists them, with plain labels. A
+  // region's name carries its scheme, so the OECD region 'China' is not
+  // mistaken for the country once chosen.
+  const DATA_SCHEMES = [['World', 'World'], ['UN Region', 'UN region'], ['UN Subregion', 'UN subregion'], ['UN Intermediate region', 'UN intermediate region'],
+    ['World Bank region', 'World Bank region'], ['Income category', 'Income group'], ['OECD region', 'OECD region']];
+  function dataPlaceName(group) {
+    const C = window.SPOTCatalog, label = (DATA_SCHEMES.find(([scheme]) => scheme === group.scheme) || [])[1];
+    return ['World', 'Income category'].includes(group.scheme) || !label ? C.groupName(group, true) : `${C.groupName(group, true)} (${label})`;
+  }
   function setupData() {
     const select = $('data-country-select'), meta = state.meta;
     const add = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach(x => g.append(new Option(x.name, x.id))); select.append(g); };
-    add('Countries and territories', meta.entities.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')));
-    add('Regions and groups', (meta.groups || []).filter(g => g.name !== 'NA').map(g => ({id: g.id, name: window.SPOTCatalog.groupName(g, true) + (g.scheme === 'World' ? '' : ' (' + g.scheme + (g.calculated ? ', calculated' : '') + ')')})).sort((a, b) => a.name.localeCompare(b.name, 'en')));
+    const byName = (a, b) => a.name.localeCompare(b.name, 'en'), INCOME_ORDER = ['LIC', 'LMC', 'UMC', 'HIC'];
+    add('Countries and territories', meta.entities.slice().sort(byName));
+    // One list per kind of region; income groups run from low to high.
+    for (const [scheme, label] of DATA_SCHEMES) {
+      const list = (meta.groups || []).filter(g => g.scheme === scheme && g.name !== 'NA');
+      list.sort(scheme === 'Income category' ? (a, b) => INCOME_ORDER.indexOf(a.name) - INCOME_ORDER.indexOf(b.name) : byName);
+      const heading = scheme === 'World' ? 'World' : label + 's' + (scheme === 'World Bank region' ? ' (calculated)' : '');
+      if (list.length) add(heading, list.map(g => ({id: g.id, name: dataPlaceName(g)})));
+    }
     select.addEventListener('change', () => setEntity(select.value, 'data'));
     $('entity-count').textContent = meta.entities.length.toLocaleString('en-GB');
   }
   function updateData() {
     const id = state.entity, meta = state.meta, entity = meta.entities.find(e => e.id === id), group = (meta.groups || []).find(g => g.id === id);
-    const name = entity?.name || window.SPOTCatalog.groupName(group) || id;
+    const name = entity?.name || (group ? dataPlaceName(group) : id);
     $('data-country-select').value = id;
     document.querySelectorAll('.download-country').forEach(n => { n.textContent = name; });
+    // Say 'Country results' only when a country is selected.
+    const kind = entity ? 'Country' : group?.scheme === 'World' ? 'World' : group?.scheme === 'Income category' ? 'Income group' : 'Region';
+    document.querySelectorAll('[data-download-kind]').forEach(n => { n.textContent = `${kind} ${n.dataset.downloadKind}`; });
     $('country-download').href = '/api/download?' + new URLSearchParams({entities: id, family: 'all', metric: 'all', statistic: 'all'});
     // World Bank regions are not in the release: say what their files hold.
     $('data-region-note').hidden = !group?.calculated;
+    $('country-download-detail').textContent = group?.calculated
+      ? 'Every output and process: means calculated from the countries’ released means'
+      : 'Every released output, process and coefficient: mean, median and the 5th, 25th, 75th and 95th percentiles';
     $('snapshot-download').href = '/api/snapshot?' + new URLSearchParams({entity: id});
     const municipal = $('municipal-download');
     municipal.hidden = !entity;

@@ -102,6 +102,27 @@ class MunicipalExtractTests(unittest.TestCase):
         self.assertEqual(len(rows), len(metrics) * len(units))
         self.assertEqual({r['release'] for r in rows}, {'V1.4.1-G-0426'})
 
+    def test_municipal_csv_has_all_six_released_statistics(self):
+        response = self.client.get('/api/municipal/download?country=ABW')
+        self.assertIn('SPOT_V1.4.1-G-0426_ABW_municipal_results.csv', response.headers['Content-Disposition'])
+        reader = csv.DictReader(io.StringIO(response.get_data(as_text=True).lstrip('﻿')))
+        self.assertEqual(reader.fieldnames[-7:], ['mean', '5th_percentile', '25th_percentile', 'median',
+                                                  '75th_percentile', '95th_percentile', 'unit'])
+        rows = list(reader)
+        # Aruba is one municipality, so its values are the released national ones.
+        national = BUNDLE['national']['ABW']['outputs']
+        quartiles = APP.extensions['municipal_store']._quartile_index() is not None
+        columns = {'mean': 'Mean', '5th_percentile': '5th percentile', 'median': 'Median', '95th_percentile': '95th percentile'}
+        if quartiles:
+            columns.update({'25th_percentile': 'Lower quartile', '75th_percentile': 'Upper quartile'})
+        for row in rows:
+            for column, statistic in columns.items():
+                released = national[row['metric_id']][statistic]
+                if released is None:
+                    self.assertEqual(row[column], '')
+                else:
+                    self.assertAlmostEqual(float(row[column]), released, delta=1e-9 * max(1, abs(released)))
+
     def test_municipal_unit_validates_ids(self):
         self.assertEqual(self.client.get('/api/municipal/unit?id=XXX.1').status_code, 400)
         self.assertEqual(self.client.get('/api/municipal/download?country=XXX').status_code, 400)
