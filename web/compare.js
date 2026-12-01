@@ -77,11 +77,12 @@
       select.replaceChildren(new Option(first, ''));
       const add = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach(x => g.append(new Option(x.name, x.id))); select.append(g); };
       add('Countries and territories', [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')));
-      if (select.id === 'cmp-add') for (const scheme of ['World', 'UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category'])
-        add(scheme, [...groups.values()].filter(g => g.scheme === scheme && g.name !== 'NA').map(g => ({id: g.id, name: C.groupName(g)})).sort((a, b) => a.name.localeCompare(b.name, 'en')));
+      if (select.id === 'cmp-add') for (const scheme of ['World', 'UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', C.WB, 'Income category'])
+        add(scheme === C.WB ? 'World Bank region (calculated)' : scheme, [...groups.values()].filter(g => g.scheme === scheme && g.name !== 'NA').map(g => ({id: g.id, name: C.groupName(g, true)})).sort((a, b) => a.name.localeCompare(b.name, 'en')));
     }
     function chips() {
-      $('cmp-chips').innerHTML = s.places.map(id => `<li class="entity-chip"><span>${esc(nameOf(id))}</span><button type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(nameOf(id))}" ${s.places.length <= 1 ? 'disabled' : ''}>×</button></li>`).join('');
+      // Chips say 'WB' for World Bank so each stays on one line; the title has the full name.
+      $('cmp-chips').innerHTML = s.places.map(id => `<li class="entity-chip"><span title="${esc(nameOf(id))}">${esc(nameOf(id).replace(/ \(World Bank\)$/, ' (WB)'))}</span><button type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(nameOf(id))}" ${s.places.length <= 1 ? 'disabled' : ''}>×</button></li>`).join('');
       $('cmp-chips').querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => { s.places = s.places.filter(id => id !== b.dataset.remove); chips(); refresh(); }));
       $('cmp-add').disabled = s.places.length >= MAX;
     }
@@ -92,8 +93,7 @@
       refresh();
     }
     outputs(); units(); placesSelect($('cmp-add'), 'Choose a place to add'); placesSelect($('cmp-focus'), 'None'); chips();
-    const regions = [...new Set([...entities.values()].map(e => e.region))].filter(r => r && r !== 'NA').sort();
-    regions.forEach(r => $('cmp-region').append(new Option(r, r)));
+    C.fillRegionFilter($('cmp-region'), [...entities.values()]);
     ['LIC', 'LMC', 'UMC', 'HIC'].forEach(code => $('cmp-income').append(new Option(C.INCOME[code], code)));
     $('cmp-output').addEventListener('change', () => { s.output = $('cmp-output').value; units(); refresh(); });
     $('cmp-unit').addEventListener('change', () => { s.unit = $('cmp-unit').value; refresh(); });
@@ -123,7 +123,8 @@
           const byId = new Map(national.rows.concat(...regional.map(r => r.rows)).map(r => [r.id, r]));
           rows = s.places.map(id => byId.get(id)).filter(Boolean).map(r => ({id: r.id, name: nameOf(r.id), group: groups.has(r.id), stats: C.statistics(r.v, spec, r.population)}));
         } else {
-          rows = national.rows.filter(r => (s.region === 'all' || r.region === s.region) && (s.income === 'all' || r.income === s.income))
+          const inRegion = C.regionFilter(s.region);
+          rows = national.rows.filter(r => inRegion(r) && (s.income === 'all' || r.income === s.income))
             .map(r => ({id: r.id, name: r.name, stats: C.statistics(r.v, spec, r.population)}));
           const ranked = C.ranks(rows, r => r.stats.mean);
           rows.forEach(r => { r.rank = ranked.ranks.get(r.id) || null; });
@@ -145,7 +146,7 @@
     function links() {
       const ids = s.rows.map(r => r.id).slice(0, 300), m = s.metric;
       $('cmp-download').href = '/api/download?' + new URLSearchParams({entities: ids.join(','), family: m.family, metric: m.id, statistic: 'all'});
-      $('cmp-download').title = s.spec.calculated ? 'The CSV holds the released mass; per person values are calculated on screen.' : 'All six released statistics';
+      $('cmp-download').title = s.spec.calculated ? 'The CSV holds the released mass; per person values are calculated on screen.' : s.rows.some(r => r.stats.region) ? 'All six released statistics; World Bank regions have the calculated mean only' : 'All six released statistics';
     }
 
     // ---------- drawing ----------
@@ -188,7 +189,7 @@
       });
       box.replaceChildren(svg.node()); box.setAttribute('aria-busy', 'false');
       const note = s.mode === 'rank' ? `Ranked by mean among ${s.rankCount} countries and territories${s.region !== 'all' || s.income !== 'all' ? ' in the chosen region and income group' : ''}. Equal means share a rank.` : '';
-      const calc = spec.calculated ? ' Calculated per person values have no range.' : '';
+      const calc = (spec.calculated ? ' Calculated per person values have no range.' : '') + (rows.some(r => r.stats.region) ? ' ' + C.REGION_NOTE : '');
       if (note || calc) { const p = document.createElement('p'); p.className = 'view-note'; p.textContent = note + calc; box.append(p); }
     }
     function table() {

@@ -1,7 +1,9 @@
 """Read-only routes used by the redesigned explorer.
 
-Every number returned here is copied from the published release. Nothing is
-summed across levels, and no percentile is estimated from another statistic.
+Every number returned here is copied from the published release, except the
+World Bank regions, which the release does not have: their means are summed
+from the released country means in world_bank.py and flagged ``calculated``.
+No percentile is estimated from another statistic.
 Calculated display units (for example mass per person where the release has
 no per-person output) are made in the browser from the released mean and the
 released population, and are labelled there as calculated.
@@ -19,14 +21,17 @@ STAT_KEYS = (('Mean', 'mean'), ('5th percentile', 'p5'), ('Lower quartile', 'q1'
              ('Median', 'median'), ('Upper quartile', 'q3'), ('95th percentile', 'p95'))
 SCHEMES = {'UN Region': 'region', 'UN Subregion': 'subregion',
            'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd',
-           'Income category': 'income', 'World': None}
+           'Income category': 'income', 'World': None, 'World Bank region': 'wb_region'}
 ENTITY_FIELDS = ('id', 'name', 'population', 'rural_share', 'income', 'region',
-                 'subregion', 'intermediate_region', 'oecd')
+                 'subregion', 'intermediate_region', 'oecd', 'wb_region')
 FAMILIES = ('outputs', 'processes', 'coefficients')
 
 
-def _released(source):
-    return {short: source.get(long) for long, short in STAT_KEYS}
+def _released(source, calculated=False):
+    values = {short: source.get(long) for long, short in STAT_KEYS}
+    if calculated:
+        values['calculated'] = True
+    return values
 
 
 def register_site(app, bundle):
@@ -79,10 +84,11 @@ def register_site(app, bundle):
             for key, group in groups.items():
                 if group['scheme'] != scheme:
                     continue
+                calculated = bool(group.get('calculated'))
                 rows.append({'id': key, 'name': group['name'], 'scheme': scheme,
                              'population': group.get('population'), 'rural_share': group.get('rural_share'),
-                             'members': members_of(scheme, group),
-                             'v': _released(bundle['aggregated'][key][family][metric])})
+                             'members': members_of(scheme, group), 'calculated': calculated,
+                             'v': _released(bundle['aggregated'][key][family][metric], calculated)})
         return jsonify(release=release, level=level, scheme=scheme, metric=metrics[(family, metric)],
                        statistics=[short for _, short in STAT_KEYS], rows=rows)
 

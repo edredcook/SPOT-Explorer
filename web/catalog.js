@@ -98,17 +98,25 @@
 
   // Released statistics for one row, in the chosen unit. `v` holds the
   // released statistics (mean, p5, q1, median, q3, p95; null where the level
-  // does not release one). A calculated unit keeps only the mean.
+  // does not release one). A calculated unit keeps only the mean. World Bank
+  // regions are not in the release: the server sums their means from their
+  // countries and flags them `calculated`, with no other statistic.
   function statistics(v, spec, population) {
-    const empty = {mean: null, p5: null, q1: null, median: null, q3: null, p95: null, calculated: Boolean(spec?.calculated)};
+    const region = Boolean(v?.calculated);
+    const empty = {mean: null, p5: null, q1: null, median: null, q3: null, p95: null, calculated: Boolean(spec?.calculated) || region, region};
     if (!v || !spec) return empty;
     if (spec.calculated) {
       const mean = finite(v.mean) && finite(population) && population > 0 ? v.mean * 1000 / population : null;
       return {...empty, mean};
     }
+    if (region) return {...empty, mean: v.mean ?? null};
     return {mean: v.mean ?? null, p5: v.p5 ?? null, q1: v.q1 ?? null, median: v.median ?? null,
-      q3: v.q3 ?? null, p95: v.p95 ?? null, calculated: false};
+      q3: v.q3 ?? null, p95: v.p95 ?? null, calculated: false, region: false};
   }
+  // Why a value has no range, in one sentence.
+  const REGION_NOTE = 'World Bank regions are not in the release: their means are calculated from their countries’ released means, so they have no range.';
+  const UNIT_NOTE = 'Calculated from the released mean and population; no uncertainty range.';
+  function calculatedNote(stats) { return stats?.region ? REGION_NOTE : stats?.calculated ? UNIT_NOTE : ''; }
   function municipalStats(values) {
     return values ? {mean: values.mean, median: values.median, p5: values.low, p95: values.high, q1: values.q1 ?? null, q3: values.q3 ?? null} : null;
   }
@@ -142,14 +150,42 @@
     if (a === 0) return '0';
     return f(value, a >= .01 ? 2 : 4);
   }
-  // Display names for released groups: income codes spelt out, 'NA' explained.
+  // Display names for groups: income codes spelt out, 'NA' explained. World
+  // Bank regions say so, as some share a name with a UN region ('Sub-Saharan
+  // Africa'); `plain` drops that where a list is already headed by scheme.
   const INCOME = {LIC: 'Low income', LMC: 'Lower middle income', UMC: 'Upper middle income', HIC: 'High income'};
-  function groupName(group) {
+  const WB = 'World Bank region';
+  function groupName(group, plain) {
     if (!group) return '';
     if (group.scheme === 'Income category' && INCOME[group.name]) return INCOME[group.name];
     if (group.name === 'NA') return 'Not assigned (' + group.scheme + ')';
+    if (group.scheme === WB && !plain) return group.name + ' (World Bank)';
     return group.name;
   }
+  // Region schemes that countries can be filtered or coloured by. `field` is
+  // the entity property holding the region's name.
+  const REGION_SCHEMES = [{scheme: 'UN Region', field: 'region', label: 'UN regions'}, {scheme: WB, field: 'wb_region', label: 'World Bank regions'}];
+  // Region filters store 'field:name', so a UN and a World Bank region with
+  // the same name stay apart. 'all' keeps every country.
+  function regionFilter(value) {
+    if (!value || value === 'all') return () => true;
+    const at = value.indexOf(':'), field = value.slice(0, at), name = value.slice(at + 1);
+    return entity => entity?.[field] === name;
+  }
+  function fillRegionFilter(select, entities, allLabel = 'All regions') {
+    select.replaceChildren(new Option(allLabel, 'all'));
+    for (const {field, label} of REGION_SCHEMES) {
+      const names = [...new Set(entities.map(e => e[field]))].filter(r => r && r !== 'NA').sort();
+      if (!names.length) continue;
+      const og = document.createElement('optgroup'); og.label = label;
+      names.forEach(name => og.append(new Option(name, field + ':' + name))); select.append(og);
+    }
+  }
+  // World Bank region colours from the SPOT palette: the yellow deepened so
+  // points stay visible on white, and the two smallest-contrast pairs (South
+  // Asia and Latin America, North America and East Asia) split by darkness.
+  const WB_COLOURS = {'East Asia & Pacific': '#58A9DC', 'Europe & Central Asia': '#5D9844', 'Latin America & Caribbean': '#B84C97',
+    'Middle East & North Africa': '#D9AE17', 'North America': '#2F4B7C', 'South Asia': '#4A1F4F', 'Sub-Saharan Africa': '#F8941C'};
   // Shorter names for chart labels, only where the released name is long
   // enough to crowd a chart's label column. Tooltips, popups, data tables and
   // downloads keep the released name.
@@ -159,8 +195,10 @@
     'Bonaire, Sint Eustatius and Saba': 'Caribbean Netherlands',
     'Latin America and the Caribbean': 'Latin America & Caribbean',
     'Middle East and North Africa': 'Middle East & North Africa',
+    'Latin America & Caribbean (World Bank)': 'Latin Am. & Caribbean (WB)',
+    'Middle East & North Africa (World Bank)': 'Mid. East & N. Africa (WB)',
   };
-  const shortName = name => SHORT_NAMES[name] || name;
+  const shortName = name => SHORT_NAMES[name] || String(name).replace(/ \(World Bank\)$/, ' (WB)');
   function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   // Competition ranks on means (1, 1, 3); unavailable values are not ranked.
   function ranks(rows, value) {
@@ -185,7 +223,8 @@
   ];
 
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
-    statistics, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME, BRAND, RAMP, ZERO, MISSING, SOURCES, finite};
+    statistics, calculatedNote, REGION_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
+    WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, ZERO, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

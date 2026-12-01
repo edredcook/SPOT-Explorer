@@ -94,7 +94,7 @@
     const select = $('data-country-select'), meta = state.meta;
     const add = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach(x => g.append(new Option(x.name, x.id))); select.append(g); };
     add('Countries and territories', meta.entities.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')));
-    add('Regions and groups', (meta.groups || []).filter(g => g.name !== 'NA').map(g => ({id: g.id, name: window.SPOTCatalog.groupName(g) + (g.scheme === 'World' ? '' : ' (' + g.scheme + ')')})).sort((a, b) => a.name.localeCompare(b.name, 'en')));
+    add('Regions and groups', (meta.groups || []).filter(g => g.name !== 'NA').map(g => ({id: g.id, name: window.SPOTCatalog.groupName(g, true) + (g.scheme === 'World' ? '' : ' (' + g.scheme + (g.calculated ? ', calculated' : '') + ')')})).sort((a, b) => a.name.localeCompare(b.name, 'en')));
     select.addEventListener('change', () => setEntity(select.value, 'data'));
     $('entity-count').textContent = meta.entities.length.toLocaleString('en-GB');
   }
@@ -104,6 +104,8 @@
     $('data-country-select').value = id;
     document.querySelectorAll('.download-country').forEach(n => { n.textContent = name; });
     $('country-download').href = '/api/download?' + new URLSearchParams({entities: id, family: 'all', metric: 'all', statistic: 'all'});
+    // World Bank regions are not in the release: say what their files hold.
+    $('data-region-note').hidden = !group?.calculated;
     $('snapshot-download').href = '/api/snapshot?' + new URLSearchParams({entity: id});
     const municipal = $('municipal-download');
     municipal.hidden = !entity;

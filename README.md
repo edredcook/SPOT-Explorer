@@ -70,7 +70,7 @@ All routes are read-only. Invalid selectors, unknown query arguments and repeate
 | --- | --- |
 | `/healthz` | Readiness status |
 | `/api/meta` | Release, entities, metric definitions, units and statistics |
-| `/api/values?level=national&family=outputs&metric=plas_em` | Every released statistic (mean, 5th, quartiles, median, 95th) for one metric, for all countries or, with `level=regional&scheme=UN%20Region`, for the released group values with their member IDs |
+| `/api/values?level=national&family=outputs&metric=plas_em` | Every released statistic (mean, 5th, quartiles, median, 95th) for one metric, for all countries or, with `level=regional&scheme=UN%20Region`, for the released group values with their member IDs. `scheme=World%20Bank%20region` gives the calculated World Bank regions (mean only, `calculated: true`) |
 | `/api/search?q=lagos` | Countries, regions and municipalities by name (2 to 80 characters), exact matches first |
 | `/api/municipal/unit?id=NGA.25_1` | One municipality's released values for every output |
 | `/api/municipal/download?country=NGA` | CSV of every municipality and output for one country |
@@ -81,7 +81,7 @@ All routes are read-only. Invalid selectors, unknown query arguments and repeate
 | `/api/download` | CSV for the same selectors as comparison |
 | `/api/snapshot?entity=IND` | Downloadable JSON country snapshot |
 | `/api/provenance` | Source and derived-file provenance manifest |
-| `/api/spatial/groups?scheme=UN%20Region&statistic=Mean` | Native regional summaries and explicit member-country IDs; schemes also include UN Subregion, UN Intermediate region, OECD region, Income category and World |
+| `/api/spatial/groups?scheme=UN%20Region&statistic=Mean` | Native regional summaries and explicit member-country IDs; schemes also include UN Subregion, UN Intermediate region, OECD region, Income category, World and the calculated World Bank region |
 | `/api/municipal/meta` | Municipal source hashes, all country/area counts and map coverage |
 | `/api/municipal/values?country=BRA&metric=plas_em&statistic=Mean` | One country's municipal values for one metric; optional `area` selects a native first-level area |
 | `/api/municipal/tileset?country=BRA` | Current tile version, tile path and the country's ordered native IDs (tile pixel values index this list); always revalidated |
@@ -93,7 +93,7 @@ All routes are read-only. Invalid selectors, unknown query arguments and repeate
 | `/api/municipal/selection.png` | Transparent highlight of one exact native municipality; country/municipality/optional area plus the same bounded viewport; no public vectors (no longer used by the map) |
 | `/api/municipal/inspect?country=BRA&metric=plas_em&lon=-46.6&lat=-23.5` | Source record at a point in the selected country/area; no nearest-name placement |
 
-Profile and snapshot default to `IND`. Comparison and CSV default to entities `IND,CHN,USA`, metric `plas_em`, family `outputs`, statistic `Mean`. CSV includes release, model year, entity identity, family, metric, statistic, value and unit. JSON represents unavailable values as `null`; CSV uses an empty value field. Known zero values remain `0`.
+Profile and snapshot default to `IND`. Comparison and CSV default to entities `IND,CHN,USA`, metric `plas_em`, family `outputs`, statistic `Mean`. CSV includes release, model year, entity identity, family, metric, statistic, value, unit and `value_basis` (`released`, or for World Bank regions how the mean was calculated). JSON represents unavailable values as `null`; CSV uses an empty value field. Known zero values remain `0`.
 
 Map selectors are `basis=total|per_capita` and `statistic=Mean|Median`; defaults are `total` and `Mean`. Total emissions use the released `plas_em` output in tonnes/year. Per-person emissions use the separate released `plas_em_per_cap` output in kg/person/year, including its own uncertainty summaries. The legacy `/api/map` route returns national entities only. The map workspace also reads the spatial group and municipal routes below; regional and world profiles remain available through the country search. The map changes the linked country profile when a user selects a shape or a country in its values table.
 
@@ -143,13 +143,19 @@ The layout follows Josh's review of the October site (amendment proposal, 30 Nov
   - *Waste flows:* a Sankey of mean MSW flows, resolved at the main stages, in the SHAPE/COP31 style. Means add exactly at every split.
   - *Material flows:* a simplified MFA where line width follows each flow's mean and every label gives the mean and the 5th to 95th range. The plastic view draws flows that are not released as dashed grey lines rather than inventing values.
   - *Sources:* the five emission sources as debris and openly burned bars, following Fig. 4 of the 2024 Nature paper, in mass or per person. Per-person source values are calculated (source mean × 1,000 ÷ population) and labelled as such; they are means only.
-- **Compare:** chosen places (up to 12 countries or groups) or a ranking of all countries with top-N, order, region and income filters. Each row shows the mean, median, quartiles and 5th to 95th range. Exact ties use competition ranks (1, 1, 3). Ranks order central estimates, not statistical certainty.
+- **Compare:** chosen places (up to 12 countries or groups) or a ranking of all countries with top-N, order, region (UN or World Bank) and income filters. Each row shows the mean, median, quartiles and 5th to 95th range. Exact ties use competition ranks (1, 1, 3). Ranks order central estimates, not statistical certainty.
 - **Relationships:** a smaller scatterplot with four presets (generation against emissions by default), per-axis output and unit menus, and further options (log axes, colour, size, filters, find) folded away.
 - **Data:** links to the full Zenodo release, the code on GitHub and the Nature paper, plus the site's own extracts (one country's values, one country's municipalities, a country snapshot). The Cite box uses Zenodo's suggested citation, with BibTeX, CSL, DataCite and CFF exports.
 
 Values are rounded for display only: masses to the nearest tonne, rates and percentages to two decimal places. Exact zeros show as 0, tiny non-zero values as ≈ 0, and missing values as Unavailable. Downloads keep full precision.
 
-These views describe cross-sectional model results for 2020. They do not provide a trend or independent evidence of causation. Associations can reflect shared model inputs and model structure. Waste-generation rates retain their native kg/person/day units; emission rates retain kg/person/year. No time sequence or annualisation is invented for display. Region and income labels remain the classifications supplied with this release; the classification year of its output income labels is not stated.
+### World Bank regions
+
+The release has no World Bank regions, so `world_bank.py` adds the seven as calculated groups (`scheme: "World Bank region"`, `calculated: true`) when the app starts, and gives each entity a `wb_region`. Membership is `data/world_bank_regions.json`: the World Bank country list (retrieved 1 December 2026) with Afghanistan and Pakistan kept in South Asia, as classified for 2020, the modelled year. The 31 territories the World Bank does not list on their own join the region of their geography; the file records each one.
+
+Only the mean is calculated. Masses and people are summed from the country means, and per-person rates divide the summed mass by the summed population; both match exactly how the release's own regional means relate to their countries (checked for all 54 released groups). Percentages divide one summed mean by another (the `SHARES` table); the release's regional percentages average each draw's share instead, and on released groups of more than 100 million people the two differ by at most about one percentage point (largest gap 1.01 points). Medians, quartiles, percentiles and model coefficients stay blank. World Bank regions appear in the map's Grouping menu, the profile's Region picker and country links, Compare (chosen places and the ranking's region filter), Relationships (colour, filter and table) and the Data tab, always labelled as calculated.
+
+These views describe cross-sectional model results for 2020. They do not provide a trend or independent evidence of causation. Associations can reflect shared model inputs and model structure. Waste-generation rates retain their native kg/person/day units; emission rates retain kg/person/year. No time sequence or annualisation is invented for display. UN region, OECD region and income labels remain the classifications supplied with this release; the classification year of its output income labels is not stated.
 
 The map selection follows [Datawrapper's map guidance (2018)](https://www.datawrapper.de/blog/choroplethmaps): rate-based shading, symbols for absolute quantities, and scatterplots to inspect relationships. The concepts are implemented locally using the existing source bundle and map geometry.
 
