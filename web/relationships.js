@@ -20,12 +20,13 @@
 
   function create(options) {
     const C = window.SPOTCatalog, root = document.getElementById('relationships-panel');
-    const release = options.release || {}, edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    // The model year goes by the heading; the release version is in the page footer.
+    const release = options.release || {}, year = String(release.model_year || 2020);
     const s = {preset: 'generation', x: [...PRESETS.generation.x], y: [...PRESETS.generation.y], logX: true, logY: true, colour: 'income', size: 'equal', region: 'all', income: 'all', selected: null, rows: [], revision: 0};
     const cache = new Map();
     root.innerHTML = `
       <div class="rel-card">
-        <div class="rel-head"><h1>Relationships</h1><p class="muted">Each circle is a country or territory, placed by its released means · ${esc(edition)}</p></div>
+        <div class="rel-head"><h1>Relationships</h1><p class="muted">Each circle is a country or territory, placed by its released means · ${esc(year)}</p></div>
         <div class="rel-controls">
           <div class="control"><label for="rel-preset">Comparison</label><select id="rel-preset">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('')}<option value="custom">Choose my own axes</option></select></div>
           <fieldset class="rel-axis"><legend>Across (horizontal)</legend><select id="rel-x-output" aria-label="Horizontal output"></select><select id="rel-x-unit" aria-label="Horizontal unit"></select></fieldset>

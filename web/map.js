@@ -16,13 +16,34 @@
   const MUNICIPAL_BASE = [230, 233, 228], MUNICIPAL_MISSING = [205, 208, 204];
 
   // ---- geometry helpers (also used by tests) ----
+  // Padding is a number for every side, or {top, right, bottom, left}.
+  const sides = p => typeof p === 'number' ? {top: p, right: p, bottom: p, left: p} : {top: 0, right: 0, bottom: 0, left: 0, ...p};
+  // The camera that fits bounds in the frame; cx, cy is where their centre lands.
   function fitBounds(bounds, width, height, padding = 24) {
-    if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(finite) || width <= 2 * padding || height <= 2 * padding) return null;
+    const pad = sides(padding), w = width - pad.left - pad.right, h = height - pad.top - pad.bottom;
+    if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(finite) || !(w > 0) || !(h > 0)) return null;
     const [west, south, rawEast, north] = bounds, east = rawEast < west ? rawEast + 360 : rawEast;
     const x0 = west * RAD, x1 = east * RAD, y0 = mercatorY(north), y1 = mercatorY(south);
     if (!(x1 > x0) || !(y1 > y0)) return null;
-    const scale = Math.min((width - 2 * padding) / (x1 - x0), (height - 2 * padding) / (y1 - y0));
-    return {scale, tx: width / 2 - scale * (x0 + x1) / 2, ty: height / 2 - scale * (y0 + y1) / 2};
+    const scale = Math.min(w / (x1 - x0), h / (y1 - y0)), cx = pad.left + w / 2, cy = pad.top + h / 2;
+    return {scale, tx: cx - scale * (x0 + x1) / 2, ty: cy - scale * (y0 + y1) / 2, cx, cy};
+  }
+  // Fit bounds clear of the boxes that float over the map (the legend, the
+  // tools, the base map credit), given in map pixels. Each box sits by a
+  // corner, so the view can give up a strip along either of its two nearest
+  // edges. Every combination is tried and the one that shows the place
+  // largest wins, so the world moves up above a legend on a tall screen and
+  // a tall country moves right of it on a wide one.
+  function fitClear(bounds, width, height, padding = 24, boxes = [], gap = 8) {
+    let options = [sides(padding)];
+    for (const b of boxes) {
+      const across = b.x0 + b.x1 < width ? ['left', b.x1 + gap] : ['right', width - b.x0 + gap];
+      const down = b.y0 + b.y1 < height ? ['top', b.y1 + gap] : ['bottom', height - b.y0 + gap];
+      options = options.flatMap(o => [across, down].map(([side, d]) => ({...o, [side]: Math.max(o[side], d)})));
+    }
+    let best = null;
+    for (const pad of options) { const cam = fitBounds(bounds, width, height, pad); if (cam && (!best || cam.scale > best.scale)) best = cam; }
+    return best || fitBounds(bounds, width, height, padding);
   }
   function cameraOf(base, t) { return {scale: base.scale * t.k, tx: base.tx * t.k + t.x, ty: base.ty * t.k + t.y}; }
   function transformFor(base, cam) { const k = cam.scale / base.scale; return {k, x: cam.tx - base.tx * k, y: cam.ty - base.ty * k}; }
@@ -140,7 +161,8 @@
     const entities = new Map(options.entities.map(e => [e.id, e]));
     const groupsById = new Map((options.groups || []).map(g => [g.id, g]));
     const release = options.release || {};
-    const edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    // The model year goes by the title; the release version is in the page footer.
+    const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
@@ -148,6 +170,9 @@
     // Municipal circles and pies are drawn on their own canvas above the tiles.
     let symbolHost = null, symbolCanvas = null, missingFill = null, drawnMarks = [], symbolsShown = false;
     let geometry = null, featuresById = new Map(), anchors = [], base = null, rendered = null, transform = d3.zoomIdentity, width = 0, height = 0;
+    // The bounds the view was last fitted to, until someone pans or zooms. The
+    // view is fitted again when the map or its legend changes size.
+    let fitted = {bounds: WORLD, padding: 8}, minK = .8, firstFit = true;
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
 
     // ---------- data ----------
@@ -225,17 +250,48 @@
       return changed;
     }
     const camera = () => cameraOf(base, transform);
-    function viewFor(bounds, padding = 36) {
-      const target = fitBounds(bounds, width, height, padding);
-      if (!target) return d3.zoomIdentity;
-      const t = transformFor(base, target);
-      return d3.zoomIdentity.translate(t.x, t.y).scale(Math.max(.8, Math.min(t.k, maxZoom())));
+    // What floats over the map, in map pixels. The legend is in the page flow
+    // under the map on phones, so it only counts while it is absolute.
+    function overlays() {
+      const area = chart.getBoundingClientRect(), boxes = [];
+      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools')]) {
+        if (!el || el.hidden || !el.offsetParent || getComputedStyle(el).position !== 'absolute') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height) boxes.push({x0: r.left - area.left, x1: r.right - area.left, y0: r.top - area.top, y1: r.bottom - area.top});
+      }
+      return boxes;
     }
+    function viewFor(bounds, padding = 36) {
+      const target = fitClear(bounds, width, height, padding, overlays());
+      if (!target) return d3.zoomIdentity;
+      let t = transformFor(base, target);
+      // The world view sets how far out anyone can zoom.
+      if (bounds === WORLD) { minK = Math.min(.8, t.k); zoom?.scaleExtent([minK, maxZoom()]); }
+      const k = Math.max(minK, Math.min(t.k, maxZoom()));
+      if (k !== t.k) {
+        // Keep the place centred in its clear area when the zoom is capped.
+        const scale = base.scale * k, r = scale / target.scale;
+        t = transformFor(base, {scale, tx: target.cx - (target.cx - target.tx) * r, ty: target.cy - (target.cy - target.ty) * r});
+      }
+      const view = d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
+      view.fit = {bounds, padding};
+      return view;
+    }
+    const worldView = () => viewFor(WORLD, 8);
     function maxZoom() { return Math.max(1, 6e7 / base.scale); }
     function flyTo(t, instant) {
       if (!svg) return;
+      fitted = t.fit ? {...t.fit, view: t} : null;
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       (instant || reduced ? svg : svg.transition().duration(650)).call(zoom.transform, t);
+    }
+    // Fit the last fitted place again, for a new map size or legend size.
+    function refit(instant) {
+      if (!fitted || !svg || !chart.clientWidth || !chart.clientHeight) return;
+      const view = viewFor(fitted.bounds, fitted.padding), last = fitted.view || transform;
+      if (Math.abs(view.k - last.k) < 1e-3 * last.k && Math.hypot(view.x - last.x, view.y - last.y) < 1) return;
+      flyTo(view, instant || firstFit);
+      firstFit = false;
     }
     function featuresFor(ids) { return ids.flatMap(id => featuresById.get(id) || []); }
     function boundsForIds(ids) { const f = featuresFor(ids); return f.length ? boundsOf(f, d3) : null; }
@@ -269,10 +325,10 @@
       // layer, below place names. Pointer events pass through to the SVG.
       symbolHost = document.createElement('div'); symbolHost.className = 'map-symbols-host'; symbolHost.setAttribute('aria-hidden', 'true');
       symbolCanvas = document.createElement('canvas'); symbolHost.append(symbolCanvas); labelHost.before(symbolHost);
-      zoom = d3.zoom().scaleExtent([.8, maxZoom()]).clickDistance(4)
+      zoom = d3.zoom().scaleExtent([minK, maxZoom()]).clickDistance(4)
         .filter(event => !event.button && (event.type === 'wheel' || !event.ctrlKey))
         .wheelDelta(event => -event.deltaY * (event.deltaMode === 1 ? .05 : event.deltaMode ? 1 : .002) * 1.6)
-        .on('zoom', event => { transform = event.transform; schedule(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 140); if (!s.pinned) hidePopup(); })
+        .on('zoom', event => { transform = event.transform; if (event.sourceEvent) fitted = null; schedule(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 140); if (!s.pinned) hidePopup(); })
         .on('end', () => { clearTimeout(settleTimer); settleTimer = setTimeout(settle, 60); });
       svg.call(zoom).on('dblclick.zoom', null);
       svg.on('pointermove', hover).on('pointerleave', () => { if (!s.pinned) hidePopup(); setHover(null); });
@@ -622,6 +678,15 @@
     }
 
     // ---------- legend ----------
+    // A head (what is shown, with a button to fold the key away) and a body.
+    function legendBox(box, title, sub, body) {
+      const open = s.legendOpen !== false;
+      box.classList.toggle('is-folded', !open);
+      box.innerHTML = '<div class="legend-head"><strong class="legend-name">' + title + '</strong>' +
+        '<button type="button" class="legend-toggle" aria-expanded="' + open + '" aria-controls="map-legend-body" aria-label="' + (open ? 'Hide' : 'Show') + ' the key" title="' + (open ? 'Hide' : 'Show') + ' the key">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>' +
+        '<div class="legend-body" id="map-legend-body"' + (open ? '' : ' hidden') + '>' + (sub ? '<p class="legend-sub">' + sub + '</p>' : '') + body + '</div>';
+    }
     function legend() {
       const box = $('map-legend'); if (!box) return;
       const spec = s.spec;
@@ -631,21 +696,21 @@
         const xl = ['≤ ' + f(xb[0]) + '%', f(xb[0]) + '–' + f(xb[1]) + '%', '> ' + f(xb[1]) + '%'], yl = ['≤ ' + f(yb[0]), f(yb[0]) + '–' + f(yb[1]), '> ' + f(yb[1])];
         let grid = '<div class="bivariate-grid"><span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('');
         for (const y of [2, 1, 0]) { grid += '<span class="bv-y">' + esc(yl[y]) + '</span>'; for (const x of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[y][x]}" title="Collection ${esc(xl[x])}; emissions ${esc(yl[y])} kg/person/year"></span>`; }
-        box.innerHTML = '<div class="legend-title"><strong>Collection coverage → · plastic emissions per person ↑ (kg/person/year)</strong><span>Mean · thirds of the ' + esc(s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown') + '</span></div>' + grid + '</div>';
+        legendBox(box, 'Collection coverage → · plastic emissions per person ↑ (kg/person/year)', 'Mean · thirds of the ' + esc(s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown'), grid + '</div>');
         return;
       }
       if (s.style === 'symbols' || s.style === 'composition') {
         const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
           (s.level === 'municipal' ? '<span><i class="legend-missing"></i>Unavailable</span>' : '');
-        box.innerHTML = '<div class="legend-title"><strong>' + esc(C.unitLabel(spec)) + '</strong><span>Mean</span></div><div class="legend-keys">' + keys + '</div>' + notes(spec);
+        legendBox(box, esc(C.unitLabel(spec)), 'Mean', '<div class="legend-keys">' + keys + '</div>' + notes(spec));
         return;
       }
       const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
       const ticks = sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : '';
       const scope = s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
-      box.innerHTML = '<div class="legend-title"><strong>' + esc(C.unitLabel(spec)) + '</strong><span>Mean · ' + esc(scope) + (sc?.linear ? '' : ' (log scale)') + '</span></div>' +
+      legendBox(box, esc(C.unitLabel(spec)), 'Mean · ' + esc(scope) + (sc?.linear ? '' : ' (log scale)'),
         '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' +
-        '<div class="legend-keys"><span><i style="background:' + C.ZERO + '"></i>Zero</span><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec);
+        '<div class="legend-keys"><span><i style="background:' + C.ZERO + '"></i>Zero</span><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec));
     }
     function notes(spec) {
       const parts = [];
@@ -696,7 +761,7 @@
       popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); placePopup(x, y);
       popup.querySelector('.popup-close')?.addEventListener('click', unpin);
       popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
-      $('map-live').textContent = target.name + ': ' + (target.row ? C.withUnit(target.stats?.mean, s.spec) : 'no released value') + ', ' + edition + '.';
+      $('map-live').textContent = target.name + ': ' + (target.row ? C.withUnit(target.stats?.mean, s.spec) : 'no released value') + ', ' + year + '.';
       if (C.output(s.output).plastic && target.row) miniCharts(target);
     }
     function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); }
@@ -786,11 +851,11 @@
     }
 
     // ---------- navigation ----------
-    function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, transform}; }
+    function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, transform, fit: fitted}; }
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); }
     function restore(state) {
       Object.assign(s, {level: state.level, scheme: state.scheme, focus: state.focus, country: state.country, selected: state.selected});
-      unpin(); syncControls(); refresh().then(() => flyTo(state.transform));
+      unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding) : state.transform));
     }
     function back() { const previous = s.history.pop(); if (previous) restore(previous); else resetView(); updateButtons(); }
     function drillGroup(id) {
@@ -855,21 +920,21 @@
         pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
       }, 700);
     }
-    function resetView() { unpin(); flyTo(d3.zoomIdentity); }
+    function resetView() { unpin(); flyTo(worldView()); }
     function resetAll() {
       s.history = []; unpin();
       Object.assign(s, {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, selected: null});
-      syncControls(); refresh().then(() => flyTo(d3.zoomIdentity));
+      syncControls(); refresh().then(() => flyTo(worldView()));
     }
     function fit() {
       const ids = s.level === 'municipal' ? [s.country] : s.focus ? s.focus.members : s.selected?.kind === 'country' ? [s.selected.id] : s.selected?.kind === 'group' ? (s.byId.get(s.selected.id)?.members || []) : [];
-      flyTo(ids.length ? viewFor(s.level === 'municipal' && s.municipal?.bounds ? s.municipal.bounds : boundsForIds(ids) || WORLD) : d3.zoomIdentity);
+      flyTo(ids.length ? viewFor(s.level === 'municipal' && s.municipal?.bounds ? s.municipal.bounds : boundsForIds(ids) || WORLD) : worldView());
     }
-    function zoomBy(f) { if (svg) svg.transition().duration(250).call(zoom.scaleBy, f); }
-    function panBy(x, y) { if (svg) svg.call(zoom.translateBy, x / transform.k, y / transform.k); }
+    function zoomBy(f) { if (svg) { fitted = null; svg.transition().duration(250).call(zoom.scaleBy, f); } }
+    function panBy(x, y) { if (svg) { fitted = null; svg.call(zoom.translateBy, x / transform.k, y / transform.k); } }
     function crumbs() {
       const nav = $('map-breadcrumb'); if (!nav) return;
-      const items = [{label: 'World', go: () => { s.history = []; Object.assign(s, {level: s.level === 'regional' ? 'regional' : 'national', focus: null, country: null}); unpin(); syncControls(); refresh().then(() => flyTo(d3.zoomIdentity)); }}];
+      const items = [{label: 'World', go: () => { s.history = []; Object.assign(s, {level: s.level === 'regional' ? 'regional' : 'national', focus: null, country: null}); unpin(); syncControls(); refresh().then(() => flyTo(worldView())); }}];
       if (s.focus) items.push({label: s.focus.name, go: () => { unpin(); Object.assign(s, {level: 'national', country: null}); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds(s.focus.members) || WORLD))); }});
       if (s.level === 'municipal' && s.country) items.push({label: entities.get(s.country)?.name || s.country, go: () => { unpin(); fit(); }});
       if (s.level === 'municipal' && s.selected?.kind === 'municipality') items.push({label: s.selected.name});
@@ -920,7 +985,7 @@
           status('');
         }
         s.loading = false; chart.setAttribute('aria-busy', s.level === 'municipal' && s.tileset?.available ? 'true' : 'false');
-        titles(); legend(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
+        titles(); legend(); refit(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
         if (s.level === 'municipal' && s.tileset?.available) tiles?.update(); else chart.setAttribute('aria-busy', 'false');
       } catch (error) {
         if (revision !== s.revision) return;
@@ -960,7 +1025,7 @@
       const spec = s.spec, out = C.output(s.output);
       $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : out.label;
       const bivariate = s.style === 'bivariate';
-      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + edition;
+      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + year;
     }
 
     // ---------- controls ----------
@@ -1020,8 +1085,8 @@
         '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data.</p></fieldset>' +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); });
-      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); });
+      panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); refit(); });
+      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
       panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
     function attribution() {
@@ -1081,12 +1146,12 @@
         if (next === 'municipal') { s.country = s.country || (s.selected?.kind === 'country' ? s.selected.id : null) || options.getEntity?.() || 'IND'; if (!entities.has(s.country)) s.country = 'IND'; s.selected = {kind: 'country', id: s.country, name: entities.get(s.country).name}; }
         s.level = next; s.focus = null;
         syncControls();
-        refresh().then(() => { if (next === 'municipal') flyTo(viewFor(boundsForIds([s.country]) || WORLD)); else if (next === 'regional') flyTo(d3.zoomIdentity); });
+        refresh().then(() => { if (next === 'municipal') flyTo(viewFor(boundsForIds([s.country]) || WORLD)); else if (next === 'regional') flyTo(worldView()); });
       });
       $('map-grouping').addEventListener('change', () => { s.scheme = $('map-grouping').value; s.selected = null; unpin(); refresh(); });
       $('map-place').addEventListener('change', () => {
         const id = $('map-place').value;
-        if (!id) { s.selected = null; unpin(); syncControls(); paint(); flyTo(d3.zoomIdentity); return; }
+        if (!id) { s.selected = null; unpin(); syncControls(); paint(); flyTo(worldView()); return; }
         if (s.level === 'municipal') { push(); unpin(); s.country = id; s.selected = {kind: 'country', id, name: entities.get(id).name}; options.onSelect?.(id); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds([id]) || WORLD))); }
         else chooseCountry(id);
       });
@@ -1104,8 +1169,23 @@
       $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
       $('map-search-input').addEventListener('keydown', event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter') { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
       let resizeTimer;
-      const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!chart.clientWidth || !chart.clientHeight) return; const before = camera(); if (measure()) { zoom?.scaleExtent([.8, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update(); } }, 100); };
-      if (window.ResizeObserver) new ResizeObserver(onResize).observe(chart); else window.addEventListener('resize', onResize);
+      // A new size keeps the camera, unless the view is still a fitted place:
+      // then the place is fitted again, clear of the legend at its new size.
+      const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
+        if (!chart.clientWidth || !chart.clientHeight) return;
+        const before = camera();
+        if (measure()) { zoom?.scaleExtent([minK, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update(); }
+        refit(true);
+      }, 100); };
+      if (window.ResizeObserver) { const watch = new ResizeObserver(onResize); watch.observe(chart); if ($('map-legend')) watch.observe($('map-legend')); } else window.addEventListener('resize', onResize);
+      // On phones the tools run along the top of the map.
+      const narrow = window.matchMedia?.('(max-width: 600px)'), orient = () => stage?.querySelector('.map-tools')?.setAttribute('aria-orientation', narrow?.matches ? 'horizontal' : 'vertical');
+      orient(); narrow?.addEventListener?.('change', orient);
+      $('map-legend')?.addEventListener('click', event => {
+        if (!event.target.closest('.legend-toggle')) return;
+        s.legendOpen = s.legendOpen === false; legend(); refit();
+        $('map-legend').querySelector('.legend-toggle')?.focus();
+      });
     }
 
     populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
@@ -1119,8 +1199,9 @@
 
     function ensureSize() {
       if (chart.clientWidth && chart.clientHeight && (chart.clientWidth !== width || chart.clientHeight !== height)) {
-        measure(); zoom?.scaleExtent([.8, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
+        measure(); zoom?.scaleExtent([minK, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
       }
+      refit(true);
     }
     return {
       resize: ensureSize,
@@ -1140,7 +1221,7 @@
     };
   }
 
-  const api = {create, fitBounds, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {create, fitBounds, fitClear, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

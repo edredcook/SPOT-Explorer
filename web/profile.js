@@ -25,7 +25,8 @@
   function create(options) {
     const C = window.SPOTCatalog, K = window.SPOTCharts, root = options.root;
     const entities = new Map(options.entities.map(e => [e.id, e])), groups = new Map((options.groups || []).map(g => [g.id, g]));
-    const release = options.release || {}, edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    // The model year goes by the headings; the release version is in the page footer.
+    const release = options.release || {}, year = String(release.model_year || 2020);
     const s = {id: null, profile: null, view: 'flows', material: 'msw', basis: 'mass', revision: 0, controller: null};
     const ranks = new Map(), profiles = new Map();
     let municipalMeta = null;
@@ -60,20 +61,20 @@
           <button role="tab" id="pt-sources" aria-controls="pv-sources" aria-selected="false" tabindex="-1" data-view="sources">Plastic emissions by source</button>
         </div>
         <div id="pv-flows" role="tabpanel" aria-labelledby="pt-flows" class="profile-view">
-          <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(edition)}</span></div>
+          <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(year)}</span></div>
           <p class="view-note">Follow municipal solid waste from generation through collection to its final fate. Final fates run from best at the top to worst at the bottom.</p>
           <div id="profile-sankey" class="chart-box"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">Median</th><th scope="col" class="number">95th</th><th scope="col" class="number">% of generated</th></tr></thead><tbody id="profile-sankey-table"></tbody></table></div></details>
         </div>
         <div id="pv-mfa" role="tabpanel" aria-labelledby="pt-mfa" class="profile-view" hidden>
-          <div class="view-heading"><h2>Material flows with uncertainty</h2><span>Mean, with the 5th to 95th percentile range · ${esc(edition)}</span>
+          <div class="view-heading"><h2>Material flows with uncertainty</h2><span>Mean, with the 5th to 95th percentile range · ${esc(year)}</span>
             <div class="segmented" role="radiogroup" aria-label="Material"><button type="button" role="radio" aria-checked="true" data-material="msw">All MSW</button><button type="button" role="radio" aria-checked="false" data-material="plastic">Plastic</button></div></div>
           <p class="view-note" id="mfa-note">Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.</p>
           <div id="profile-mfa" class="chart-box mfa-scroll"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">From</th><th scope="col">To</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">95th</th></tr></thead><tbody id="profile-mfa-table"></tbody></table></div></details>
         </div>
         <div id="pv-sources" role="tabpanel" aria-labelledby="pt-sources" class="profile-view" hidden>
-          <div class="view-heading"><h2>Plastic emissions by source</h2><span id="sources-unit">Mean tonnes a year · ${esc(edition)}</span>
+          <div class="view-heading"><h2>Plastic emissions by source</h2><span id="sources-unit">Mean tonnes a year · ${esc(year)}</span>
             <div class="segmented" role="radiogroup" aria-label="Unit"><button type="button" role="radio" aria-checked="true" data-basis="mass">Mass</button><button type="button" role="radio" aria-checked="false" data-basis="per_person">Per person</button></div></div>
           <div id="profile-sources-legend"></div>
           <div class="sources-layout"><div id="profile-sources" class="chart-box"></div><figure class="donut-box"><div id="profile-donut"></div><figcaption>Inner ring: debris and burning. Outer ring: sources.</figcaption></figure></div>
@@ -244,7 +245,7 @@
     const cell = v => finite(v) ? Math.round(v).toLocaleString('en-GB') : '–';
     let flowChart = null;
     function drawFlows() {
-      flowChart = flowChart || window.SPOTSankey.mount($('profile-sankey'), {edition});
+      flowChart = flowChart || window.SPOTSankey.mount($('profile-sankey'), {edition: year});
       const rows = flowChart.update(s.profile, {key: s.id, name: nameOf(s.id)});
       $('profile-sankey-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.id)}</td><td class="number">${cell(r.stats.mean)}</td><td class="number">${cell(r.stats.p5)}</td><td class="number">${cell(r.stats.median)}</td><td class="number">${cell(r.stats.p95)}</td><td class="number">${esc(C.format(r.share, 'pct'))}</td></tr>`).join('');
     }
@@ -269,7 +270,7 @@
     }
     async function drawSources() {
       const perPerson = s.basis === 'per_person', focus = place(s.id), revision = s.revision;
-      $('sources-unit').textContent = (perPerson ? 'kg/person/year, calculated from released means' : 'Mean tonnes a year') + ' · ' + edition;
+      $('sources-unit').textContent = (perPerson ? 'kg/person/year, calculated from released means' : 'Mean tonnes a year') + ' · ' + year;
       $('profile-sources-legend').innerHTML = K.sourceLegend();
       const focusParts = K.sourceParts(s.profile, focus?.population, perPerson);
       let rows;
@@ -309,7 +310,7 @@
       // A country's subregion and income group are one click away.
       const link = gid => groups.has(gid) ? `<button type="button" class="link-button" data-place="${esc(gid)}">${esc(C.groupName(groups.get(gid)))}</button>` : '';
       const related = entities.has(id) ? contextIds(id).filter(gid => groups.get(gid)?.scheme !== 'World').map(link) : [];
-      $('profile-context').innerHTML = [esc(entities.has(id) ? id : p.scheme), ...related, esc(edition)].filter(Boolean).join(' · ');
+      $('profile-context').innerHTML = [esc(entities.has(id) ? id : p.scheme), ...related, esc(year)].filter(Boolean).join(' · ');
       $('profile-map').textContent = entities.has(id) ? 'Show municipalities on the map' : 'Show on the map';
       $('profile-kpis').setAttribute('aria-busy', 'true');
       try {

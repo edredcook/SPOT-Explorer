@@ -16,6 +16,8 @@
     const C = window.SPOTCatalog, root = options.root;
     const entities = new Map(options.entities.map(e => [e.id, e])), groups = new Map((options.groups || []).map(g => [g.id, g]));
     const release = options.release || {}, edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
+    // The model year goes by the heading; the release version is in the page footer.
+    const year = String(release.model_year || 2020);
     const s = {mode: 'selected', output: C.DEFAULT.output, unit: C.DEFAULT.unit, places: ['IND', 'CHN', 'NGA', 'USA', 'world:world'].filter(id => entities.has(id) || groups.has(id)),
       top: '20', region: 'all', income: 'all', order: 'desc', log: false, focus: null, revision: 0, rows: []};
     const cache = new Map();
@@ -153,7 +155,7 @@
       const box = $('cmp-chart'); if (!s.spec || root.closest('[hidden]')) return;
       const spec = s.spec, out = C.output(s.output), rows = s.rows;
       $('cmp-title').textContent = out.label + (s.mode === 'rank' ? ': countries ranked' : '');
-      $('cmp-unit-label').textContent = (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ', calculated from released means' : '') + ' · ' + edition;
+      $('cmp-unit-label').textContent = (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ', calculated from released means' : '') + ' · ' + year;
       if (!rows.length) { box.innerHTML = '<p class="chart-empty">No released values match these choices.</p>'; box.setAttribute('aria-busy', 'false'); return; }
       const width = Math.max(320, box.clientWidth || 800), narrow = width < 620, labelW = narrow ? 120 : 220, rankW = s.mode === 'rank' ? 34 : 0, right = 70;
       const rowH = 30, top = 14, height = top + rows.length * rowH + 30;
