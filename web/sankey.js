@@ -36,7 +36,7 @@
     {id: 'P2', source: 'gen', target: 'debris', label: 'Littered'},
     {id: 'P9', source: 'collected', target: 'recovery', label: 'Treatment or recovery'},
     {id: 'P8', source: 'collected', target: 'disposal', label: 'Disposal'},
-    {id: 'P6', source: 'collected', target: 'debris', label: 'Lost during collection'},
+    {id: 'P6', source: 'collected', target: 'debris', label: 'Emitted during collection'},
     {id: 'P21', source: 'uncollected', target: 'burned', label: 'Uncollected and open burned'},
     {id: 'P20', source: 'uncollected', target: 'debris', label: 'Uncollected and left unburned'},
     {id: 'P15', source: 'recovery', target: 'formal', label: 'Collected for recycling, formal'},
@@ -292,7 +292,7 @@
       return [
         [tonnes(mean('gen')), 'of municipal solid waste generated a year'],
         [short(share('P5')) + '%', `collected · ${short(share('P4'))}% uncollected · ${short(share('P2'))}% littered`],
-        [short(share('P9')) + '%', `to treatment or recovery · ${short(share('P8'))}% to disposal · ${short(share('P6'))}% lost during collection`],
+        [short(share('P9')) + '%', `to treatment or recovery · ${short(share('P8'))}% to disposal · ${short(share('P6'))}% emitted during collection`],
         [short(share('P10')) + '%', 'to uncontrolled disposal'],
         [short(fates.managed) + '%', `managed · ${short(fates.retained)}% retained at uncontrolled sites · ${short(fates.burned)}% open burned · ${short(fates.debris)}% released as debris`],
       ][stage];
