@@ -32,7 +32,7 @@
       </div>
       <div class="sf-right"><h2>Credits</h2><dl class="sf-credits">
         <div><dt>Created by</dt><dd><a href="/credits#team">Josh Cottom, Ed Cook and Costas Velis</a></dd></div>
-        <div><dt>Results</dt><dd><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA V1.4.1-G-0426, Zenodo</a></dd></div>
+        <div><dt>Results</dt><dd><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA V1.4.1-G-0426</a>, for 2020, on Zenodo</dd></div>
         <div><dt>Method</dt><dd><a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Cottom, Cook and Velis (2024), <i>Nature</i></a></dd></div>
         <div class="sf-feature"><dt>Illustrations and icons</dt><dd><a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a></dd></div>
         <div><dt>Maps</dt><dd><a href="/credits#src-naturalearth">Natural Earth</a>; municipal areas <a href="/credits#src-gadm">GADM</a></dd></div>
@@ -44,9 +44,10 @@
     btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy citation'));
   }
 
-  // The thin bar under the explorer: who made it, the licence, and Share this page.
+  // The thin bar under the explorer: the release version and year (shown here,
+  // not by the titles), who made it, the licence, and Share this page.
   function renderBar(b) {
-    b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
+    b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, results for 2020, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
         <span>Illustrations by <a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a></span>
         <span><a href="/credits">Credits and sources</a></span></p>
       <div class="af-share"><h2>Share this page</h2><div class="sps-row" data-share-row></div></div>`;

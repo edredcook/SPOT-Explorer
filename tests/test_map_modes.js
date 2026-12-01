@@ -93,6 +93,26 @@ test('Mercator camera fits bounds, round-trips points and matches d3.geoMercator
   assert.equal(map.fitBounds(bounds, 30, 30, 20), null);
 });
 
+test('fitted views keep clear of the legend and tools, whichever strip keeps the place largest', () => {
+  const W = 828, H = 624, legend = {x0: 10, x1: 330, y0: 469, y1: 614}, tools = {x0: 772, x1: 818, y0: 10, y1: 300};
+  const inside = (cam, b, box) => {
+    const p = d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty]), [x0, y0] = p([b[0], b[3]]), [x1, y1] = p([b[2], b[1]]);
+    return !(x0 < box.x1 && x1 > box.x0 && y0 < box.y1 && y1 > box.y0);
+  };
+  const world = [-180, -56, 180, 78], cam = map.fitClear(world, W, H, 8, [legend, tools]);
+  assert.ok(inside(cam, world, legend) && inside(cam, world, tools), 'the world stays clear of both boxes');
+  assert.ok(cam.scale > .9 * map.fitBounds(world, W, H, 8).scale, 'it gives up little room to do so');
+  // A tall place moves beside the legend rather than shrinking above it.
+  const chile = [-76, -56, -66, -17], tall = map.fitClear(chile, W, H, 36, [legend]);
+  assert.ok(inside(tall, chile, legend));
+  assert.ok(tall.cx > legend.x1, 'centred to the right of the legend');
+  // With nothing over the map it is the plain fit.
+  assert.deepEqual(map.fitClear(chile, W, H, 36, []), map.fitBounds(chile, W, H, 36));
+  // Uneven padding centres the place in what is left.
+  const pad = map.fitBounds(world, 1000, 600, {top: 10, right: 60, bottom: 150, left: 10});
+  assert.equal(pad.cx, 10 + (1000 - 70) / 2); assert.equal(pad.cy, 10 + (600 - 160) / 2);
+});
+
 test('zoom transforms and cameras convert both ways without drift', () => {
   const base = map.fitBounds([-180, -56, 180, 78], 1000, 600, 8);
   const t = {k: 37.5, x: -1234.5, y: 456.25}, cam = map.cameraOf(base, t), back = map.transformFor(base, cam);
