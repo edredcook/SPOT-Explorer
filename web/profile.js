@@ -4,7 +4,6 @@
 (function () {
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const INCOME = {LIC: 'Low income', LMC: 'Lower middle income', UMC: 'Upper middle income', HIC: 'High income'};
   const ICONS = {
     bin: '<path d="M5 7h14M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/>',
     bottle: '<path d="M10 3h4v3l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V8.5L10 6z"/><path d="M8.5 12h7"/>',
@@ -34,8 +33,23 @@
     root.innerHTML = `
       <div class="profile-head">
         <div class="profile-title"><h1 id="profile-name">Country profile</h1><p id="profile-context" class="profile-context"></p></div>
-        <form id="profile-form" class="profile-picker"><label for="profile-select">Country, territory or region</label>
-          <div class="picker-row"><select id="profile-select"></select><button id="profile-map" type="button" class="secondary-button">Show on map</button></div></form>
+        <form id="profile-form" class="place-panel" aria-labelledby="place-panel-title">
+          <h2 id="place-panel-title" class="place-panel-title">Profile</h2>
+          <div class="place-panel-body">
+            <div class="place-top">
+              <div class="segmented place-level" role="radiogroup" aria-label="Kind of place">
+                <button type="button" role="radio" aria-checked="true" data-level="country">Country</button><button type="button" role="radio" aria-checked="false" data-level="region">Region</button><button type="button" role="radio" aria-checked="false" data-level="income">Income group</button><button type="button" role="radio" aria-checked="false" data-level="world">World</button>
+              </div>
+              <button id="profile-map" type="button" class="secondary-button">Show on map</button>
+            </div>
+            <div class="place-fields">
+              <label class="place-field" data-levels="country">Region<select id="profile-filter-region"></select></label>
+              <label class="place-field" data-levels="country">Income group<select id="profile-filter-income"></select></label>
+              <label class="place-field" data-levels="region">Grouping<select id="profile-scheme"></select></label>
+              <label class="place-field place-main" data-levels="country region income"><span><span id="profile-select-label">Country or territory</span> <span id="profile-count" class="place-count"></span></span><select id="profile-select"></select></label>
+            </div>
+          </div>
+        </form>
       </div>
       <dl id="profile-facts" class="profile-facts"></dl>
       <div id="profile-kpis" class="kpi-grid" aria-busy="true"></div>
@@ -47,7 +61,7 @@
         </div>
         <div id="pv-flows" role="tabpanel" aria-labelledby="pt-flows" class="profile-view">
           <div class="view-heading"><h2>Where municipal solid waste goes</h2><span>Mean tonnes a year · ${esc(edition)}</span></div>
-          <p class="view-note">Band widths are proportional to the mean mass. Each band ends where its waste reaches a final fate.</p>
+          <p class="view-note">Follow municipal solid waste from generation through collection to its final fate. Final fates run from best at the top to worst at the bottom.</p>
           <div id="profile-sankey" class="chart-box"></div>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">Median</th><th scope="col" class="number">95th</th><th scope="col" class="number">% of generated</th></tr></thead><tbody id="profile-sankey-table"></tbody></table></div></details>
         </div>
@@ -69,13 +83,64 @@
       </div>`;
     const $ = id => root.querySelector('#' + id);
 
-    // ---------- picker ----------
-    const select = $('profile-select');
-    const og = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach(x => g.append(new Option(x.name, x.id))); return g; };
-    select.append(og('Countries and territories', [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'))));
-    for (const scheme of ['World', 'UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category'])
-      select.append(og(scheme, [...groups.values()].filter(g => g.scheme === scheme && g.name !== 'NA').map(g => ({id: g.id, name: C.groupName(g)})).sort((a, b) => a.name.localeCompare(b.name, 'en'))));
-    select.addEventListener('change', () => { load(select.value); options.onChange?.(select.value); });
+    // ---------- place panel ----------
+    // Pick a kind of place (country, region, income group or the world), then
+    // the place. Countries can be narrowed by UN region and income group.
+    const select = $('profile-select'), filterRegion = $('profile-filter-region'), filterIncome = $('profile-filter-income'), schemeSelect = $('profile-scheme');
+    const SCHEMES = [['UN Region', 'UN regions'], ['UN Subregion', 'UN subregions'], ['UN Intermediate region', 'UN intermediate regions'], ['OECD region', 'OECD regions']];
+    const INCOME_ORDER = ['LIC', 'LMC', 'UMC', 'HIC'];
+    const byName = (a, b) => a.name.localeCompare(b.name, 'en');
+    const groupList = scheme => [...groups.values()].filter(g => g.scheme === scheme && g.name !== 'NA');
+    const incomeGroups = groupList('Income category').sort((a, b) => INCOME_ORDER.indexOf(a.name) - INCOME_ORDER.indexOf(b.name));
+    const fill = (el, items) => el.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
+    fill(filterRegion, [['all', 'All regions'], ...groupList('UN Region').sort(byName).map(g => [g.name, g.name])]);
+    fill(filterIncome, [['all', 'All incomes'], ...incomeGroups.map(g => [g.name, C.groupName(g)])]);
+    fill(schemeSelect, SCHEMES.filter(([scheme]) => groupList(scheme).length));
+    const levelOf = id => entities.has(id) ? 'country' : {World: 'world', 'Income category': 'income'}[groups.get(id)?.scheme] || 'region';
+    const picker = {level: 'country', region: 'all', income: 'all', scheme: 'UN Subregion', lastCountry: null};
+    function choices() {
+      if (picker.level === 'country') return [...entities.values()].filter(e => (picker.region === 'all' || e.region === picker.region) && (picker.income === 'all' || e.income === picker.income)).sort(byName).map(e => [e.id, e.name]);
+      if (picker.level === 'income') return incomeGroups.map(g => [g.id, C.groupName(g)]);
+      if (picker.level === 'world') return groupList('World').map(g => [g.id, C.groupName(g)]);
+      return groupList(picker.scheme).sort(byName).map(g => [g.id, C.groupName(g)]);
+    }
+    function syncPicker() {
+      root.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.level === picker.level)));
+      root.querySelectorAll('.place-field').forEach(f => { f.hidden = !f.dataset.levels.split(' ').includes(picker.level); });
+      $('profile-select-label').textContent = {country: 'Country or territory', region: 'Region', income: 'Income group'}[picker.level] || '';
+      filterRegion.value = picker.region; filterIncome.value = picker.income; schemeSelect.value = picker.scheme;
+      const list = choices(); fill(select, list);
+      if (list.some(([id]) => id === s.id)) select.value = s.id;
+      $('profile-count').textContent = picker.level !== 'country' ? '' : `(${list.length === entities.size ? list.length : `${list.length} of ${entities.size}`})`;
+      return list;
+    }
+    // Keep the picker in step with the place shown, wherever it was chosen.
+    function matchPicker(id) {
+      picker.level = levelOf(id);
+      if (picker.level === 'country') {
+        const e = entities.get(id); picker.lastCountry = id;
+        if (picker.region !== 'all' && e.region !== picker.region) picker.region = 'all';
+        if (picker.income !== 'all' && e.income !== picker.income) picker.income = 'all';
+      } else if (picker.level === 'region') picker.scheme = groups.get(id).scheme;
+      syncPicker();
+    }
+    function choose(id) { if (id && id !== s.id) { load(id); options.onChange?.(id); } }
+    function chooseFirst() { const list = syncPicker(); if (!list.some(([id]) => id === s.id) && list.length) choose(list[0][0]); }
+    // Switching kind keeps the context: a country's subregion or income group,
+    // or the last country shown.
+    function setLevel(level) {
+      const current = entities.get(s.id) || entities.get(picker.lastCountry), related = kind => current && [...groups.values()].find(g => kind === 'income' ? g.scheme === 'Income category' && g.name === current.income : g.scheme === picker.scheme && g.name === current[{'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd'}[picker.scheme]]);
+      const target = level === 'country' ? picker.lastCountry : level === 'world' ? groupList('World')[0]?.id : related(level)?.id;
+      picker.level = level; syncPicker();
+      if (target && choices().some(([id]) => id === target)) choose(target); else chooseFirst();
+    }
+    root.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
+    filterRegion.addEventListener('change', () => { picker.region = filterRegion.value; chooseFirst(); });
+    filterIncome.addEventListener('change', () => { picker.income = filterIncome.value; chooseFirst(); });
+    schemeSelect.addEventListener('change', () => { picker.scheme = schemeSelect.value; const current = s.id; setLevel('region'); if (current === s.id) chooseFirst(); });
+    select.addEventListener('change', () => choose(select.value));
+    $('profile-context').addEventListener('click', event => { const b = event.target.closest('[data-place]'); if (b) choose(b.dataset.place); });
+    syncPicker();
     $('profile-map').addEventListener('click', () => options.onMap?.(s.id));
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => view(b.dataset.view)));
     root.querySelector('.sub-tabs').addEventListener('keydown', event => {
@@ -177,8 +242,10 @@
 
     // ---------- charts ----------
     const cell = v => finite(v) ? Math.round(v).toLocaleString('en-GB') : '–';
+    let flowChart = null;
     function drawFlows() {
-      const rows = K.sankey($('profile-sankey'), s.profile, {name: nameOf(s.id)});
+      flowChart = flowChart || window.SPOTSankey.mount($('profile-sankey'), {edition});
+      const rows = flowChart.update(s.profile, {key: s.id, name: nameOf(s.id)});
       $('profile-sankey-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.id)}</td><td class="number">${cell(r.stats.mean)}</td><td class="number">${cell(r.stats.p5)}</td><td class="number">${cell(r.stats.median)}</td><td class="number">${cell(r.stats.p95)}</td><td class="number">${esc(C.format(r.share, 'pct'))}</td></tr>`).join('');
     }
     function drawMFA() {
@@ -236,10 +303,13 @@
     async function load(id) {
       if (!place(id)) return;
       s.controller?.abort(); const controller = new AbortController(); s.controller = controller;
-      const revision = ++s.revision; s.id = id; select.value = id;
+      const revision = ++s.revision; s.id = id; matchPicker(id);
       const p = place(id);
       $('profile-name').textContent = groups.has(id) ? C.groupName(p) : p.name;
-      $('profile-context').textContent = [entities.has(id) ? id : p.scheme, p.subregion && p.subregion !== 'NA' ? p.subregion : null, p.income && INCOME[p.income] ? INCOME[p.income] : null, edition].filter(Boolean).join(' · ');
+      // A country's subregion and income group are one click away.
+      const link = gid => groups.has(gid) ? `<button type="button" class="link-button" data-place="${esc(gid)}">${esc(C.groupName(groups.get(gid)))}</button>` : '';
+      const related = entities.has(id) ? contextIds(id).filter(gid => groups.get(gid)?.scheme !== 'World').map(link) : [];
+      $('profile-context').innerHTML = [esc(entities.has(id) ? id : p.scheme), ...related, esc(edition)].filter(Boolean).join(' · ');
       $('profile-map').textContent = entities.has(id) ? 'Show municipalities on the map' : 'Show on the map';
       $('profile-kpis').setAttribute('aria-busy', 'true');
       try {

@@ -39,20 +39,27 @@
   }
 
   // ---------- Popup mini charts ----------
-  // Shares from the release's own percentage outputs (each set sums to 100%).
-  function bar(parts) {
+  // Shares from the release's own percentage outputs (each set sums to 100%),
+  // shown to one decimal place; a small share never shows as a bare 0.
+  const oneDp = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  function share(v) {
+    if (!finite(v)) return 'Unavailable';
+    if (v === 0) return '0%';
+    return Math.abs(v) < .05 ? '< 0.1%' : oneDp.format(v) + '%';
+  }
+  function bar(parts, list) {
     const total = parts.reduce((a, p) => a + (finite(p.value) ? p.value : 0), 0);
     if (!(total > 0)) return '<p class="popup-note">Unavailable</p>';
     return '<div class="mini-bar">' + parts.filter(p => finite(p.value) && p.value > 0).map(p =>
-      `<span style="width:${(p.value / total * 100).toFixed(2)}%;background:${p.colour}" title="${esc(p.label)}: ${esc(C().format(p.value, 'pct'))}%"></span>`).join('') + '</div>' +
-      '<ul class="mini-legend">' + parts.map(p => `<li><i style="background:${p.colour}"></i>${esc(p.label)} <b>${esc(C().format(p.value, 'pct'))}%</b></li>`).join('') + '</ul>';
+      `<span style="width:${(p.value / total * 100).toFixed(2)}%;background:${p.colour}" title="${esc(p.label)}: ${esc(share(p.value))}"></span>`).join('') + '</div>' +
+      '<ul class="mini-legend' + (list ? ' mini-legend-list' : '') + '">' + parts.map(p => `<li><i style="background:${p.colour}"></i><span>${esc(p.label)}</span><b>${esc(share(p.value))}</b></li>`).join('') + '</ul>';
   }
   function emissionMix(outputs) {
     const S = C().SOURCES, pick = id => Array.isArray(id) ? id.map(x => outputs[x]).reduce((a, b) => finite(a) && finite(b) ? a + b : null, 0) : outputs[id];
     const split = [{label: 'Debris', value: outputs.plas_debris_em_pct_em, colour: COLOURS.debris}, {label: 'Openly burned', value: outputs.plas_burn_em_pct_em, colour: COLOURS.burned}];
     const sources = S.map(s => ({label: s.label, value: pick(s.id === 'recycling' ? 'plas_recy_em_pct_em' : s.total + '_pct_em'), colour: s.colour}));
     return '<p class="mini-title">Debris and burning, % of plastic emissions</p>' + bar(split) +
-      '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources);
+      '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources, true);
   }
 
   // ---------- Sankey of municipal solid waste ----------

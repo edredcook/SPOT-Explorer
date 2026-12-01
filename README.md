@@ -131,6 +131,8 @@ The matching municipal GIS member comes from the [SPOT release (2026)](https://d
 
 `python tools/prepare_municipal.py --source-root PATH` rebuilds the compressed numeric country partitions from the released municipal Outputs worksheet and input registry. It needs `lxml` in the preparation environment, which the running website does not use. Source-file hashes, metric-specific worksheet locators, units, all country/area counts and each compressed partition's hash are retained in `data/municipal/manifest.json`.
 
+`python tools/prepare_municipal_quartiles.py --download WORKDIR` (or `--source WORKBOOK`) adds the released 25th and 75th percentiles in `data/municipal_quartiles`: one ZIP per country with one JSON member per metric, so a request reads one metric only. It checks the workbook's length and SHA-256 against `data/municipal/manifest.json` and refuses to write unless every mean, median, 5th and 95th value equals the partitions exactly. `--download` fetches only the workbook member from the Zenodo archive by byte range. The quartile manifest binds to the partition manifest's hash; the map's municipal values then carry `q1` and `q3`, and the pinned popup shows all five percentiles.
+
 ## Analysis views
 
 The layout follows Josh's review of the October site (amendment proposal, 30 November 2026).

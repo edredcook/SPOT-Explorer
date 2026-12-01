@@ -110,7 +110,7 @@
       q3: v.q3 ?? null, p95: v.p95 ?? null, calculated: false};
   }
   function municipalStats(values) {
-    return values ? {mean: values.mean, median: values.median, p5: values.low, p95: values.high, q1: null, q3: null} : null;
+    return values ? {mean: values.mean, median: values.median, p5: values.low, p95: values.high, q1: values.q1 ?? null, q3: values.q3 ?? null} : null;
   }
 
   // Display rounding only; downloads keep full precision. A small value never
