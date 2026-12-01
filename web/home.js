@@ -12,7 +12,8 @@
   const BURNED = [248, 148, 28], DEBRIS = [105, 141, 191];
   const SECONDS_PER_YEAR = 365.25 * 24 * 3600;
   // On arrival the columns rise from the ground in a wave from Africa and Europe to East Asia.
-  const RISE_MS = 2000, RISE_SPREAD = 1000, RISE_DELAY = 250, LABEL_FADE = 500;
+  // The clock starts once the map has drawn its first frame and waits out the 0.6 s fade-in.
+  const RISE_MS = 2600, RISE_SPREAD = 1400, RISE_DELAY = 700, LABEL_FADE = 500, RISE_STEP = 50;
   const SEA = [{p: [[-180, -85], [180, -85], [180, 84], [-180, 84]]}];
   const SHORT = {COD: 'DR Congo', USA: 'United States', GBR: 'United Kingdom', RUS: 'Russia'};
   const $ = id => document.getElementById(id);
@@ -53,7 +54,7 @@
     let active = null, playing = !reduce.matches, visible = false, onscreen = true, timer = null, stop = -1, started = performance.now(), rate = 0, counter = null, ready = null;
     let year = 2020, count = '';
     // Rise on arrival: every column grows from the ground once, then the layers stay still.
-    let risen = reduce.matches, riseStart = null, riseEnd = 0, riseFrame = null, frame = 0, fade = risen ? 1 : 0, labelled = [];
+    let risen = reduce.matches, riseClock = 0, riseLast = null, riseEnd = 0, riseFrame = null, frame = 0, fade = risen ? 1 : 0, labelled = [], drawn = 0;
     // Drawing resolution: a retina iPad or phone starts at 1.5 pixels per CSS pixel, and any
     // device steps down (to 1.5, then 1) if the map draws slower than about 40 frames a second.
     let pixels = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1), lastDraw = 0, gaps = [];
@@ -110,17 +111,22 @@
         new D.ScatterplotLayer({id: 'glow', data: rows, getPosition: d => [d.lon, d.lat], getRadius: d => Math.sqrt(d.em) * 150 * g(d), radiusUnits: 'meters', getFillColor: [...BURNED, 50], stroked: false, updateTriggers: {getRadius: frame}}),
         new D.ColumnLayer({id: 'burned', data: rows, diskResolution: 16, radius: 115000, extruded: true, pickable: hover, getPosition: d => [d.lon, d.lat], getElevation: d => d.burn * g(d), elevationScale: K, getFillColor: BURNED, material: {ambient: 0.6, diffuse: 0.5, shininess: 24}, updateTriggers: {getElevation: frame}}),
         new D.ColumnLayer({id: 'debris', data: rows, diskResolution: 16, radius: 115000, extruded: true, pickable: hover, getPosition: d => [d.lon, d.lat, d.burn * K * g(d)], getElevation: d => d.deb * g(d), elevationScale: K, getFillColor: DEBRIS, material: {ambient: 0.6, diffuse: 0.5, shininess: 24}, updateTriggers: {getPosition: frame, getElevation: frame}}),
-        new D.TextLayer({id: 'names', data: labels(), visible: risen || fade > 0, opacity: risen ? 1 : fade, getPosition: d => [d.lon, d.lat, d.em * K + 90000], getText: name, getSize: 13, fontFamily: 'Poppins, "Segoe UI", Arial, sans-serif', fontWeight: 600, getColor: [22, 39, 58], background: true, getBackgroundColor: [255, 255, 255, 235], backgroundPadding: [5, 2], getTextAnchor: 'middle', getAlignmentBaseline: 'bottom', characterSet: 'auto'})
+        new D.TextLayer({id: 'names', data: labels(), opacity: risen ? 1 : fade, getPosition: d => [d.lon, d.lat, d.em * K + 90000], getText: name, getSize: 13, fontFamily: 'Poppins, "Segoe UI", Arial, sans-serif', fontWeight: 600, getColor: [22, 39, 58], background: true, getBackgroundColor: [255, 255, 255, 235], backgroundPadding: [5, 2], getTextAnchor: 'middle', getAlignmentBaseline: 'bottom', characterSet: 'auto'})
       ];
     }
 
-    const easeOut = t => 1 - (1 - t) ** 3;
+    // Slow start and slow finish, so the growth itself is what you see.
+    const ease = t => t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
     function rise(now) {
       riseFrame = null;
       if (!deckgl || risen) return;
-      if (riseStart === null) riseStart = now;
-      const t = now - riseStart;
-      rows.forEach(r => { r.g = easeOut(Math.min(1, Math.max(0, (t - r.delay) / RISE_MS))); });
+      // Hold the columns flat until deck.gl has drawn once (its first frame builds the shaders
+      // and can take a third of a second), and advance at most RISE_STEP ms a frame, so a slow
+      // frame while the page loads pauses the rise instead of skipping part of it.
+      if (drawn && riseLast !== null) riseClock += Math.min(now - riseLast, RISE_STEP);
+      riseLast = drawn ? now : null;
+      const t = riseClock;
+      rows.forEach(r => { r.g = ease(Math.min(1, Math.max(0, (t - r.delay) / RISE_MS))); });
       fade = Math.min(1, Math.max(0, (t - riseEnd + 200) / LABEL_FADE));
       frame++;
       if (t >= riseEnd + LABEL_FADE) settle();
@@ -129,7 +135,10 @@
     function settle() {
       if (riseFrame !== null) cancelAnimationFrame(riseFrame);
       riseFrame = null; risen = true; fade = 1;
-      if (deckgl) deckgl.setProps({layers: layers()});
+      if (!deckgl) return;
+      deckgl.setProps({layers: layers()});
+      // The tour starts once the columns have settled (unless someone already started it).
+      if (stop === -1 && playing && visible) { clearTimeout(timer); timer = setTimeout(step, 900); }
     }
 
     // The callout follows the highlighted column. Page sizes are measured once (and on resize),
@@ -231,12 +240,12 @@
           touchAction: 'pan-y', eventRecognizerOptions: coarse ? {pan: {direction: 3}} : {}, useDevicePixels: pixels,
           getTooltip: hover ? (({object}) => object && object.em ? {html: `<b>${esc(name(object))}</b><br>${esc(mass(object.em))} a year, ${esc(ordinal(ranks.get(object.id)))} of ${total}`, className: 'home-tooltip'} : null) : null,
           onInteractionStateChange: s => { if ((s.isDragging || s.isRotating) && playing) setPlaying(false); },
-          onAfterRender: () => { watch(); place(); },
+          onAfterRender: () => { drawn++; watch(); place(); },
           onError: error => message('The 3D view could not start (' + (error?.message || 'WebGL error') + '). The Maps tab shows the same results.')
         });
         stage.classList.add('ready');
         if (!risen) riseFrame = requestAnimationFrame(rise);
-        if (playing) timer = setTimeout(step, risen ? 1800 : riseEnd + 900);
+        if (playing) { if (risen) timer = setTimeout(step, 1800); }  // otherwise settle() starts it
         else { active = stops[0]; if (active) { describe(active); deckgl.setProps({layers: layers()}); } }
       } catch (error) { message(error.message + ' The Maps tab shows the same results.'); }
     }

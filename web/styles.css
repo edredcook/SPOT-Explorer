@@ -471,12 +471,9 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .home-explore{padding:26px 2px 8px}
 .home-explore h2{font-size:20px;margin-bottom:14px}
 .home-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px}
-.home-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:17px 18px 18px;background:#fff;border:1px solid #c4ced9;border-radius:var(--radius);color:var(--ink);text-decoration:none;overflow:hidden}
+.home-card{position:relative;display:flex;align-items:center;min-height:88px;padding:24px 20px 20px;background:#fff;border:1px solid #c4ced9;border-radius:var(--radius);color:var(--ink);text-decoration:none;overflow:hidden;font-size:clamp(21px,1.8vw,27px);font-weight:700;line-height:1.15;letter-spacing:-.01em}
 .home-card:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--card)}
-.home-card b{font-size:17px}
-.home-card span{font-size:14px;color:var(--muted)}
 .home-card:hover{border-color:var(--ink)}
-.home-source{margin-top:16px}
 
 /* Narrow screens */
 @media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rel-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -529,5 +526,6 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .home-actions{order:7}
   .home-map-status{position:static;order:3;margin:0 16px;max-width:none}
   .home-counter b{font-size:24px}
+  .home-card{min-height:0;padding:20px 16px 14px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

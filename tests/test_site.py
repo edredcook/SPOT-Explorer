@@ -255,6 +255,19 @@ class HomeTests(unittest.TestCase):
         # deck.gl is served from the site itself, so scripts stay same-origin only.
         self.assertIn("script-src 'self';", response.headers['Content-Security-Policy'])
 
+    def test_release_details_appear_once_per_page(self):
+        # The page footer carries the citation, version and credits, so the home page has
+        # no source line of its own, the Data tab no second citation block, and the bar
+        # under the explorer hides its credit line on tabs that show the footer.
+        html = APP.test_client().get('/').get_data(as_text=True)
+        self.assertNotIn('home-source', html)
+        self.assertNotIn('Column height', html)
+        self.assertNotIn('id="cite-title"', html)
+        cards = re.findall(r'<a class="home-card"[^>]*>([^<]*)</a>', html)
+        self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data'])
+        css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
+        self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
+
     def test_outline_map_places_a_column_for_every_country(self):
         world = json.loads((ROOT / 'web' / 'assets' / 'home_world.json').read_text(encoding='utf-8'))
         labels = world['labels']
