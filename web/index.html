@@ -7,9 +7,12 @@
 <title>SPOT Explorer</title>
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/sankey.css">
+<link rel="stylesheet" href="/static/profile.css">
 <script src="/static/vendor/d3.v7.9.0.min.js" defer></script>
 <script src="/static/catalog.js" defer></script>
 <script src="/static/charts.js" defer></script>
+<script src="/static/sankey.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/map.js" defer></script>
 <script src="/static/profile.js" defer></script>
@@ -288,7 +291,7 @@
     <p>Masses are shown to the nearest tonne and rates and percentages to two decimal places. A small value shows as “&lt; 1” or “&lt; 0.01” rather than 0, so a known zero stays distinct. Downloads keep full precision.</p>
     <h3>Maps</h3>
     <p>All maps use one Web Mercator projection, so you can zoom from the world to a municipality. Areas far from the equator look larger than they are. Regional, national and municipal maps each show the release’s own values for that level; nothing is summed from the level below. Colours use the range of the places shown, on a log scale for masses and counts. Zero and unavailable are shown separately.</p>
-    <p>Municipal areas are the model’s native units, which are districts or counties in some countries. The 126 areas with no modelled population have no outputs. Boundaries are for display only and are not included in downloads; the underlying GADM-derived boundaries have <a href="https://gadm.org/license.html" target="_blank" rel="noopener">their own terms</a>. The optional street base map is © OpenStreetMap contributors © CARTO.</p>
+    <p>Municipal areas are the model’s native units, which are districts or counties in some countries. The 126 areas with no modelled population have no outputs. Boundaries are for display only and are not included in downloads; the underlying GADM-derived boundaries have <a href="https://gadm.org/license.html" target="_blank" rel="noopener">their own terms</a>. The optional street base map and place names are Esri Light Gray Canvas tiles, powered by Esri (sources: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community).</p>
     <h3>Relationships</h3>
     <p>Relationships compare countries in one modelled year. They show patterns, not trends over time or causes. Income categories are the labels supplied with the release.</p>
     <h3>Scope</h3>

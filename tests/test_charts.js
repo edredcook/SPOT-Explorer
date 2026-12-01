@@ -57,6 +57,10 @@ test('popup mini charts read the release’s own percentage outputs', () => {
   const html = K.emissionMix(outputs);
   assert.match(html, /Debris/); assert.match(html, /Uncollected waste/);
   assert.doesNotMatch(html, /NaN|undefined/);
+  // Shares show one decimal place.
+  assert.doesNotMatch(html, /(>|: )\d+\.\d{2,}%/);
+  const one = K.emissionMix({plas_debris_em_pct_em: 17.649, plas_burn_em_pct_em: 82.351});
+  assert.match(one, /<b>17\.6%<\/b>/); assert.match(one, /<b>82\.4%<\/b>/);
 });
 
 test('the material flows list destinations from best to worst, recycling first and debris last', () => {
