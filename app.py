@@ -15,6 +15,7 @@ from spot_auth import register_auth
 from municipal_api import register_municipal
 from site_api import register_site
 from downloads import register_downloads
+from world_bank import BASIS, SCHEME as WB_SCHEME, add_world_bank_regions, basis as wb_basis
 
 BASE = Path(__file__).resolve().parent
 FAMILIES = ('processes', 'coefficients', 'outputs')
@@ -24,6 +25,9 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     app = Flask(__name__, static_folder=str(BASE / 'web'), static_url_path='/static')
     bundle_path = Path(data_path) if data_path else BASE / 'data' / 'results.json'
     bundle = json.loads(bundle_path.read_text(encoding='utf-8'))
+    # World Bank regions are not in the release; their means are calculated
+    # from the released country means (see world_bank.py).
+    add_world_bank_regions(bundle)
     entities = {row['id']: row for row in bundle['entities']}
     groups = {row['id']: row for row in bundle.get('groups', [])}
     geography = {**entities, **groups}
@@ -180,12 +184,15 @@ def create_app(data_path: str | Path | None = None) -> Flask:
 
         Membership describes which display countries receive a group's colour;
         it is not a numerical aggregation or an allocation of the group total.
+        World Bank regions are the exception: they are not in the release, so
+        their rows carry means calculated from their countries
+        (``calculated: true``) and no other statistic.
         """
         args({'scheme', 'statistic'})
         scheme_fields = {'UN Region': 'region', 'UN Subregion': 'subregion',
                          'UN Intermediate region': 'intermediate_region',
                          'OECD region': 'oecd', 'Income category': 'income',
-                         'World': None}
+                         'World': None, WB_SCHEME: 'wb_region'}
         scheme = request.args.get('scheme', 'UN Region')
         statistic = request.args.get('statistic', 'Mean')
         if scheme not in scheme_fields:
@@ -220,19 +227,23 @@ def create_app(data_path: str | Path | None = None) -> Flask:
         stream = io.StringIO(newline='')
         writer = csv.writer(stream, lineterminator='\r\n')
         writer.writerow(['release', 'model_year', 'entity_id', 'entity_name', 'family',
-                         'metric_id', 'metric_name', 'statistic', 'value', 'unit'])
+                         'metric_id', 'metric_name', 'statistic', 'value', 'unit', 'value_basis'])
         for key in selected:
             results = values_for(key)
             for fam in FAMILIES if family == 'all' else (family,):
                 for mid in results[fam] if metric == 'all' else (metric,):
                     definition = metrics[(fam, mid)]
+                    calculated = geography[key].get('calculated')
                     for stat in statistics if statistic == 'all' else (statistic,):
                         value = results[fam][mid].get(stat)
+                        note = ('released' if not calculated else
+                                BASIS[wb_basis(definition)] if stat == 'Mean' else
+                                'not calculated: needs the model draws')
                         writer.writerow([bundle['release'].get('model_version', bundle['release'].get('version', 'V1.4.1-G-0426')),
                                          bundle['release'].get('model_year', 2020), key, geography[key]['name'], fam,
                                          mid, definition.get('name', mid), stat,
                                          '' if value is None else value,
-                                         definition.get('display_unit') or definition.get('unit', '')])
+                                         definition.get('display_unit') or definition.get('unit', ''), note])
         return Response('\ufeff' + stream.getvalue(), content_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': 'attachment; filename="SPOT_2020_selected_results.csv"'})
 

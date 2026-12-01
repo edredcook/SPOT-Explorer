@@ -34,7 +34,7 @@
         <details class="rel-more"><summary>More options</summary><div class="rel-more-grid">
           <label class="check"><input type="checkbox" id="rel-log-x" checked> Log scale across</label>
           <label class="check"><input type="checkbox" id="rel-log-y" checked> Log scale up</label>
-          <div class="control"><label for="rel-colour">Colour</label><select id="rel-colour"><option value="income">Income group</option><option value="region">UN region</option></select></div>
+          <div class="control"><label for="rel-colour">Colour</label><select id="rel-colour"><option value="income">Income group</option><option value="region">UN region</option><option value="wb_region">World Bank region</option></select></div>
           <div class="control"><label for="rel-size">Circle size</label><select id="rel-size"><option value="equal">All the same</option><option value="plas_em">Plastic emissions</option><option value="population">Population</option></select></div>
           <div class="control"><label for="rel-region">Region</label><select id="rel-region"><option value="all">All regions</option></select></div>
           <div class="control"><label for="rel-income">Income group</label><select id="rel-income"><option value="all">All income groups</option></select></div>
@@ -43,7 +43,7 @@
         <div class="rel-legend" id="rel-legend"></div>
         <div class="rel-plot" id="rel-plot" aria-busy="true"><div id="rel-tooltip" class="rel-tooltip" role="tooltip" hidden></div></div>
         <p id="rel-status" class="view-note" role="status" aria-live="polite">Loading…</p>
-        <details class="chart-data"><summary>Data <a id="rel-csv" class="download-link" href="#">Download CSV ↓</a></summary><div class="table-scroll"><table><thead><tr><th scope="col">Country / territory</th><th scope="col" class="number" id="rel-th-x"></th><th scope="col" class="number" id="rel-th-y"></th><th scope="col">Income group</th><th scope="col">Region</th></tr></thead><tbody id="rel-table"></tbody></table></div></details>
+        <details class="chart-data"><summary>Data <a id="rel-csv" class="download-link" href="#">Download CSV ↓</a></summary><div class="table-scroll"><table><thead><tr><th scope="col">Country / territory</th><th scope="col" class="number" id="rel-th-x"></th><th scope="col" class="number" id="rel-th-y"></th><th scope="col">Income group</th><th scope="col">UN region</th><th scope="col">World Bank region</th></tr></thead><tbody id="rel-table"></tbody></table></div></details>
       </div>`;
     const $ = id => root.querySelector('#' + id), plot = $('rel-plot'), tip = $('rel-tooltip');
 
@@ -62,7 +62,7 @@
     }
     fillOutputs($('rel-x-output')); fillOutputs($('rel-y-output')); syncAxes();
     const entities = options.entities;
-    [...new Set(entities.map(e => e.region))].filter(r => r && r !== 'NA').sort().forEach(r => $('rel-region').append(new Option(r, r)));
+    C.fillRegionFilter($('rel-region'), entities);
     ['LIC', 'LMC', 'UMC', 'HIC'].forEach(k => $('rel-income').append(new Option(C.INCOME[k], k)));
     [...entities].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => $('rel-find').append(new Option(e.name, e.id)));
     $('rel-preset').addEventListener('change', () => { const p = PRESETS[$('rel-preset').value]; s.preset = $('rel-preset').value; if (p) { s.x = [...p.x]; s.y = [...p.y]; s.logX = p.logX; s.logY = p.logY; } syncAxes(); refresh(); });
@@ -89,19 +89,20 @@
         if (revision !== s.revision) return;
         const yBy = new Map(yp.rows.map(r => [r.id, r])), sBy = sp ? new Map(sp.rows.map(r => [r.id, r.v.mean])) : null;
         s.xs = xs; s.ys = ys;
-        s.rows = xp.rows.map(r => ({id: r.id, name: r.name, income: r.income, region: r.region, population: r.population,
+        s.rows = xp.rows.map(r => ({id: r.id, name: r.name, income: r.income, region: r.region, wb_region: r.wb_region, population: r.population,
           x: C.statistics(r.v, xs, r.population).mean, y: C.statistics(yBy.get(r.id)?.v, ys, r.population).mean,
           size: s.size === 'population' ? r.population : sBy ? sBy.get(r.id) : null}));
         draw();
       } catch (error) { if (revision === s.revision) { $('rel-status').textContent = error.message; plot.setAttribute('aria-busy', 'false'); } }
     }
-    const colourOf = r => (s.colour === 'income' ? INCOME_COLOURS[r.income] : REGION_COLOURS[r.region]) || '#9aa3ad';
+    const colourOf = r => (s.colour === 'income' ? INCOME_COLOURS[r.income] : s.colour === 'wb_region' ? C.WB_COLOURS[r.wb_region] : REGION_COLOURS[r.region]) || '#9aa3ad';
     const axisName = (axis, spec) => C.output(axis[0]).label + ' (' + (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ', calculated' : '') + ')';
     function draw() {
       if (!s.xs || root.closest('[hidden]')) return;
-      const filtered = s.rows.filter(r => (s.region === 'all' || r.region === s.region) && (s.income === 'all' || r.income === s.income));
+      const inRegion = C.regionFilter(s.region);
+      const filtered = s.rows.filter(r => inRegion(r) && (s.income === 'all' || r.income === s.income));
       const shown = filtered.filter(r => finite(r.x) && finite(r.y) && (!s.logX || r.x > 0) && (!s.logY || r.y > 0));
-      const keys = s.colour === 'income' ? Object.keys(INCOME_COLOURS).map(k => [C.INCOME[k], INCOME_COLOURS[k]]) : Object.entries(REGION_COLOURS);
+      const keys = s.colour === 'income' ? Object.keys(INCOME_COLOURS).map(k => [C.INCOME[k], INCOME_COLOURS[k]]) : s.colour === 'wb_region' ? Object.entries(C.WB_COLOURS) : Object.entries(REGION_COLOURS);
       $('rel-legend').innerHTML = keys.map(([label, colour]) => `<span><i style="background:${colour}"></i>${esc(label)}</span>`).join('') + (s.size !== 'equal' ? `<span class="muted">Circle area: ${s.size === 'population' ? 'population' : 'plastic emissions'}</span>` : '');
       const width = Math.min(900, Math.max(300, plot.clientWidth || 900)), height = Math.round(Math.min(560, Math.max(280, width * .62)));
       const left = 64, right = 20, top = 16, bottom = 52;
@@ -154,10 +155,10 @@
     let blobURL = null;
     function table(rows) {
       $('rel-th-x').textContent = axisName(s.x, s.xs); $('rel-th-y').textContent = axisName(s.y, s.ys);
-      $('rel-table').innerHTML = rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')).map(r => `<tr><th scope="row">${esc(r.name)}</th><td class="number">${esc(C.format(r.x, s.xs.kind))}</td><td class="number">${esc(C.format(r.y, s.ys.kind))}</td><td>${esc(C.INCOME[r.income] || r.income)}</td><td>${esc(r.region)}</td></tr>`).join('');
+      $('rel-table').innerHTML = rows.slice().sort((a, b) => a.name.localeCompare(b.name, 'en')).map(r => `<tr><th scope="row">${esc(r.name)}</th><td class="number">${esc(C.format(r.x, s.xs.kind))}</td><td class="number">${esc(C.format(r.y, s.ys.kind))}</td><td>${esc(C.INCOME[r.income] || r.income)}</td><td>${esc(r.region)}</td><td>${esc(r.wb_region || '')}</td></tr>`).join('');
       const q = v => v == null ? '' : '"' + String(v).replace(/"/g, '""') + '"';
-      const lines = [['release', 'model_year', 'entity_id', 'entity_name', 'x_output', 'x_unit', 'x_mean', 'y_output', 'y_unit', 'y_mean', 'income', 'region'],
-        ...rows.map(r => [release.version || '', release.model_year || 2020, r.id, r.name, s.x[0], s.xs.suffix + (s.xs.calculated ? ' (calculated)' : ''), r.x, s.y[0], s.ys.suffix + (s.ys.calculated ? ' (calculated)' : ''), r.y, r.income, r.region])];
+      const lines = [['release', 'model_year', 'entity_id', 'entity_name', 'x_output', 'x_unit', 'x_mean', 'y_output', 'y_unit', 'y_mean', 'income', 'region', 'wb_region'],
+        ...rows.map(r => [release.version || '', release.model_year || 2020, r.id, r.name, s.x[0], s.xs.suffix + (s.xs.calculated ? ' (calculated)' : ''), r.x, s.y[0], s.ys.suffix + (s.ys.calculated ? ' (calculated)' : ''), r.y, r.income, r.region, r.wb_region || ''])];
       if (blobURL) URL.revokeObjectURL(blobURL);
       blobURL = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(q).join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}));
       $('rel-csv').href = blobURL; $('rel-csv').download = `SPOT_2020_${s.x[0]}_${s.x[1]}_vs_${s.y[0]}_${s.y[1]}_means.csv`;

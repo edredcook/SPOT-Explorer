@@ -85,24 +85,26 @@
 
     // ---------- place panel ----------
     // Pick a kind of place (country, region, income group or the world), then
-    // the place. Countries can be narrowed by UN region and income group.
+    // the place. Countries can be narrowed by a UN or World Bank region and by
+    // income group.
     const select = $('profile-select'), filterRegion = $('profile-filter-region'), filterIncome = $('profile-filter-income'), schemeSelect = $('profile-scheme');
-    const SCHEMES = [['UN Region', 'UN regions'], ['UN Subregion', 'UN subregions'], ['UN Intermediate region', 'UN intermediate regions'], ['OECD region', 'OECD regions']];
+    const SCHEMES = [['UN Region', 'UN regions'], ['UN Subregion', 'UN subregions'], ['UN Intermediate region', 'UN intermediate regions'], ['OECD region', 'OECD regions'], [C.WB, 'World Bank regions']];
+    const SCHEME_FIELDS = {'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd', [C.WB]: 'wb_region'};
     const INCOME_ORDER = ['LIC', 'LMC', 'UMC', 'HIC'];
     const byName = (a, b) => a.name.localeCompare(b.name, 'en');
     const groupList = scheme => [...groups.values()].filter(g => g.scheme === scheme && g.name !== 'NA');
     const incomeGroups = groupList('Income category').sort((a, b) => INCOME_ORDER.indexOf(a.name) - INCOME_ORDER.indexOf(b.name));
     const fill = (el, items) => el.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
-    fill(filterRegion, [['all', 'All regions'], ...groupList('UN Region').sort(byName).map(g => [g.name, g.name])]);
+    C.fillRegionFilter(filterRegion, [...entities.values()]);
     fill(filterIncome, [['all', 'All incomes'], ...incomeGroups.map(g => [g.name, C.groupName(g)])]);
     fill(schemeSelect, SCHEMES.filter(([scheme]) => groupList(scheme).length));
     const levelOf = id => entities.has(id) ? 'country' : {World: 'world', 'Income category': 'income'}[groups.get(id)?.scheme] || 'region';
     const picker = {level: 'country', region: 'all', income: 'all', scheme: 'UN Subregion', lastCountry: null};
     function choices() {
-      if (picker.level === 'country') return [...entities.values()].filter(e => (picker.region === 'all' || e.region === picker.region) && (picker.income === 'all' || e.income === picker.income)).sort(byName).map(e => [e.id, e.name]);
+      if (picker.level === 'country') { const inRegion = C.regionFilter(picker.region); return [...entities.values()].filter(e => inRegion(e) && (picker.income === 'all' || e.income === picker.income)).sort(byName).map(e => [e.id, e.name]); }
       if (picker.level === 'income') return incomeGroups.map(g => [g.id, C.groupName(g)]);
       if (picker.level === 'world') return groupList('World').map(g => [g.id, C.groupName(g)]);
-      return groupList(picker.scheme).sort(byName).map(g => [g.id, C.groupName(g)]);
+      return groupList(picker.scheme).sort(byName).map(g => [g.id, C.groupName(g, true)]);
     }
     function syncPicker() {
       root.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.level === picker.level)));
@@ -119,7 +121,7 @@
       picker.level = levelOf(id);
       if (picker.level === 'country') {
         const e = entities.get(id); picker.lastCountry = id;
-        if (picker.region !== 'all' && e.region !== picker.region) picker.region = 'all';
+        if (!C.regionFilter(picker.region)(e)) picker.region = 'all';
         if (picker.income !== 'all' && e.income !== picker.income) picker.income = 'all';
       } else if (picker.level === 'region') picker.scheme = groups.get(id).scheme;
       syncPicker();
@@ -129,7 +131,7 @@
     // Switching kind keeps the context: a country's subregion or income group,
     // or the last country shown.
     function setLevel(level) {
-      const current = entities.get(s.id) || entities.get(picker.lastCountry), related = kind => current && [...groups.values()].find(g => kind === 'income' ? g.scheme === 'Income category' && g.name === current.income : g.scheme === picker.scheme && g.name === current[{'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd'}[picker.scheme]]);
+      const current = entities.get(s.id) || entities.get(picker.lastCountry), related = kind => current && [...groups.values()].find(g => kind === 'income' ? g.scheme === 'Income category' && g.name === current.income : g.scheme === picker.scheme && g.name === current[SCHEME_FIELDS[picker.scheme]]);
       const target = level === 'country' ? picker.lastCountry : level === 'world' ? groupList('World')[0]?.id : related(level)?.id;
       picker.level = level; syncPicker();
       if (target && choices().some(([id]) => id === target)) choose(target); else chooseFirst();
@@ -267,6 +269,11 @@
       if (world && world.id !== id) out.push(world.id);
       return out;
     }
+    // A country's World Bank region, for the links under its name.
+    function worldBankId(id) {
+      const e = entities.get(id);
+      return e?.wb_region ? [...groups.values()].find(g => g.scheme === C.WB && g.name === e.wb_region)?.id : null;
+    }
     async function drawSources() {
       const perPerson = s.basis === 'per_person', focus = place(s.id), revision = s.revision;
       $('sources-unit').textContent = (perPerson ? 'kg/person/year, calculated from released means' : 'Mean tonnes a year') + ' · ' + edition;
@@ -306,10 +313,14 @@
       const revision = ++s.revision; s.id = id; matchPicker(id);
       const p = place(id);
       $('profile-name').textContent = groups.has(id) ? C.groupName(p) : p.name;
-      // A country's subregion and income group are one click away.
+      // A country's subregion, World Bank region and income group are one click away.
       const link = gid => groups.has(gid) ? `<button type="button" class="link-button" data-place="${esc(gid)}">${esc(C.groupName(groups.get(gid)))}</button>` : '';
-      const related = entities.has(id) ? contextIds(id).filter(gid => groups.get(gid)?.scheme !== 'World').map(link) : [];
-      $('profile-context').innerHTML = [esc(entities.has(id) ? id : p.scheme), ...related, esc(edition)].filter(Boolean).join(' · ');
+      const relatedIds = entities.has(id) ? contextIds(id).filter(gid => groups.get(gid)?.scheme !== 'World') : [];
+      if (worldBankId(id)) relatedIds.splice(1, 0, worldBankId(id));
+      // A World Bank region is not in the release, so say how it was made.
+      const members = p.calculated ? [...entities.values()].filter(e => e.wb_region === p.name).length : 0;
+      const how = p.calculated ? `means calculated from its ${members} countries and territories, with no ranges <span style="white-space:nowrap">(<button type="button" class="link-button" data-open-methods data-methods-section="world-bank-regions">method</button>)</span>` : '';
+      $('profile-context').innerHTML = [esc(entities.has(id) ? id : p.scheme), how, ...relatedIds.map(link), esc(edition)].filter(Boolean).join(' · ');
       $('profile-map').textContent = entities.has(id) ? 'Show municipalities on the map' : 'Show on the map';
       $('profile-kpis').setAttribute('aria-busy', 'true');
       try {
