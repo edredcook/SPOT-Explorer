@@ -12,8 +12,10 @@
   const cite = () => 'Cite as: ' + (window.SPOTCitation?.short || 'SPOT MFA V1.4.1-G-0426, Zenodo, doi:10.5281/zenodo.22231994');
   const release = () => text(q('.release-version')) || 'V1.4.1-G-0426';
   const source = () => `Source: SPOT MFA ${release()} (Cottom, Cook and Velis 2026), modelled year 2020. SPOT Explorer, ${location.host}, CC BY 4.0.`;
-  // The edition ("2020 (SPOT V1.4.1-G-0426)") is left to the source line, so it is not said twice.
-  const caption = (...parts) => [...parts.map(p => sentence(String(p || '').replace(/\s*·?\s*\d{4} \(SPOT [^)]*\)\s*·?\s*/g, ' ').trim())), source()].filter(Boolean).join(' ');
+  // The edition ("2020 (SPOT V1.4.1-G-0426)", or the year alone that headings now
+  // carry) is left to the source line, so it is not said twice.
+  const noEdition = p => String(p || '').replace(/\s*·?\s*\d{4} \(SPOT [^)]*\)\s*·?\s*/g, ' ').replace(/\s*·\s*(?:19|20)\d{2}(?=\s*(?:·|$))/g, '').trim();
+  const caption = (...parts) => [...parts.map(p => sentence(noEdition(p))), source()].filter(Boolean).join(' ');
   const lower = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; // "Plastic waste" → "plastic waste", "MSW" stays
   const place = () => text(q('#profile-name')) || 'Country profile';
   const viewTitle = k => `${place()}: ${text(q(`#pv-${k} .view-heading h2`))}`;
