@@ -194,6 +194,19 @@ class PublicApiTests(unittest.TestCase):
             self.assertEqual(row["entity_id"], "IND")
             self.assertEqual(None if row["value"] == "" else float(row["value"]), source_value)
 
+    def test_download_files_are_named_after_the_place(self):
+        def disposition(path):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            return response.headers["Content-Disposition"]
+        self.assertIn('filename="SPOT_V1.4.1-G-0426_IND_results.csv"',
+                      disposition("/api/download?entities=IND&family=all&metric=all&statistic=all"))
+        self.assertIn('filename="SPOT_V1.4.1-G-0426_world-bank-region_south-asia_results.csv"',
+                      disposition("/api/download?entities=world-bank-region:south-asia&family=all&metric=all&statistic=all"))
+        self.assertIn('filename="SPOT_V1.4.1-G-0426_selected_results.csv"',
+                      disposition("/api/download?entities=IND,GBR&family=outputs&metric=plas_em&statistic=all"))
+        self.assertIn('filename="SPOT_V1.4.1-G-0426_GBR_snapshot.json"', disposition("/api/snapshot?entity=GBR"))
+
     def test_released_world_group_is_served_directly(self):
         profile = self.get_json("/api/profile?entity=world:world")
         self.assertEqual(profile["entity"]["id"], "world:world")

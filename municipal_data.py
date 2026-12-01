@@ -172,9 +172,13 @@ class MunicipalStore:
             if not self.available:
                 return {'available': False, 'message': 'Municipal data has not been prepared.'}
             source = self._index()
+            released = source.get('source_statistics', source['statistics'])
+            quartiles = self._quartile_index()
+            prepared = set(source['statistics']) | set(quartiles['statistics'] if quartiles else ())
             return {'available': True, 'schema': source['schema'], 'release': source['release'],
-                    'statistics': list(DISPLAY_STATISTICS), 'prepared_statistics': source['statistics'],
-                    'source_statistics': source.get('source_statistics', source['statistics']),
+                    'statistics': list(DISPLAY_STATISTICS),
+                    'prepared_statistics': [s for s in released if s in prepared],
+                    'source_statistics': released,
                     'metrics': source['metrics'], 'countries': source['countries'],
                     'unit_count': source['unit_count'], 'no_modelled_population_unit_count': source['no_modelled_population_unit_count'],
                     'empty_area_id': EMPTY_AREA_ID, 'sources': source['sources'],

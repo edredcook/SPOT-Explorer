@@ -102,6 +102,27 @@ class MunicipalExtractTests(unittest.TestCase):
         self.assertEqual(len(rows), len(metrics) * len(units))
         self.assertEqual({r['release'] for r in rows}, {'V1.4.1-G-0426'})
 
+    def test_municipal_csv_has_all_six_released_statistics(self):
+        response = self.client.get('/api/municipal/download?country=ABW')
+        self.assertIn('SPOT_V1.4.1-G-0426_ABW_municipal_results.csv', response.headers['Content-Disposition'])
+        reader = csv.DictReader(io.StringIO(response.get_data(as_text=True).lstrip('﻿')))
+        self.assertEqual(reader.fieldnames[-7:], ['mean', '5th_percentile', '25th_percentile', 'median',
+                                                  '75th_percentile', '95th_percentile', 'unit'])
+        rows = list(reader)
+        # Aruba is one municipality, so its values are the released national ones.
+        national = BUNDLE['national']['ABW']['outputs']
+        quartiles = APP.extensions['municipal_store']._quartile_index() is not None
+        columns = {'mean': 'Mean', '5th_percentile': '5th percentile', 'median': 'Median', '95th_percentile': '95th percentile'}
+        if quartiles:
+            columns.update({'25th_percentile': 'Lower quartile', '75th_percentile': 'Upper quartile'})
+        for row in rows:
+            for column, statistic in columns.items():
+                released = national[row['metric_id']][statistic]
+                if released is None:
+                    self.assertEqual(row[column], '')
+                else:
+                    self.assertAlmostEqual(float(row[column]), released, delta=1e-9 * max(1, abs(released)))
+
     def test_municipal_unit_validates_ids(self):
         self.assertEqual(self.client.get('/api/municipal/unit?id=XXX.1').status_code, 400)
         self.assertEqual(self.client.get('/api/municipal/download?country=XXX').status_code, 400)
@@ -233,6 +254,19 @@ class HomeTests(unittest.TestCase):
             self.assertEqual(client.get(asset).status_code, 200, asset)
         # deck.gl is served from the site itself, so scripts stay same-origin only.
         self.assertIn("script-src 'self';", response.headers['Content-Security-Policy'])
+
+    def test_release_details_appear_once_per_page(self):
+        # The page footer carries the citation, version and credits, so the home page has
+        # no source line of its own, the Data tab no second citation block, and the bar
+        # under the explorer hides its credit line on tabs that show the footer.
+        html = APP.test_client().get('/').get_data(as_text=True)
+        self.assertNotIn('home-source', html)
+        self.assertNotIn('Column height', html)
+        self.assertNotIn('id="cite-title"', html)
+        cards = re.findall(r'<a class="home-card"[^>]*>([^<]*)</a>', html)
+        self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data'])
+        css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
+        self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
 
     def test_outline_map_places_a_column_for_every_country(self):
         world = json.loads((ROOT / 'web' / 'assets' / 'home_world.json').read_text(encoding='utf-8'))

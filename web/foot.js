@@ -44,8 +44,10 @@
     btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy citation'));
   }
 
-  // The thin bar under the explorer: the release version and year (shown here,
-  // not by the titles), who made it, the licence, and Share this page.
+  // The thin bar under the explorer: Share this page, plus the release version and
+  // year (shown here, not by the titles), the licence and the illustrator on Maps
+  // and Compare. site.css hides that credit line on tabs with the full footer, so
+  // each piece of it appears once on every page.
   function renderBar(b) {
     b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, results for 2020, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
         <span>Illustrations by <a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a></span>

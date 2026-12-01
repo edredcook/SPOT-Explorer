@@ -25,6 +25,9 @@ SCHEMES = {'UN Region': 'region', 'UN Subregion': 'subregion',
 ENTITY_FIELDS = ('id', 'name', 'population', 'rural_share', 'income', 'region',
                  'subregion', 'intermediate_region', 'oecd', 'wb_region')
 FAMILIES = ('outputs', 'processes', 'coefficients')
+# Municipal CSV column -> key in the municipal store's values.
+MUNICIPAL_CSV_STATISTICS = {'mean': 'mean', '5th_percentile': 'low', '25th_percentile': 'q1', 'median': 'median',
+                            '75th_percentile': 'q3', '95th_percentile': 'high'}
 
 
 def _released(source, calculated=False):
@@ -190,9 +193,12 @@ def register_site(app, bundle):
             stream = io.StringIO(newline='')
             writer = csv.writer(stream, lineterminator='\r\n')
             stream.write('﻿')
+            # The release's six statistics, in the release's order. The 25th
+            # and 75th percentiles (the release's lower and upper quartiles)
+            # come from data/municipal_quartiles and stay blank without it.
             writer.writerow(['release', 'model_year', 'source_doi', 'country_id', 'municipality_id',
                              'municipality_name', 'admin_1', 'population', 'model_status', 'metric_id',
-                             'metric_name', 'mean', 'median', '5th_percentile', '95th_percentile', 'unit'])
+                             'metric_name', *MUNICIPAL_CSV_STATISTICS, 'unit'])
             for metric in ids:
                 payload = store.country(country, [metric], 'Mean')
                 for row in payload['rows']:
@@ -200,7 +206,7 @@ def register_site(app, bundle):
                     writer.writerow([version, year, doi, country, row['id'], row['name'],
                                      (row.get('admin_names') or [None])[0] or '', row.get('population'),
                                      row.get('status'), metric, names[metric],
-                                     *['' if v[k] is None else v[k] for k in ('mean', 'median', 'low', 'high')],
+                                     *['' if v.get(k) is None else v[k] for k in MUNICIPAL_CSV_STATISTICS.values()],
                                      units[metric]])
                 yield stream.getvalue()
                 stream.seek(0)

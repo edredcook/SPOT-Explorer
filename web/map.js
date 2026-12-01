@@ -53,13 +53,19 @@
     let best = null;
     for (const f of fits) if (!best || f.cam.scale > best.cam.scale) best = f;
     // A view held to the top of the frame (the world) keeps its top edge there
-    // when that costs at most a tenth of its size, rather than dropping below
-    // the tools and showing the Arctic it was cut to leave out.
+    // when that costs at most 15% of its size, rather than dropping below the
+    // tools and showing the Arctic it was cut to leave out.
     if (best && align === 'top') {
-      const floor = .9 * best.cam.scale;
+      const floor = .85 * best.cam.scale;
       for (const f of fits) if (f.cam.scale >= floor && (f.pad.top < best.pad.top || f.pad.top === best.pad.top && f.cam.scale > best.cam.scale)) best = f;
     }
     return best ? best.cam : fitBounds(bounds, width, height, padding, align);
+  }
+  // The frame height that holds the world view exactly at this width, with the
+  // tools where they are, so no empty ocean is left above or below it.
+  function worldHeight(width, boxes = []) {
+    const cam = fitClear(WORLD, width, width * 2, 8, boxes, 8, 'top');
+    return cam ? Math.ceil(cam.ty + cam.scale * mercatorY(WORLD[1]) + 8) : null;
   }
   function cameraOf(base, t) { return {scale: base.scale * t.k, tx: base.tx * t.k + t.x, ty: base.ty * t.k + t.y}; }
   function transformFor(base, cam) { const k = cam.scale / base.scale; return {k, x: cam.tx - base.tx * k, y: cam.ty - base.ty * k}; }
@@ -260,7 +266,20 @@
     function statsOf(row) { return row ? row.stats : null; }
 
     // ---------- camera ----------
+    // At the world and country levels the frame takes the world view's shape,
+    // so no empty ocean is left under South America; any spare height goes
+    // below the key. At the municipal level it fills the space, as a country
+    // can be tall. Returns whether the frame changed.
+    function shape() {
+      if (!stage) return false;
+      const fit = s.level !== 'municipal', was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
+      stage.classList.toggle('is-world-shaped', fit);
+      const h = fit && chart.clientWidth ? worldHeight(chart.clientWidth, overlays()) : null;
+      if (h) stage.style.setProperty('--world-height', h + 'px');
+      return was !== fit || (h ? h + 'px' : last) !== last;
+    }
     function measure() {
+      shape();
       const w = Math.max(1, chart.clientWidth), h = Math.max(1, chart.clientHeight), changed = w !== width || h !== height;
       width = w; height = h; base = fitBounds(WORLD, width, height, 8) || {scale: width / TAU, tx: width / 2, ty: height / 2};
       return changed;
@@ -1085,6 +1104,8 @@
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
       layersPanel();
+      // Going into or out of the municipal level changes the frame's shape.
+      if (shape() && svg) applySize();
     }
     function updateButtons() {
       $('map-back').disabled = !s.history.length;
@@ -1191,12 +1212,7 @@
       let resizeTimer;
       // A new size keeps the camera, unless the view is still a fitted place:
       // then the place is fitted again, clear of the legend at its new size.
-      const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {
-        if (!chart.clientWidth || !chart.clientHeight) return;
-        const before = camera();
-        if (measure()) { zoom?.scaleExtent([minK, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update(); }
-        refit(true);
-      }, 100); };
+      const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applySize, 100); };
       if (window.ResizeObserver) { const watch = new ResizeObserver(onResize); watch.observe(chart); if ($('map-legend')) watch.observe($('map-legend')); } else window.addEventListener('resize', onResize);
       // On phones the tools run along the top of the map.
       const narrow = window.matchMedia?.('(max-width: 600px)'), orient = () => stage?.querySelector('.map-tools')?.setAttribute('aria-orientation', narrow?.matches ? 'horizontal' : 'vertical');
@@ -1218,9 +1234,22 @@
     }).catch(() => status('The map outlines could not be loaded. Values remain available in the Data tab.', true));
     refresh();
 
+    // A new size keeps the camera, unless the view is still a fitted place.
+    function applySize() {
+      if (!chart.clientWidth || !chart.clientHeight) return;
+      const before = camera();
+      if (measure()) {
+        zoom?.scaleExtent([minK, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update();
+        // The last fitted view was relative to the old frame, so compare the
+        // new fit with where the camera is now.
+        if (fitted) fitted.view = null;
+      }
+      refit(true);
+    }
     function ensureSize() {
       if (chart.clientWidth && chart.clientHeight && (chart.clientWidth !== width || chart.clientHeight !== height)) {
         measure(); zoom?.scaleExtent([minK, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
+        if (fitted) fitted.view = null;
       }
       refit(true);
     }
@@ -1242,7 +1271,7 @@
     };
   }
 
-  const api = {WORLD, create, fitBounds, fitClear, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

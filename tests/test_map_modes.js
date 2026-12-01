@@ -136,6 +136,21 @@ test('the world view runs from just above Alaska to just below Cape Horn and sit
   assert.deepEqual(map.fitClear(map.WORLD, W, H, 8, [legend, tools]), map.fitClear(map.WORLD, W, H, 8, [legend, tools], 8, 'middle'));
 });
 
+test('the map frame takes the world\'s height, so no empty sea is left under South America', () => {
+  const south = map.WORLD[1], tools = w => ({x0: w - 56, x1: w - 10, y0: 10, y1: 314});
+  const bottom = (cam, lat) => d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty])([0, lat])[1];
+  for (const w of [1012, 764, 1161, 1566]) {
+    const h = map.worldHeight(w, [tools(w)]);
+    assert.ok(h > w / 2.3 && h < w / 1.8, `about the band's 2:1 shape at ${w}px (got ${h})`);
+    // Fitted into that frame, Cape Horn's latitude ends on the bottom padding.
+    const cam = map.fitClear(map.WORLD, w, h, 8, [tools(w)], 8, 'top');
+    assert.ok(Math.abs(h - 8 - bottom(cam, south)) <= 1, `no spare sea at ${w}px`);
+  }
+  // On a phone the tools run along the top, so the world sits under them.
+  const phone = map.worldHeight(334, [{x0: 54, x1: 326, y0: 8, y1: 50}]);
+  assert.ok(phone > 334 / 2.05 && phone < 334 / 2.05 + 70);
+});
+
 test('zoom transforms and cameras convert both ways without drift', () => {
   const base = map.fitBounds([-180, -56, 180, 78], 1000, 600, 8);
   const t = {k: 37.5, x: -1234.5, y: 456.25}, cam = map.cameraOf(base, t), back = map.transformFor(base, cam);
