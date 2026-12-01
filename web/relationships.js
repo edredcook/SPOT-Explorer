@@ -137,7 +137,7 @@
       if (sel) {
         const g = svg.append('g').attr('transform', `translate(${x(sel.x)},${y(sel.y)})`).attr('pointer-events', 'none');
         g.append('circle').attr('r', radius(sel) + 3).attr('class', 'rel-ring');
-        g.append('text').attr('x', x(sel.x) > width * .7 ? -8 : 8).attr('y', -8).attr('text-anchor', x(sel.x) > width * .7 ? 'end' : 'start').attr('class', 'rel-label').text(sel.name);
+        g.append('text').attr('x', x(sel.x) > width * .7 ? -8 : 8).attr('y', -8).attr('text-anchor', x(sel.x) > width * .7 ? 'end' : 'start').attr('class', 'rel-label').text(C.shortName(sel.name));
       }
       plot.setAttribute('aria-busy', 'false');
       table(filtered);

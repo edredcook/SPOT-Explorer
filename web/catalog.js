@@ -150,6 +150,17 @@
     if (group.name === 'NA') return 'Not assigned (' + group.scheme + ')';
     return group.name;
   }
+  // Shorter names for chart labels, only where the released name is long
+  // enough to crowd a chart's label column. Tooltips, popups, data tables and
+  // downloads keep the released name.
+  const SHORT_NAMES = {
+    'Democratic Republic of the Congo': 'Dem. Rep. Congo',
+    'Saint Vincent and the Grenadines': 'St Vincent & Grenadines',
+    'Bonaire, Sint Eustatius and Saba': 'Caribbean Netherlands',
+    'Latin America and the Caribbean': 'Latin America & Caribbean',
+    'Middle East and North Africa': 'Middle East & North Africa',
+  };
+  const shortName = name => SHORT_NAMES[name] || name;
   function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   // Competition ranks on means (1, 1, 3); unavailable values are not ranked.
   function ranks(rows, value) {
@@ -174,7 +185,7 @@
   ];
 
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
-    statistics, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, INCOME, BRAND, RAMP, ZERO, MISSING, SOURCES, finite};
+    statistics, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME, BRAND, RAMP, ZERO, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

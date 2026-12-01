@@ -75,3 +75,16 @@ test('income groups and unassigned groups have readable names', () => {
   assert.equal(C.groupName({scheme: 'UN Region', name: 'NA'}), 'Not assigned (UN Region)');
   assert.equal(C.groupName({scheme: 'UN Region', name: 'Asia'}), 'Asia');
 });
+
+test('short chart names cover released names only, and are shorter', () => {
+  const groups = Array.isArray(data.groups) ? data.groups : Object.values(data.groups);
+  const released = new Set([...data.entities.map(e => e.name), ...groups.map(g => g.name)]);
+  for (const [full, short] of Object.entries(C.SHORT_NAMES)) {
+    assert.ok(released.has(full), `${full} is a released name`);
+    assert.ok(short.length < full.length && short.length <= 26, short);
+  }
+  assert.equal(C.shortName('Democratic Republic of the Congo'), 'Dem. Rep. Congo');
+  assert.equal(C.shortName('India'), 'India');
+  const longest = Math.max(...[...released].map(n => C.shortName(n).length));
+  assert.ok(longest <= 26, `longest chart label is ${longest} characters`);
+});
