@@ -23,7 +23,7 @@ class RegionalTests(unittest.TestCase):
                 response = self.client.get('/api/spatial/groups', query_string={'scheme': scheme, 'statistic': stat})
                 self.assertEqual(response.status_code, 200)
                 payload = response.get_json()
-                self.assertEqual(set(payload['schemes']), schemes)
+                self.assertEqual(set(payload['schemes']), schemes | {'World Bank region'})
                 members = []
                 for row in payload['rows']:
                     members.extend(row['members'])

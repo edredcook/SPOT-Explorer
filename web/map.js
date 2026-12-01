@@ -1,7 +1,8 @@
 'use strict';
 // The Maps tab: one Web Mercator map from the world down to municipalities.
 // Regional, national and municipal values are each the release's own values
-// for that level; nothing on the map is summed from the level below.
+// for that level. The one exception is the World Bank regions, which the
+// release does not have: the server sums their means from their countries.
 (function () {
   const RAD = Math.PI / 180, TAU = 2 * Math.PI;
   const finite = v => typeof v === 'number' && Number.isFinite(v);
@@ -13,7 +14,7 @@
   const WORLD = [-180, -57, 180, 72];
   // Antarctica has no SPOT values and no permanent population, so it is not drawn.
   const NOT_DRAWN = {iso: 'ATA', name: 'Antarctica'};
-  const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World'];
+  const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World', 'World Bank region'];
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Debris and burning pies', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
@@ -732,6 +733,7 @@
     function notes(spec) {
       const parts = [];
       if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
+      if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
       if (s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
       if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
       return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
@@ -740,6 +742,7 @@
     // ---------- popup ----------
     function statsTable(stats, spec) {
       const cell = v => esc(finite(v) ? C.format(v, spec.kind) : '–');
+      if (stats.region) return '<p class="popup-note">' + esc(C.REGION_NOTE) + '</p>';
       if (stats.calculated) return '<p class="popup-note">Calculated from the released mean and population. The release has no percentiles for this unit.</p>';
       // The quartile columns appear only when the release has them (the
       // municipal extract does not).
