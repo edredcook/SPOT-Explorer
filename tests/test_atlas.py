@@ -38,7 +38,9 @@ class AtlasApiTests(unittest.TestCase):
                 self.assertEqual(len(data['rows']), 246)
                 self.assertEqual({r['id'] for r in data['rows']}, set(expected_metadata))
                 for row in data['rows']:
-                    self.assertEqual({k: v for k, v in row.items() if k != 'values'}, expected_metadata[row['id']])
+                    # The site adds each country's World Bank region to the released metadata.
+                    self.assertEqual({k: v for k, v in row.items() if k not in ('values', 'wb_region')}, expected_metadata[row['id']])
+                    self.assertTrue(row['wb_region'])
                     self.assertEqual(set(row['values']), expected_metric_ids)
                     for metric_id, values in row['values'].items():
                         source = BUNDLE['national'][row['id']]['outputs'][metric_id]

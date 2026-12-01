@@ -76,11 +76,42 @@ test('income groups and unassigned groups have readable names', () => {
   assert.equal(C.groupName({scheme: 'UN Region', name: 'Asia'}), 'Asia');
 });
 
+test('World Bank regions are named as such, except in lists headed by their scheme', () => {
+  const ssa = {scheme: 'World Bank region', name: 'Sub-Saharan Africa'};
+  assert.equal(C.groupName(ssa), 'Sub-Saharan Africa (World Bank)');
+  assert.equal(C.groupName(ssa, true), 'Sub-Saharan Africa');
+  assert.equal(C.groupName({scheme: 'UN Subregion', name: 'Sub-Saharan Africa'}), 'Sub-Saharan Africa');
+  assert.equal(C.shortName('Sub-Saharan Africa (World Bank)'), 'Sub-Saharan Africa (WB)');
+  assert.equal(C.shortName('Middle East, North Africa, Afghanistan & Pakistan (World Bank)'), 'MENA, Afg. & Pakistan (WB)');
+});
+
+test('World Bank region values keep the mean only and say why', () => {
+  const v = {mean: 10, p5: null, q1: null, median: null, q3: null, p95: null, calculated: true};
+  const mass = C.resolve('plas_em', 'mass', 'national'), perPerson = C.resolve('rigid', 'per_person', 'national');
+  const stats = C.statistics(v, mass, 1000);
+  assert.equal(stats.mean, 10); assert.equal(stats.median, null); assert.equal(stats.region, true); assert.equal(stats.calculated, true);
+  assert.equal(C.calculatedNote(stats), C.REGION_NOTE);
+  assert.equal(C.statistics(v, perPerson, 1000).mean, 10, 'calculated per person: mean × 1,000 ÷ population');
+  const released = C.statistics({mean: 1, p5: 0, q1: .5, median: 1, q3: 1.5, p95: 2}, mass, 1);
+  assert.equal(released.region, false); assert.equal(released.calculated, false); assert.equal(released.p95, 2);
+});
+
+test('region filters keep UN and World Bank regions with the same name apart', () => {
+  const sudan = {region: 'Africa', wb_region: 'Sub-Saharan Africa'}, india = {region: 'Asia', wb_region: 'South Asia'};
+  assert.equal(C.regionFilter('all')(sudan), true);
+  assert.equal(C.regionFilter('wb_region:Sub-Saharan Africa')(sudan), true);
+  assert.equal(C.regionFilter('region:Sub-Saharan Africa')(sudan), false);
+  assert.equal(C.regionFilter('region:Asia')(india), true);
+  assert.equal(C.regionFilter('wb_region:South Asia')(sudan), false);
+});
+
 test('short chart names cover released names only, and are shorter', () => {
   const groups = Array.isArray(data.groups) ? data.groups : Object.values(data.groups);
-  const released = new Set([...data.entities.map(e => e.name), ...groups.map(g => g.name)]);
+  const worldBank = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'world_bank_regions.json'), 'utf8')).regions
+    .map(r => C.groupName({scheme: C.WB, name: r.name}));
+  const released = new Set([...data.entities.map(e => e.name), ...groups.map(g => g.name), ...worldBank]);
   for (const [full, short] of Object.entries(C.SHORT_NAMES)) {
-    assert.ok(released.has(full), `${full} is a released name`);
+    assert.ok(released.has(full), `${full} is a released or World Bank region name`);
     assert.ok(short.length < full.length && short.length <= 26, short);
   }
   assert.equal(C.shortName('Democratic Republic of the Congo'), 'Dem. Rep. Congo');

@@ -124,7 +124,9 @@ class PublicApiTests(unittest.TestCase):
         metadata = self.get_json("/api/meta")
         self.assertEqual(metadata["release"], BUNDLE["release"])
         self.assertEqual(len(metadata["entities"]), 246)
-        self.assertEqual(len(metadata["groups"]), 54)
+        # 54 released groups, plus the seven calculated World Bank regions.
+        self.assertEqual(len([g for g in metadata["groups"] if not g.get("calculated")]), 54)
+        self.assertEqual(len([g for g in metadata["groups"] if g.get("calculated")]), 7)
         self.assertEqual(len(metadata["metrics"]), 203)
         for metric in metadata["metrics"]:
             self.assertTrue(metric["name"])
@@ -181,7 +183,8 @@ class PublicApiTests(unittest.TestCase):
     def test_full_country_csv_has_every_statistic_without_recalculation(self):
         rows = self.csv_rows("/api/download?entities=IND&family=all&metric=all&statistic=all")
         self.assertEqual(len(rows), 203 * 6)
-        self.assertEqual(set(rows[0]), {"release", "model_year", "entity_id", "entity_name", "family", "metric_id", "metric_name", "statistic", "value", "unit"})
+        self.assertEqual(set(rows[0]), {"release", "model_year", "entity_id", "entity_name", "family", "metric_id", "metric_name", "statistic", "value", "unit", "value_basis"})
+        self.assertEqual({row["value_basis"] for row in rows}, {"released"})
         keys = set()
         for row in rows:
             key = (row["family"], row["metric_id"], row["statistic"])
