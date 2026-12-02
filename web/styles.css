@@ -235,6 +235,81 @@ textarea{width:100%;resize:vertical}
 .map-attribution{flex:none;font-size:10px;line-height:1.35;color:#4b535c;background:#fff;padding:2px 12px 4px}
 .map-attribution:empty{display:none}
 
+/* Compare places (mapcompare.js). One labelled button by the title starts it;
+   the chosen places lift out of the map, the tray of chosen places sits under
+   the map (never over it), and the grid of cards takes the map's place. */
+.plot-heading .map-compare-open{margin-left:auto}
+.plot-heading .map-compare-open~.spot-bar{margin-left:0}
+.map-compare-open{align-self:center;display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 12px 4px 10px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap}
+.map-compare-open svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.map-compare-open:hover{background:#eef2f6}
+.map-compare-open[aria-pressed="true"]{background:var(--ink);color:#fff}
+.cmp-new{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1;background:var(--orange);color:var(--ink);border-radius:999px;padding:3px 7px}
+.map-compare-open.is-nudging{animation:cmp-nudge 1.6s ease-out .6s 3}
+@keyframes cmp-nudge{0%{box-shadow:0 0 0 0 rgba(248,148,28,.75)}70%{box-shadow:0 0 0 12px rgba(248,148,28,0)}100%{box-shadow:0 0 0 0 rgba(248,148,28,0)}}
+.map-countries{transition:opacity .3s}
+.map-countries.cmp-faded{opacity:.55}
+.cmp-lifts,.cmp-badges{pointer-events:none}
+.cmp-shadow{fill:rgba(22,39,58,.3)}
+.cmp-lift .cmp-shape{stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.cmp-lift{transform-box:fill-box;transform-origin:center}
+.cmp-lift.is-new{animation:cmp-pop .45s cubic-bezier(.3,1.7,.5,1)}
+@keyframes cmp-pop{from{transform:scale(.92)}}
+.cmp-badge circle{fill:var(--ink);stroke:#fff;stroke-width:2}
+.cmp-badge text{fill:#fff;font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+.cmp-tray{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 10px;background:#fff;border-top:1px solid #b6c6d4}
+.cmp-chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.cmp-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--line-strong);border-radius:999px;padding:2px 2px 2px 3px;font-size:13px;background:#fff}
+.cmp-chip i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.cmp-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cmp-chip button{flex:none;width:30px;height:30px;border:0;background:none;border-radius:50%;font-size:18px;line-height:1;color:var(--muted)}
+.cmp-chip button:hover{background:#eef2f6;color:var(--ink)}
+.cmp-tray-text{flex:1 1 200px;font-size:13px;color:var(--muted)}
+.cmp-tray-text:empty{display:none}
+.cmp-tray-text.is-note{color:var(--orange-ink);font-weight:500}
+.cmp-tray-end{margin-left:auto;display:flex;align-items:center;gap:12px}
+.cmp-tray .button{min-height:36px;padding:5px 16px}
+.cmp-tray .plain-button{font-size:13px}
+.map-main.is-comparing>:not(.cmp-grid):not(.sr-only){display:none}
+.cmp-grid{flex:1 1 auto;min-height:0;overflow:auto;margin:-2px -16px -12px;padding:2px 16px 16px}
+.cmp-grid-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 20px;margin-bottom:14px}
+.cmp-grid-intro{flex:1 1 320px;min-width:0}
+.cmp-grid-head h2{font-size:26px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.cmp-grid-head h2:focus{outline:none}
+.cmp-grid-sub{font-size:13px;color:var(--muted);margin-top:2px;max-width:64ch}
+.cmp-grid-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.cmp-grid-actions .button{min-height:34px;padding:5px 12px;font-size:13px}
+.cmp-grid-actions .plain-button{font-size:13px}
+.cmp-grid-save .spot-bar{margin:0}
+.cmp-cards{display:grid;gap:12px;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));max-width:calc(var(--cols,3) * 340px)}
+.cmp-card{position:relative;min-width:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px 12px;opacity:0;transition:opacity .45s}
+.cmp-grid.is-in .cmp-card{opacity:1}
+.cmp-card-body{opacity:0;transition:opacity .4s .05s}
+.cmp-grid.is-done .cmp-card-body{opacity:1}
+.cmp-sil{position:relative;height:120px}
+.cmp-sil svg{display:block;width:100%;height:100%}
+.cmp-grid:not(.is-done) .cmp-sil svg{visibility:hidden}
+.cmp-world{fill:#e3e8ee}
+.cmp-sil .cmp-shape{stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
+.cmp-sil .cmp-host{fill:#dfe6ed}
+.cmp-dot{fill:var(--ink);stroke:#fff;stroke-width:1.5}
+.cmp-num{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.cmp-remove{position:absolute;right:4px;top:4px;width:32px;height:32px;border:0;background:none;border-radius:6px;font-size:20px;line-height:1;color:var(--muted)}
+.cmp-remove:hover{background:#eef2f6;color:var(--ink)}
+.cmp-card h3{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.01em;margin-top:6px;overflow-wrap:anywhere}
+.cmp-sub{font-size:12px;color:var(--muted);line-height:1.4;margin:2px 0 8px}
+.cmp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:6px 4px;border-top:1px solid #e6ebf0;border-radius:4px}
+.cmp-row dt{font-size:12px;color:var(--muted);line-height:1.3}
+.cmp-row dd{margin:0}
+.cmp-value{font-weight:600;font-size:14px;line-height:1.3;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.cmp-viz{grid-column:1/-1}
+.cmp-bar{display:block;height:6px;background:#eef2f6;border-radius:3px;overflow:hidden}
+.cmp-bar i{display:block;height:100%;border-radius:3px;background:var(--c)}
+.cmp-range{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.cmp-row.is-lit{background:#fff4e2}
+.cmp-fly{position:fixed;left:0;top:0;width:100%;height:100%;z-index:40;pointer-events:none;overflow:visible}
+.cmp-fly path{stroke:var(--ink);stroke-width:1.2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+
 /* Country profile */
 /* The profile reads as a report page: white ground, a tinted header band,
    and cards coloured by waste stage with the flow diagram's own legend colours
@@ -503,6 +578,8 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .control-foot{grid-column:1/-1;flex-direction:row;align-items:center}
   .map-workspace .map-main{height:72vh;min-height:460px}
   .map-workspace .map-main:has(.map-stage.is-world-shaped){height:auto;min-height:0}
+  .map-workspace .map-main.is-comparing{height:auto;min-height:0}
+  .cmp-grid{overflow:visible}
   .sources-layout{grid-template-columns:minmax(0,1fr)}
   .rel-controls{grid-template-columns:minmax(0,1fr)}
   .source-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -520,6 +597,14 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .map-tool{width:34px;height:34px}
   .map-tool-gap{width:1px;height:auto;margin:4px 2px}
   .map-popover{top:56px;right:8px;left:8px;width:auto;max-width:none;max-height:calc(100% - 64px)}
+  .cmp-tray-end{flex:1 1 100%;justify-content:space-between}
+  .cmp-grid-head h2{font-size:22px}
+  .cmp-cards{gap:8px}
+  .cmp-card{padding:8px 10px 10px}
+  .cmp-sil{height:84px}
+  .cmp-card h3{font-size:16px;padding-right:22px}
+  .cmp-row{grid-template-columns:minmax(0,1fr);padding:5px 2px}
+  .cmp-value{text-align:left;white-space:normal}
   .app-identity button,.app-identity a{padding:5px 6px}
   .profile-head{padding:14px}
   .picker-row{flex-wrap:wrap}

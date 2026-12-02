@@ -88,7 +88,8 @@
   }
   // Same colours as the server renderer and legend: log1p scale on the
   // released value, exact zero cream, missing grey, units outside the
-  // selected area transparent. The selected unit gets a light orange tint.
+  // selected area transparent. The selected unit (or each unit in a Set of
+  // selected ids, such as places chosen to compare) gets a tint.
   function unitColour(value,maximum,ramp,rgb) {
     if(!finite(value))return MISSING;
     if(value===0)return ZERO;
@@ -105,7 +106,7 @@
       let colour=options.colour?options.colour(row):unitColour(options.value(row),options.maximum,ramp,options.d3.rgb);
       if(!colour)return;
       const tint=options.selectedColour||SELECTED;
-      if(id===options.selected)colour=colour.map((channel,i)=>Math.round(channel+(tint[i]-channel)*SELECTED_ALPHA));
+      if(options.selected instanceof Set?options.selected.has(id):id===options.selected)colour=colour.map((channel,i)=>Math.round(channel+(tint[i]-channel)*SELECTED_ALPHA));
       palette[index+1]=pack(...colour);
     });
     return palette;
