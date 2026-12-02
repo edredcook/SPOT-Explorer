@@ -196,6 +196,8 @@
     // view is fitted again when the map or its legend changes size.
     let fitted = {bounds: WORLD, padding: 8, align: 'top'}, minK = .8, firstFit = true;
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
+    // Compare places (mapcompare.js), once the map is built.
+    let cmp = null;
 
     // ---------- data ----------
     function valuesURL(level, metric) {
@@ -389,12 +391,14 @@
       applyRelative();
       paint();
       drawSymbols();
+      cmp?.draw();
     }
     function applyRelative() {
       if (!rendered || !root) return;
       const cam = camera(), k = cam.scale / rendered.scale;
       root.attr('transform', `translate(${cam.tx - rendered.tx * k},${cam.ty - rendered.ty * k}) scale(${k})`);
       symbolLayer.selectAll('g.map-symbol').attr('transform', d => `translate(${d.point[0]},${d.point[1]}) scale(${1 / k})`);
+      cmp?.relative();
     }
     function settle() {
       if (!rendered || !geometry) return;
@@ -619,6 +623,7 @@
         .classed('map-country-tiled', f => s.level === 'municipal' && f.properties?.spot_id === s.country && Boolean(s.tileset?.available))
         .classed('map-country-selected', f => isSelected(f.properties?.spot_id));
       paths.filter(f => isSelected(f.properties?.spot_id)).raise();
+      cmp?.paint();
     }
     function isSelected(id) {
       if (!id || !s.selected) return false;
@@ -778,7 +783,8 @@
       else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
       else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
       else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
-      const hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
+      let hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
+      if (cmp && !pinnedView) hint = cmp.hint(target, hint);
       const profileId = kind === 'municipality' ? target.country : target.id;
       const actions = pinnedView ? '<div class="popup-actions">' + (kind !== 'group' || groupsById.has(profileId) ? '<button type="button" class="popup-profile" data-profile="' + esc(profileId) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '') + '</div><div class="popup-charts" id="map-popup-charts"></div>' : '';
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
@@ -872,6 +878,8 @@
     function click(event) {
       if (event.defaultPrevented || !svg || s.loading) return;
       const target = targetAt(event);
+      // While places are being chosen to compare (or with Shift), a click picks.
+      if (cmp?.click(event, target)) return;
       if (target.kind === 'none') { unpin(); return; }
       if (target.kind === 'group') { drillGroup(target.id); return; }
       if (target.kind === 'country') {
@@ -1025,6 +1033,7 @@
         }
         s.loading = false; chart.setAttribute('aria-busy', s.level === 'municipal' && s.tileset?.available ? 'true' : 'false');
         titles(); legend(); refit(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
+        cmp?.refreshed();
         if (s.level === 'municipal' && s.tileset?.available) tiles?.update(); else chart.setAttribute('aria-busy', 'false');
       } catch (error) {
         if (revision !== s.revision) return;
@@ -1057,7 +1066,10 @@
       const bivariate = row => { const x = classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); if (x == null || y == null) return MUNICIPAL_MISSING; const c = d3.rgb(BIVARIATE[y][x]); return [c.r, c.g, c.b]; };
       const colour = s.style === 'bivariate' ? bivariate : symbolStyle() ? row => finite(row.stats.mean) ? MUNICIPAL_BASE : MUNICIPAL_MISSING : row => rgb(row.stats.mean);
       tileColour = colour; tones.clear();
-      tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour, selected: s.selected?.kind === 'municipality' ? s.selected.id : null, selectedColour: [31, 42, 68], d3}));
+      // Places chosen to compare are tinted like the selected municipality.
+      const one = s.selected?.kind === 'municipality' ? s.selected.id : null, picked = cmp?.municipalIds() || [];
+      const selected = picked.length ? new Set(one ? [...picked, one] : picked) : one;
+      tiles.setPalette(window.SPOTMunicipalTiles.unitPalette(s.tileset.ids, [...s.municipalRows.values()], {colour, selected, selectedColour: [31, 42, 68], d3}));
       if (s.selected?.kind !== 'municipality') tiles.setSelection(0);
     }
     function titles() {
@@ -1161,6 +1173,7 @@
       box.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
         const r = list[Number(button.dataset.i)];
         $('map-search-panel').hidden = true; $('map-tool-search').setAttribute('aria-expanded', 'false');
+        if (cmp?.search(r)) return;
         if (r.kind === 'country') chooseCountry(r.id); else if (r.kind === 'group') chooseGroup(r.id); else chooseMunicipality(r);
       }));
     }
@@ -1225,12 +1238,37 @@
     }
 
     populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
+    cmp = window.SPOTMapCompare?.create({
+      state: s, stage, chart, entities, groups: groupsById, year,
+      root: () => root, countryLayer: () => countryLayer,
+      path: () => rendered ? d3.geoPath(projection(rendered)) : null,
+      projection: () => rendered ? projection(rendered) : null,
+      liveProjection: () => base ? d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty]) : null,
+      zoomK: () => rendered ? camera().scale / rendered.scale : 1,
+      invert: (x, y) => invert(camera(), x, y),
+      features: featuresFor, allFeatures: () => geometry?.features || [], anchors: () => anchors, geometryReady: () => Boolean(geometry),
+      row: id => s.byId.get(id), fill: id => colourOf(s.byId.get(id)),
+      values: id => load(s.level, {family: 'outputs', id}),
+      async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
+      json, status, unpin, resize: () => ensureSize(), goTo, onCompareTab: options.onCompare,
+      repaintTiles() { paintTiles(); drawMunicipalSymbols(); },
+    }) || null;
+    // Opens a level for a comparison from a link, with the whole place in view.
+    function goTo(level, scheme, country) {
+      push(); unpin();
+      Object.assign(s, {level, focus: null, selected: null});
+      if (scheme) s.scheme = scheme;
+      if (level === 'municipal' && entities.has(country)) { s.country = country; s.selected = {kind: 'country', id: country, name: entities.get(country).name}; }
+      syncControls();
+      return refresh().then(() => flyTo(level === 'municipal' ? viewFor(s.municipal?.bounds || boundsForIds([s.country]) || WORLD) : worldView(), true));
+    }
     json('/static/assets/world_boundaries.geojson').then(data => {
       data.features = data.features.filter(f => f.properties?.iso_a3 !== NOT_DRAWN.iso);
       geometry = data; featuresById = new Map();
       for (const f of data.features) { const id = f.properties?.spot_id; if (!id) continue; if (!featuresById.has(id)) featuresById.set(id, []); featuresById.get(id).push(f); }
       anchors = entityAnchors(data, d3);
       drawCountries();
+      cmp?.ready();
     }).catch(() => status('The map outlines could not be loaded. Values remain available in the Data tab.', true));
     refresh();
 
@@ -1252,6 +1290,7 @@
         if (fitted) fitted.view = null;
       }
       refit(true);
+      cmp?.ready();
     }
     return {
       resize: ensureSize,

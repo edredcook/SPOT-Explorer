@@ -167,6 +167,7 @@
       state.views.relationships = window.SPOTRelationships.create({...common, onSelect: id => setEntity(id, 'relationships')});
       state.views.map = window.SPOTMap.create({...common, getEntity: () => state.entity,
         onSelect: id => setEntity(id, 'map'),
+        onCompare: ids => { state.views.compare?.setPlaces?.(ids); showTab('compare'); },
         onProfile: id => { setEntity(id, 'map'); state.views.profile.load(id); showTab('country'); }});
       state.views.profile.load(state.entity);
       state.views.relationships.select(state.entity);
