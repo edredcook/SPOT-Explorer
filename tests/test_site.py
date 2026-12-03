@@ -280,7 +280,7 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Column height', html)
         self.assertNotIn('id="cite-title"', html)
         cards = re.findall(r'<a class="home-card"[^>]*>([^<]*)</a>', html)
-        self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data'])
+        self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data', 'Globe'])
         css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
         self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
 
@@ -315,6 +315,67 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn("name: 'Debris'", page)
         self.assertNotIn('openly burned', (html + page).lower())
         self.assertNotIn('home-globe', client.get('/').get_data(as_text=True))
+
+    def test_globe_explorer_is_a_page_in_the_main_navigation(self):
+        # /globe: fires, litter, municipalities and illustrative facility layers on a
+        # globe. Same-origin scripts only, the release's own values from the API, and
+        # reachable from the main navigation, the home cards and the credits page.
+        client = APP.test_client()
+        response = client.get('/globe')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+        for asset in assets:
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        for asset in ('/static/vendor/three-0.128.0.min.js', '/static/globe-core.js', '/static/globe.js', '/static/globe.css', '/static/foot.js'):
+            self.assertIn(asset, assets)
+        self.assertNotIn('<script>', html)
+        self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
+        self.assertIn('data-art-credit="Litter and facility illustrations"', html)
+        self.assertIn('<a href="/globe" aria-current="page">Globe</a>', html)
+        # the facility sites are samples, and say so
+        self.assertIn('Illustrative samples', html)
+        self.assertIn('not real facilities', html)
+        for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'panel', 'mfind', 'o-muni', 'goto', 'card', 'burst'):
+            self.assertIn(f'id="{ident}"', html)
+        page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
+                     '/static/assets/globe/facility-drawings.png', '/static/assets/globe/sample-sites.json',
+                     '/static/assets/globe/looks/relief.jpg', '/static/assets/globe/looks/sea.jpg',
+                     '/static/assets/globe/looks/satellite.jpg', '/static/assets/globe/looks/night.jpg'):
+            self.assertIn(path, page)
+            self.assertEqual(client.get(path).status_code, 200, path)
+        self.assertIn("look: 'relief'", page)
+        self.assertIn('/api/municipal/globe?country=', page)
+        self.assertIn('setLook', (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8'))
+        self.assertNotIn('openly burned', (html + page).lower())
+        # navigation: a link beside the tabs (not inside the tablist), a home card and the credits page
+        home = client.get('/').get_data(as_text=True)
+        tablist = re.search(r'<nav id="app-tabs"[^>]*>(.*?)</nav>', home, re.S).group(1)
+        self.assertNotIn('/globe', tablist)
+        self.assertIn('<a class="app-tablink" href="/globe">Globe</a>', home)
+        self.assertIn('<a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>', home)
+        self.assertIn('<a href="/globe">Globe</a>', client.get('/credits').get_data(as_text=True))
+
+    def test_municipal_globe_gives_one_countrys_units(self):
+        client = APP.test_client()
+        response = client.get('/api/municipal/globe?country=NGA')
+        if response.status_code == 503:
+            self.skipTest('Municipal results are not prepared here.')
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload['columns'], ['id', 'name', 'area', 'population', 'plas_em', 'plas_burn_em', 'plas_debris_em',
+                                              'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col', 'lon', 'lat'])
+        self.assertTrue(payload['rows'])
+        for row in payload['rows']:
+            self.assertEqual(len(row), 12)
+            self.assertTrue(row[0].startswith('NGA.'))
+            self.assertIsNotNone(row[4])
+            if payload['positions'] and row[10] is not None:
+                self.assertTrue(-180 <= row[10] <= 180 and -90 <= row[11] <= 90)
+        self.assertEqual(payload['release']['version'], BUNDLE['release']['version'])
+        for bad in ('country=XXX', 'country=NGA&country=GHA', 'country=NGA&metric=plas_em', ''):
+            self.assertEqual(client.get('/api/municipal/globe?' + bad).status_code, 400, bad)
 
     def test_outline_map_places_a_column_for_every_country(self):
         world = json.loads((ROOT / 'web' / 'assets' / 'home_world.json').read_text(encoding='utf-8'))

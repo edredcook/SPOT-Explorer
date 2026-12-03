@@ -275,6 +275,41 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         response.add_etag()
         return response.make_conditional(request)
 
+    GLOBE_METRICS = ('plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col')
+    GLOBE_COLUMNS = ['id', 'name', 'area', 'population', *GLOBE_METRICS, 'lon', 'lat']
+
+    @app.get('/api/municipal/globe')
+    @handled
+    def municipal_globe():
+        # One country's municipalities for the globe page: names, six released means
+        # and each unit's label point (the same rounded points the maps use for
+        # circles). lon and lat are null when the geometry is not prepared. No
+        # boundary leaves the server.
+        for key in request.args:
+            if key != 'country' or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use the country selector once.')
+        country = request.args.get('country')
+        if country not in countries:
+            raise ValueError('Select a recognised country or territory.')
+        payload = store.country(country, list(GLOBE_METRICS), 'Mean')
+        matching_release(payload['release'])
+        try:
+            points = anchors.anchors(country)
+        except (FileNotFoundError, MunicipalDataError, OSError, ValueError):
+            points = {'available': False}
+        at = points.get('anchors', {}) if points.get('available') else {}
+        short = lambda v: None if v is None or not math.isfinite(v) else float(f'{v:.4g}')
+        rows = []
+        for row in payload['rows']:
+            values = [short(row['values'][metric]['mean']) for metric in GLOBE_METRICS]
+            if values[0] is None:
+                continue
+            lon, lat = at.get(row['id']) or (None, None)
+            rows.append([row['id'], row['name'], row['admin_names'][0] or '', round(row['population'] or 0),
+                         *values, lon, lat])
+        return compressed_json({'release': bundle['release'], 'country_id': country, 'statistic': 'Mean',
+                                'positions': bool(at), 'columns': GLOBE_COLUMNS, 'rows': rows})
+
     @app.get('/api/municipal/tiles/<token>/<country>/<any(units, borders):kind>/<int:z>/<int:x>/<int:y>.png')
     @handled
     def municipal_tile(token, country, kind, z, x, y):

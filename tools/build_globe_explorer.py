@@ -1,0 +1,251 @@
+"""Turn the globe-with-layers preview (artifact body) into the SPOT site's Globe page.
+
+Usage: python tools/build_globe_explorer.py PREVIEW_INDEX_HTML .
+
+Writes web/globe.html, web/globe.css and web/globe.js. The site's CSP allows only
+same-origin script files, so the inline script moves to a file; three.js and the
+shared globe core are served from /static; fonts are the site's own Poppins.
+Country figures come from the site's /api/values (the release itself), the world
+outline is the site's home_world.json, and municipalities load one country at a
+time from /api/municipal/globe, placed at the same label points the municipal
+maps use. Facility sites stay illustrative samples (web/assets/globe/sample-sites.json).
+"""
+import sys
+from pathlib import Path
+
+SRC = Path(sys.argv[1])
+REPO = Path(sys.argv[2])
+src = SRC.read_text(encoding='utf-8')
+LIVE = 'https://spot-explorer.onrender.com/'
+A = '/static/assets/globe/'
+
+
+def between(text, a, b):
+    i = text.index(a) + len(a)
+    return text[i:text.index(b, i)]
+
+
+def rep(text, a, b, n=1):
+    assert text.count(a) == n, (a[:90], text.count(a))
+    return text.replace(a, b)
+
+
+def cut(text, a, b):
+    """The span from a up to and including b."""
+    i = text.index(a)
+    return text[i:text.index(b, i) + len(b)]
+
+
+# ---------- CSS ----------
+css = between(src, '<style>\n', '</style>')
+fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
+css = '/* Globe explorer. Built from the globe-layers preview (project files) by tools/build_globe_explorer.py. */\n' + fonts + css
+css += '.art-credit+.art-credit{margin-top:-4px}\n.foot a{color:inherit}\n'
+
+# ---------- markup ----------
+body = src[src.index('</style>') + len('</style>'):src.index('<script src="https://cdnjs')].strip('\n')
+body = rep(body, f'href="{LIVE}" aria-label="SPOT Explorer home"><img src="spot-wordmark.png"', 'href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png"')
+body = rep(body, f'<div class="ident"><a href="{LIVE}#data">Cite</a>', '<div class="ident"><a href="/credits#cite">Cite</a>')
+body = rep(body, '<a href="#" aria-current="page">Globe</a>', '<a href="/globe" aria-current="page">Globe</a>')
+body = body.replace(f'href="{LIVE}', 'href="/')
+assert 'onrender.com' not in body
+body = rep(body, '<p class="what"><b>Globe page preview: waste facilities as layers</b><br>Fires, litter and shading are real 2020 results (V1.4.1-G-0426). Facility positions are samples, not real sites. Nothing on the live site has changed.</p>',
+           '<p class="what"><b>Globe explorer</b><br>Fires, litter, shading and municipalities are real 2020 results (V1.4.1-G-0426). Waste facilities are illustrative samples, not real sites.</p>')
+body = rep(body, 'aria-label="Preview settings"', 'aria-label="Globe settings"')
+# facilities: illustrative samples
+body = rep(body, '<h2>Waste facilities <span class="tag">Sample positions</span></h2>', '<h2>Waste facilities <span class="tag">Illustrative samples</span></h2>')
+body = rep(body, '<p class="note">Not real sites. Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how real data would look.</p>',
+           '<p class="note"><b>Illustrative only: these are not real facilities.</b> Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how a real facility map would look.</p>')
+# municipalities: real figures at the municipal maps' own label points, loaded per country
+body = rep(body, '<small id="m-note">Loading 50,576 municipalities…</small>', '<small id="m-note">Appear as you zoom in to a country</small>')
+body = rep(body, '<div class="find"><label for="mfind">Find a municipality</label><input id="mfind" type="search" autocomplete="off" placeholder="Type a name, e.g. Lagos" aria-controls="mfind-list">',
+           '<div class="find"><label for="mfind">Find a place</label><input id="mfind" type="search" autocomplete="off" placeholder="A country or municipality, e.g. Lagos" aria-controls="mfind-list">')
+note = cut(body, '<p class="note">Figures are SPOT\'s 2020 municipal results. Positions are approximate', '</p>')
+body = body.replace(note, '<p class="note">SPOT\'s 2020 municipal results (mean of model runs) for about 50,000 municipalities. Each dot sits at the middle of its municipality, the same point the <a href="/#maps">municipal maps</a> use. A country\'s dots load when you zoom in to it.</p>')
+# credit captions beneath her drawings, as elsewhere on the site
+body = rep(body, '<p class="art-credit">Litter and facility illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>. Four facilities from Fig. 1 of Cottom, Cook &amp; Velis (2024), Nature, CC BY 4.0</p>',
+           '<p class="art-credit" data-art-credit="Litter and facility illustrations"></p>\n    <p class="art-credit">Four facilities from Fig. 1 of <a href="https://doi.org/10.1038/s41586-024-07758-6">Cottom, Cook &amp; Velis (2024), <i>Nature</i></a>, CC BY 4.0</p>')
+notes = cut(body, '<section class="notes gut"', '</section>')
+body = body.replace(notes, '''<section class="notes gut" aria-label="About this page">
+  <div class="notes-in">
+    <div>
+      <h2>About the globe</h2>
+      <ul>
+        <li><b>Turn it and zoom in.</b> Drag the globe any way, flick it, twist it with two fingers, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. Arrow keys and + and &minus; work too.</li>
+        <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
+        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear as dots, coloured by kg emitted per person and sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
+        <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>The waste facilities are illustrative</h3>
+      <p>The incinerators, landfills, dumpsites, recycling and composting sites on this globe are <b>samples, not real facilities</b>. They show how a facility layer would look. Each country gets a rough number from its population, income group and SPOT emissions, and each site sits 5 to 40 km from one of its towns. There is no single open map of the world's waste facilities yet; possible sources include Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
+      <h3>Drawings</h3>
+      <p>Litter and facilities are drawn by Dr Angeliki Savvantoglou of Bear Bones Science. The incinerator, recycling shed, composting and anaerobic digestion plant and dumpsite come from Fig. 1 of Cottom, Cook &amp; Velis (2024), <i>Nature</i> (CC BY 4.0); the landfill is her "Landfill with water" scene.</p>
+    </div>
+  </div>
+</section>''')
+foot = cut(body, '<footer class="foot gut">', '</footer>')
+body = body.replace(foot, '''<footer class="foot gut">
+  <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
+  <span>Boundaries, lakes and rivers: Natural Earth; municipal points from GADM areas</span>
+  <span>Relief, sea floor, satellite and night images: NASA (Visible Earth, Blue Marble, Earth at Night)</span>
+  <a href="/credits">Credits and sources</a>
+</footer>''')
+
+html = '''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Globe · SPOT Explorer</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and illustrative waste facility layers.">
+<link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/globe.css">
+<script src="/static/vendor/three-0.128.0.min.js" defer></script>
+<script src="/static/globe-core.js" defer></script>
+<script src="/static/foot.js" defer></script>
+<script src="/static/globe.js" defer></script>
+</head>
+<body>
+''' + body + '\n</body>\n</html>\n'
+
+# ---------- script ----------
+js = between(src, '<script src="globe-core.js"></script>\n<script>\n', '</script>')
+js = rep(js, "const LIVE = 'https://spot-explorer.onrender.com/';\n", '')
+js = rep(js, "const profile = r => LIVE + '?entity=' + encodeURIComponent(r.id) + '#country';", "const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';")
+js = rep(js, "ART.src = 'facility-drawings.png';", f"ART.src = '{A}facility-drawings.png';")
+js = rep(js, "LITTER.src = 'litter-atlas.png';", f"LITTER.src = '{A}litter-atlas.png';")
+js = js.replace("loadImg('looks/", f"loadImg('{A}looks/")
+assert "'looks/" not in js
+js = rep(js, "place, water: 'water.json',", f"place, water: '/static/assets/map_water.json', atlas: '{A}litter-atlas.png',")
+# country figures from the site's API (the release's own values) and the site's world outline
+old_load = cut(js, "Promise.all(['countries.json', 'national.json', 'sample-sites.json']", '.then(([geo, rows, sites]) => {')
+js = js.replace(old_load, """// the site's own release values and world outline; facility sites are illustrative samples
+const getJSON = path => fetch(path, {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(r.status + ' for ' + path); return r.json(); });
+const values = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));
+// a rough area in square degrees (scaled by latitude), to pick a country's zoom
+const ringArea = ring => { let a = 0, la = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]); la += ring[i][1]; } return Math.abs(a / 2) * Math.cos(la / ring.length * Math.PI / 180); };
+const featArea = g => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).reduce((s, p) => s + ringArea(p[0]), 0);
+Promise.all([getJSON('/static/assets/home_world.json'), getJSON('""" + A + """sample-sites.json'), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values)]).then(([geo, sites, em, burned, debris, perCap, uncol, noCol]) => {
+  const fin = Number.isFinite, of = d => new Map(d.rows.map(r => [r.id, r.v])), B = of(burned), D = of(debris), P = of(perCap), U = of(uncol), N = of(noCol);
+  const mean = (m, id) => { const v = m.get(id); return v && fin(v.mean) ? v.mean : 0; };
+  const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
+    const at = geo.labels[r.id] || [];
+    return {id: r.id, name: r.name, pop: r.population, inc: r.income, reg: r.subregion, em: r.v.mean, lo: r.v.p5, hi: r.v.p95, burn: mean(B, r.id), deb: mean(D, r.id), pc: mean(P, r.id), unc: mean(U, r.id), nocol: mean(N, r.id), lon: fin(at[0]) ? at[0] : null, lat: fin(at[1]) ? at[1] : null};
+  });
+  // a few outline shapes (Antarctica, small islands, disputed areas) have no country id: give them one so they paint as land
+  geo.features.forEach((f, i) => { if (typeof f.properties.id !== 'string') f.properties.id = '_' + i; f.properties.a = featArea(f.geometry); });
+""")
+js = rep(js, "  const areas = new Map(geo.features.map(f => [f.properties.id, f.properties.a]));\n",
+         "  const areas = new Map(); geo.features.forEach(f => areas.set(f.properties.id, (areas.get(f.properties.id) || 0) + f.properties.a));\n")
+js = rep(js, "let FAC = null, ALL = [], curZoom = 1, MUNI = null, MSITES = [];", "let FAC = null, ALL = [], curZoom = 1;\nconst MLAY = new Map(); // country id -> {m: dot layer, sites} once its municipalities have loaded")
+js = rep(js, "if (MUNI) MUNI.edge(k === 'night' ? '#f4f1ea' : 'shade');", "MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade'));")
+js = rep(js, "const isMuni = hit => !!hit && hit.layer === MUNI;", "const isMuni = hit => !!hit && !!hit.layer && String(hit.layer.id).startsWith('muni:');")
+js = rep(js, "zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); },",
+         "zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); muniSoon(); },")
+js = rep(js, "  loadMuni();\n", "  muniSoon(); setInterval(muniWatch, 900);\n")
+warn = cut(js, "<p class=\"warn\">Figures are SPOT's 2020 results (mean of model runs). The dot's position is approximate", '</p>')
+js = js.replace(warn, "<p class=\"real\">SPOT's 2020 results (mean of model runs)${s.lon == null ? '. Its map point is not available here.' : '. The dot marks the middle of the municipality.'}</p>")
+muni = cut(js, "const nrm = t => String(t)", "document.addEventListener('click', e => { if (!e.target.closest('.find')) findList.hidden = true; });")
+js = js.replace(muni, r"""// one country's municipalities at a time, from the site's municipal results, placed at the municipal maps' label points
+const MNEED = new Set(), MFAIL = new Set();
+let mBusy = 0, mTimer = 0;
+const MCOLS = ['id', 'name', 'a1', 'pop', 'em', 'burn', 'deb', 'pc', 'cov', 'nocol', 'lon', 'lat'];
+function muniNote() {
+  const n = [...MLAY.values()].reduce((s, L) => s + L.shown, 0), k = [...MLAY.values()].filter(L => L.shown).length;
+  $('m-note').textContent = n ? n.toLocaleString('en-GB') + ' municipalities shown, in ' + k + (k === 1 ? ' country' : ' countries') : 'Appear as you zoom in to a country';
+}
+function loadCountry(iso) {
+  if (MLAY.has(iso)) return MLAY.get(iso).ready;
+  const L = {shown: 0, sites: [], m: null};
+  L.ready = getJSON('/api/municipal/globe?country=' + encodeURIComponent(iso)).then(d => {
+    const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
+    sites.sort((a, b) => (b.em || 0) - (a.em || 0));
+    L.sites = sites;
+    const placed = sites.filter(s => Number.isFinite(s.lon) && Number.isFinite(s.lat));
+    if (placed.length && api) {
+      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: S.muni});
+      L.m.pts.renderOrder = 7; L.shown = placed.length;
+    }
+    muniNote();
+    return L;
+  }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); throw e; });
+  MLAY.set(iso, L);
+  return L.ready;
+}
+// load the countries in view once zoomed in and settled, nearest the middle first, two at a time
+let mLast = '';
+function muniWatch() {
+  if (!api || !S.muni || curZoom < 2.2 || document.hidden || !rowsById) return;
+  const cv = $('globe-cv'), w = cv.clientWidth, h = cv.clientHeight, cx = w / 2, cy = h / 2, want = [];
+  rowsById.forEach(r => {
+    if (r.lon == null || MLAY.has(r.id) || MFAIL.has(r.id) || r.pop < 1000) return;
+    const p = api.project(api.ll(r.lon, r.lat), 1);
+    if (!p.front || p.x < -w * 0.35 || p.x > w * 1.35 || p.y < -h * 0.35 || p.y > h * 1.35) return;
+    want.push([Math.hypot(p.x - cx, p.y - cy), r.id]);
+  });
+  want.sort((a, b) => a[0] - b[0]);
+  // only once the view has held still for a moment, so flying across the world loads nothing on the way
+  const key = want.slice(0, 3).map(x => x[1]).join() + '@' + Math.round(curZoom * 4);
+  if (key !== mLast) { mLast = key; return; }
+  for (const [, iso] of want) {
+    if (mBusy >= 2) break;
+    mBusy++; loadCountry(iso).catch(() => {}).finally(() => { mBusy--; });
+  }
+}
+const muniSoon = () => { clearTimeout(mTimer); mTimer = setTimeout(muniWatch, 250); };
+$('o-muni').onchange = e => { S.muni = e.target.checked; MLAY.forEach(L => L.m && L.m.show(S.muni)); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
+const findIn = $('mfind'), findList = $('mfind-list');
+let found = [], findSeq = 0, findTimer = 0;
+function goCountry(iso) {
+  const r = rowsById.get(iso); if (!r || r.lon == null) return;
+  const z = Math.max(1.3, Math.min(5.5, 5.2 - 1.1 * Math.log10((areaOf(iso) || 10) + 1)));
+  closeCard(); selSite = null; api.highlight(null); api.flyTo(r.lon, r.lat, z); api.select(r.id); $('g-reset').hidden = false;
+  if ([...$('goto').options].some(o => o.value === iso)) $('goto').value = iso;
+}
+function goMuni(res) {
+  findList.hidden = true; findIn.value = res.name;
+  if (!S.muni) { S.muni = true; $('o-muni').checked = true; MLAY.forEach(L => L.m && L.m.show(true)); }
+  loadCountry(res.country).then(L => {
+    const s = L.sites.find(x => x.id === res.id);
+    if (!s) { goCountry(res.country); return; }
+    const i = L.m ? L.m.sites.indexOf(s) : -1, hit = {layer: L.m, i, site: s};
+    if (i >= 0) { selSite = hit; api.highlight(hit); api.flyTo(s.lon, s.lat, 14); }
+    else { selSite = null; api.highlight(null); const r = rowsById.get(res.country); if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4); }
+    api.select(res.country); muniCard(hit); $('g-reset').hidden = false;
+    $('goto').value = [...$('goto').options].some(o => o.value === res.country) ? res.country : '';
+  }).catch(() => goCountry(res.country));
+}
+findIn.oninput = () => {
+  clearTimeout(findTimer);
+  const q = findIn.value.trim();
+  if (q.length < 2) { findList.hidden = true; return; }
+  findTimer = setTimeout(() => {
+    const n = ++findSeq;
+    getJSON('/api/search?' + new URLSearchParams({q})).then(d => {
+      if (n !== findSeq) return;
+      found = d.results.filter(x => (x.kind === 'country' && rowsById.has(x.id)) || x.kind === 'municipality').slice(0, 10);
+      findList.innerHTML = found.length ? found.map((x, i) => x.kind === 'country'
+        ? `<li><button type="button" data-i="${i}">${esc(x.name)}<small>Country or territory</small></button></li>`
+        : `<li><button type="button" data-i="${i}">${esc(x.name)}<small>${esc(x.area ? x.area + ', ' : '')}${esc(x.country_name)}</small></button></li>`).join('')
+        : '<li><small style="padding:7px 8px;display:block">No place by that name</small></li>';
+      findList.hidden = false;
+    }).catch(() => { findList.innerHTML = '<li><small style="padding:7px 8px;display:block">Search is not available just now</small></li>'; findList.hidden = false; });
+  }, 220);
+};
+findList.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; const x = found[+b.dataset.i]; if (!x) return; if (x.kind === 'country') { findList.hidden = true; findIn.value = x.name; goCountry(x.id); } else goMuni(x); };
+findIn.onkeydown = e => { if (e.key === 'Enter') { const b = findList.querySelector('button[data-i]'); if (b) { e.preventDefault(); b.click(); } } if (e.key === 'Escape') findList.hidden = true; };
+document.addEventListener('click', e => { if (!e.target.closest('.find')) findList.hidden = true; });""")
+# Go to a country uses the summed outline areas
+js = rep(js, "  const areas = new Map(); geo.features.forEach(", "  const areas = AREAS; geo.features.forEach(")
+js = rep(js, "let FAC = null, ALL = [], curZoom = 1;\n", "let FAC = null, ALL = [], curZoom = 1;\nconst AREAS = new Map(), areaOf = id => AREAS.get(id);\n")
+js = "'use strict';\n// Globe explorer. Built from the globe-layers preview by tools/build_globe_explorer.py; the globe itself is the shared core (globe-core.js).\n" + js.strip('\n') + '\n'
+for gone in ('onrender.com', "'countries.json'", "'national.json'", "'municipal.json'", 'MUNI.', 'MSITES'):
+    assert gone not in js, gone
+
+(REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
+(REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
+(REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')
+print('ok', len(html), len(css), len(js))
