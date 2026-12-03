@@ -110,7 +110,8 @@ def create_app(data_path: str | Path | None = None) -> Flask:
         return send_from_directory(BASE / 'web', 'credits.html')
 
     # A trial homepage (turning globe with fires and litter) shown to colleagues for
-    # feedback. It sits beside the real homepage at / and is not linked from the site.
+    # feedback. It sits beside the real homepage at /, linked from the site menu as
+    # "New homepage (trial)".
     @app.get('/home-globe')
     def home_globe():
         return send_from_directory(BASE / 'web', 'home-globe.html')

@@ -28,6 +28,11 @@ def rep(text, a, b, n=1):
 css = between(src, '<style>\n', '</style>')
 fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
 css = '/* Homepage trial: globe, fire and litter. Built from the homepage-globe preview (project files). */\n' + fonts + css
+css += '''
+/* the site menu's link to this trial page (as .trial-link in styles.css) */
+.ident .trial-link{color:#fff;font-weight:600;white-space:nowrap}
+.trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
+'''
 
 # ---------- markup ----------
 body = src[src.index('</style>') + len('</style>'):src.index('<script src="https://cdnjs')].strip('\n')
@@ -39,6 +44,10 @@ assert 'onrender.com' not in body
 body = rep(body, '<p class="what"><b>Homepage preview: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). Nothing on the live site has changed.</p>',
            '<p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>')
 body = rep(body, 'aria-label="Preview settings"', 'aria-label="Trial settings"')
+# the site's Globe page sits after Data in the menu, as in the site masthead
+body = rep(body, '<a href="/#data">Data</a>\n', '<a href="/#data">Data</a>\n    <a href="/globe">Globe</a>\n')
+# the site menu links here (New homepage, trial); show the same link, marked as the current page
+body = rep(body, '<div class="ident"><a href="/credits#cite">Cite</a>', '<div class="ident"><a class="trial-link" href="/home-globe" aria-current="page">New homepage <span>trial</span></a><a href="/credits#cite">Cite</a>')
 body = rep(body, '<p class="art-credit">Litter illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a></p>',
            '<p class="art-credit" data-art-credit="Litter illustrations"></p>')
 notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]

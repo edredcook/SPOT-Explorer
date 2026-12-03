@@ -56,6 +56,34 @@ textarea{width:100%;resize:vertical}
 .app-identity button,.app-identity a{border:1px solid transparent;background:none;border-radius:6px;padding:6px 10px;font-size:14px;color:var(--mast-tab);text-decoration:none;font-weight:500}
 .app-identity button:hover,.app-identity a:hover{background:var(--mast-hover);color:#fff}
 .app-identity .account-link{color:#fff;font-size:13px;border:1px solid rgba(255,255,255,.34)}
+/* link to the trial globe homepage (/home-globe), for colleagues' feedback. In the homepage masthead it
+   comes last in the markup but shows just before Cite; on phones it is a slim bar under the tabs */
+.trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
+.app-header>.trial-link{order:1;margin:0 -20px 0 auto;border:1px solid transparent;border-radius:6px;padding:6px 10px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;white-space:nowrap}
+.app-header>.trial-link:hover{background:var(--mast-hover)}
+.app-header>.app-identity:has(~.trial-link){order:2;margin-left:0}
+.home-trial a{display:inline-block;padding:8px 14px;border-radius:10px;background:#fff;border:1px solid #c4ced9;color:var(--ink);font-size:14px;text-decoration:none;box-shadow:0 1px 2px rgba(22,39,58,.08)}
+.home-trial a:hover{border-color:var(--blue);background:#f4f8fc}
+.home-trial b{color:var(--blue)}
+/* the masthead is crowded below about 1400px: tighten it, then below 1200px put the tabs on their own
+   row as on small screens (.app-header>.app-tabs before the Globe link's .app-navrow wrapper lands) */
+@media (max-width:1400px){
+  .app-header{gap:18px;padding:0 16px}
+  .app-tabs button,.app-tablink{padding:0 11px}
+  .app-identity button,.app-identity a{padding:6px 7px}
+  .app-header>.trial-link{margin-right:-12px;padding:6px 7px}
+}
+@media (max-width:1200px){
+  .app-header{flex-wrap:wrap;gap:4px 14px;padding:6px 12px 0}
+  .app-header>.app-tabs,.app-navrow{order:3;width:100%;overflow-x:auto}
+  .app-tabs button,.app-tablink{padding:0 10px;min-height:42px;white-space:nowrap}
+  .app-header>.trial-link{margin-right:-8px}
+}
+@media (max-width:600px){
+  .app-header>.trial-link{order:4;flex-basis:calc(100% + 24px);margin:0 -12px;border:0;border-top:1px solid rgba(255,255,255,.14);border-radius:0;padding:7px 12px;text-align:center;background:var(--mast-on)}
+  .app-header>.app-identity:has(~.trial-link){margin-left:auto}
+  .home-trial{display:none}
+}
 
 /* Layout */
 .app-main{display:flex;flex-direction:column;min-height:0;flex:1;padding:20px 18px 16px;gap:10px}
