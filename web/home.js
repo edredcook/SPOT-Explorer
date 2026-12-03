@@ -213,7 +213,7 @@
         window.SPOTWater ? window.SPOTWater.load().catch(() => null) : null]);
       if (water) {
         lakes = window.SPOTWater.pick(water.lakes, WATER_ZOOM).flatMap(lake => lake.geometry.coordinates);
-        rivers = window.SPOTWater.pick(water.rivers, WATER_ZOOM).flatMap(river => river.geometry.coordinates.map(path => ({path, width: river.rank <= 2 ? 1.3 : 0.9})));
+        rivers = window.SPOTWater.pick(water.rivers, WATER_ZOOM).flatMap(river => river.geometry.coordinates.map(path => ({path, width: river.rank <= 2 ? 0.8 : 0.55})));
       }
       release = em.release; year = release?.model_year || year; total = em.rows.length;
       headline(w);
