@@ -19,7 +19,6 @@ import threading
 
 MAX_LATITUDE = 85.0511287798066
 MISSING_COLOUR = (205, 206, 205, 255)
-ZERO_COLOUR = (242, 241, 232, 255)
 RAMP = ((229, 240, 232), (164, 215, 203), (75, 175, 169), (35, 125, 125), (27, 59, 57))
 SELECTION_ORANGE = (233, 137, 54, 255)
 SELECTION_FILL = (233, 137, 54, 38)
@@ -90,14 +89,12 @@ def colour(value, maximum):
     """Match the existing d3.interpolateRgbBasis sequential log1p legend.
 
     Source values are not rewritten. Zero and negative residuals use the first
-    palette colour; exact zero has its own cream and missing is grey.
+    palette colour, as a zero is a value; only missing is grey.
     """
     if isinstance(value, dict):
         value = value.get('value')
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return MISSING_COLOUR
-    if value == 0:
-        return ZERO_COLOUR
     fraction = math.log1p(max(value, 0) / maximum * 100) / math.log(101) if maximum and maximum > 0 else 0
     t = max(0.0, min(1.0, fraction)) * (len(RAMP) - 1)
     index = min(len(RAMP) - 2, int(t))
@@ -197,7 +194,8 @@ def palette_for(native_ids, values, maximum):
 
     NumPy is already a Shapely dependency. Its compiled array operations keep
     recolouring thousands of reporting units off the Python drawing loop.
-    Index zero is transparent exterior; missing and exact zero stay distinct.
+    Index zero is transparent exterior; missing is grey and a zero value takes
+    the first palette colour.
     """
     import numpy as np
     source = []
@@ -209,9 +207,7 @@ def palette_for(native_ids, values, maximum):
     palette = np.zeros((len(native_ids) + 1, 4), dtype=np.uint8)
     palette[1:] = MISSING_COLOUR
     valid = np.isfinite(numeric)
-    zero = valid & (numeric == 0)
-    palette[1:][zero] = ZERO_COLOUR
-    selected = np.flatnonzero(valid & ~zero)
+    selected = np.flatnonzero(valid)
     if not len(selected):
         return palette
     fraction = np.log1p(np.maximum(numeric[selected], 0) / maximum * 100) / math.log(101) if maximum and maximum > 0 else np.zeros(len(selected))

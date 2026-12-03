@@ -27,6 +27,8 @@
 <script src="/static/charts.js" defer></script>
 <script src="/static/sankey.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
+<script src="/static/water.js" defer></script>
+<script src="/static/mapcompare.js" defer></script>
 <script src="/static/map.js" defer></script>
 <script src="/static/profile.js" defer></script>
 <script src="/static/compare.js" defer></script>
@@ -141,11 +143,16 @@
       <div class="plot-heading">
         <h1 id="map-chart-title">Plastic emissions</h1>
         <span id="map-edition" class="plot-edition"></span>
+        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+          <span>Compare places</span><span class="cmp-new" hidden>New</span>
+        </button>
       </div>
       <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Map level"></nav>
       <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>
       <div class="map-stage" id="map-stage">
         <div id="world-map-chart" class="world-map-chart" aria-busy="true"></div>
+        <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
 
         <div class="map-tools" role="toolbar" aria-label="Map tools" aria-orientation="vertical">
           <button id="map-tool-search" type="button" class="map-tool" aria-label="Search places" aria-expanded="false" aria-controls="map-search-panel" title="Search">
@@ -184,6 +191,17 @@
         <div id="map-legend" class="map-legend"></div>
         <p id="map-attribution-line" class="map-attribution"></p>
       </div>
+      <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
+        <div class="cmp-grid-head">
+          <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2><p id="map-compare-sub" class="cmp-grid-sub"></p></div>
+          <div class="cmp-grid-actions">
+            <button type="button" class="button" data-cmp-back>← Back to map</button>
+            <span id="map-compare-save" class="cmp-grid-save"></span>
+            <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+          </div>
+        </div>
+        <div id="map-compare-cards" class="cmp-cards"></div>
+      </section>
       <p class="sr-only" id="map-live" aria-live="polite"></p>
     </div>
   </div>
@@ -343,8 +361,9 @@
     <h3>Display rounding</h3>
     <p>Masses are shown to the nearest tonne and rates and percentages to two decimal places. A small value shows as “&lt; 1” or “&lt; 0.01” rather than 0, so a known zero stays distinct. Downloads keep full precision.</p>
     <h3>Maps</h3>
-    <p>All maps use one Web Mercator projection, so you can zoom from the world to a municipality. Areas far from the equator look larger than they are. Regional, national and municipal maps each show the release’s own values for that level; nothing is summed from the level below, except the World Bank regions described above. Colours use the range of the places shown, on a log scale for masses and counts. Zero and unavailable are shown separately.</p>
+    <p>All maps use one Web Mercator projection, so you can zoom from the world to a municipality. Areas far from the equator look larger than they are. Regional, national and municipal maps each show the release’s own values for that level; nothing is summed from the level below, except the World Bank regions described above. Colours use the range of the places shown, on a log scale for masses and counts. A zero takes the lightest colour of the scale; grey marks only places with no released value.</p>
     <p>Municipal areas are the model’s native units, which are districts or counties in some countries. The 126 areas with no modelled population have no outputs. Boundaries are for display only and are not included in downloads; the underlying GADM-derived boundaries have <a href="https://gadm.org/license.html" target="_blank" rel="noopener">their own terms</a>. The optional street base map is Esri Light Gray Canvas tiles, powered by Esri (sources: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community). Optional place names come from Natural Earth’s public-domain country label points and populated places, with municipal names from the release on municipal maps.</p>
+    <p>Lakes and rivers come from Natural Earth’s public-domain 1:50m and 1:10m lakes and rivers: the largest show on the world view and more appear as you zoom in. Switch them off under Layers.</p>
     <h3>Relationships</h3>
     <p>Relationships compare countries in one modelled year. They show patterns, not trends over time or causes. Income categories and UN regions are the labels supplied with the release; World Bank regions are added by the site.</p>
     <h3>Scope</h3>

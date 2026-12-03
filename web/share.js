@@ -110,7 +110,7 @@ window.SPOTShare = (function () {
         return `url(#${id})`;
       };
       const fam = f => esc(f.replace(/"/g, "'"));
-      const props = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-weight', 'font-family', 'stroke-dasharray', 'text-anchor', 'dominant-baseline', 'paint-order', 'stroke-linejoin', 'stroke-linecap', 'display', 'visibility', 'mix-blend-mode'];
+      const props = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-weight', 'font-family', 'stroke-dasharray', 'text-anchor', 'dominant-baseline', 'paint-order', 'stroke-linejoin', 'stroke-linecap', 'display', 'visibility', 'mix-blend-mode', 'vector-effect'];
       const raster = (node, r) => {
         let href = null;
         try {
@@ -151,7 +151,7 @@ window.SPOTShare = (function () {
           const inset = k => (parseFloat(cs['padding' + k]) || 0) + (parseFloat(cs['border' + k + 'Width']) || 0);
           const box = {left: r.left + inset('Left'), top: r.top + inset('Top'), width: r.width - inset('Left') - inset('Right'), height: r.height - inset('Top') - inset('Bottom')};
           const cl = node.cloneNode(true), src = node.querySelectorAll('*'), c = cl.querySelectorAll('*');
-          src.forEach((e, i) => { const s2 = getComputedStyle(e); for (const p of props) { const v = s2.getPropertyValue(p); if (v && !(p === 'display' && v !== 'none') && !(p === 'visibility' && v !== 'hidden') && !(p === 'mix-blend-mode' && v === 'normal')) c[i].setAttribute(p, p === 'fill' || p === 'stroke' ? col(v) : p === 'font-family' ? v.replace(/"/g, "'") : v); } c[i].removeAttribute('class'); c[i].removeAttribute('style'); });
+          src.forEach((e, i) => { const s2 = getComputedStyle(e); for (const p of props) { const v = s2.getPropertyValue(p); if (v && !(p === 'display' && v !== 'none') && !(p === 'visibility' && v !== 'hidden') && !(p === 'mix-blend-mode' && v === 'normal') && !(p === 'vector-effect' && v === 'none')) c[i].setAttribute(p, p === 'fill' || p === 'stroke' ? col(v) : p === 'font-family' ? v.replace(/"/g, "'") : v); } c[i].removeAttribute('class'); c[i].removeAttribute('style'); });
           // the svg's own fill and stroke settings pass down to its children
           for (const p of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) { const v = cs.getPropertyValue(p); if (v) cl.setAttribute(p, p === 'fill' || p === 'stroke' ? col(v) : v); }
           cl.setAttribute('x', X(box.left)); cl.setAttribute('y', Y(box.top)); cl.setAttribute('width', box.width); cl.setAttribute('height', box.height);

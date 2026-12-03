@@ -1,6 +1,7 @@
 'use strict';
 // Shared by the explorer and the credits page: the release citation, the page
-// footer (last updated, cite, credits) and the persistent credit bar.
+// footer (last updated, cite, credits), the persistent credit bar and the small
+// caption that credits Angeliki beneath her graphics.
 (function () {
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const ZENODO = {record: '22231994', doi: '10.5281/zenodo.22231994'};
@@ -34,7 +35,6 @@
         <div><dt>Created by</dt><dd><a href="/credits#team">Josh Cottom, Ed Cook and Costas Velis</a></dd></div>
         <div><dt>Results</dt><dd><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA V1.4.1-G-0426</a>, for 2020, on Zenodo</dd></div>
         <div><dt>Method</dt><dd><a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Cottom, Cook and Velis (2024), <i>Nature</i></a></dd></div>
-        <div class="sf-feature"><dt>Illustrations and icons</dt><dd><a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a></dd></div>
         <div><dt>Maps</dt><dd><a href="/credits#src-naturalearth">Natural Earth</a>; municipal areas <a href="/credits#src-gadm">GADM</a></dd></div>
         <div><dt>Built with</dt><dd><a href="/credits#built">D3 and Claude, by Anthropic</a></dd></div>
         <div><dt>Licence</dt><dd><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></dd></div>
@@ -45,12 +45,11 @@
   }
 
   // The thin bar under the explorer: Share this page, plus the release version and
-  // year (shown here, not by the titles), the licence and the illustrator on Maps
-  // and Compare. site.css hides that credit line on tabs with the full footer, so
-  // each piece of it appears once on every page.
+  // year (shown here, not by the titles) and the licence on Maps and Compare.
+  // site.css hides that credit line on tabs with the full footer, so each piece of
+  // it appears once on every page.
   function renderBar(b) {
     b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, results for 2020, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
-        <span>Illustrations by <a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a></span>
         <span><a href="/credits">Credits and sources</a></span></p>
       <div class="af-share"><h2>Share this page</h2><div class="sps-row" data-share-row></div></div>`;
   }
@@ -65,13 +64,20 @@
     box.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copy(b, CITATION[b.dataset.copy], 'Copy')));
   }
 
+  // Angeliki is credited beneath each graphic she made, not in the page footer.
+  // Put <p class="art-credit" data-art-credit="Illustration"></p> straight after
+  // the graphic (the attribute names what it is: Illustration, Icons, Graphic),
+  // or call SPOTFoot.artCredit('Icons') from a view that draws its own markup.
+  const artCredit = (what = 'Illustration') => `${esc(what)} by <a href="/credits#illustrations">Dr Angeliki Savvantoglou</a>, <a href="${BEAR_BONES}" target="_blank" rel="noopener">Bear Bones Science</a>`;
+
   function ready() {
     document.querySelectorAll('footer.site-foot').forEach(renderFoot);
+    document.querySelectorAll('[data-art-credit]').forEach(p => { p.innerHTML = artCredit(p.dataset.artCredit || undefined); });
     document.querySelectorAll('[data-app-foot]').forEach(renderBar);
     document.querySelectorAll('[data-cite-card]').forEach(renderCiteCard);
     window.SPOTShare?.row && document.querySelectorAll('[data-share-row]').forEach(window.SPOTShare.row);
   }
   window.SPOTCitation = CITATION;
-  window.SPOTFoot = {CITATION, ZENODO, longDate};
+  window.SPOTFoot = {CITATION, ZENODO, longDate, artCredit};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
 })();

@@ -20,7 +20,7 @@ from shapely.geometry.base import BaseGeometry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from municipal_geometry import (GeoStore, MISSING_COLOUR, ZERO_COLOUR, colour,
+from municipal_geometry import (GeoStore, MISSING_COLOUR, RAMP, colour,
                                  circular_bounds, paint_tolerance, palette_for,
                                  project, project_ring, SELECTION_FILL, SELECTION_ORANGE)
 from scripts.prepare_municipal_geometry import (cache_path, copy_ready, digest_file,
@@ -74,16 +74,19 @@ class MunicipalGeometry(unittest.TestCase):
         self.assertEqual(self.store.metadata('TST')['count'], 5)
         self.assertEqual({row['id']: row['count'] for row in self.store.metadata('TST')['areas']}, {'West': 2, 'East': 2, 'South': 1})
 
-    def test_png_preserves_missing_zero_negative_and_positive_colours(self):
+    def test_png_colours_zero_from_the_scale_and_only_missing_grey(self):
         values = {'TST.1_1': 0, 'TST.2_1': None, 'TST.3_1': -1e-14, 'TST.4_1': 10, 'TST.5_1': {'value': 5}}
         image = Image.open(BytesIO(self.store.render_png('TST', values, None, 400, 400, 400, 200, 200, 10)))
         def pixel(lon, lat):
             x, y = project(lon, lat, 400, 200, 200)
             return image.getpixel((round(x), round(y)))
-        self.assertEqual(pixel(-5, 0), ZERO_COLOUR)
+        # A zero is a value: it takes the first ramp colour, never the grey.
+        self.assertEqual(pixel(-5, 0), (*RAMP[0], 255))
+        self.assertEqual(colour(0, 10), (*RAMP[0], 255))
+        self.assertNotEqual(pixel(-5, 0), MISSING_COLOUR)
         self.assertEqual(pixel(5, 0), MISSING_COLOUR)
         self.assertEqual(pixel(-5, 15), colour(-1e-14, 10))
-        self.assertNotEqual(pixel(-5, 15), ZERO_COLOUR)
+        self.assertEqual(pixel(-5, 15), pixel(-5, 0))
         self.assertEqual(pixel(5, 15), colour(10, 10))
         self.assertEqual(pixel(0, -15)[3], 0)
         self.assertEqual(colour(float('nan'), 10), MISSING_COLOUR)

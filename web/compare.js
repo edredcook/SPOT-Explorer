@@ -204,6 +204,12 @@
     return {
       resize: draw,
       select(id) { if ((entities.has(id) || groups.has(id)) && !s.places.includes(id)) { s.places = [id, ...s.places].slice(0, MAX); chips(); if (s.mode === 'selected') refresh(); } s.focus = s.focus || null; },
+      // From the Maps tab's comparison: these places, chosen places mode.
+      setPlaces(ids) {
+        const places = [...new Set(ids)].filter(id => entities.has(id) || groups.has(id)).slice(0, MAX);
+        if (!places.length) return;
+        s.places = places; chips(); mode('selected');
+      },
     };
   }
 

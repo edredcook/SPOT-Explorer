@@ -29,9 +29,22 @@
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: () => caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0])),
         q('#map-resolution')?.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
-        'Country boundaries: Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
-      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup',
+        (q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'Country boundaries, lakes and rivers' : 'Country boundaries') +
+          ': Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray',
       csv: mapCSV,
+    },
+    // The Maps tab's comparison grid (mapcompare.js): its own bar, cards only.
+    mapcompare: {
+      host: () => q('#map-compare-save'), compact: true,
+      el: () => q('#map-compare-cards'),
+      title: () => window.SPOTMapCompare?.active?.title() || text(q('#map-compare-title')),
+      note: () => caption(...(window.SPOTMapCompare?.active?.caption() || [])),
+      skip: 'button,.spot-bar',
+      csv: () => {
+        const t = window.SPOTMapCompare?.active?.table(); if (!t) throw Error('no comparison');
+        return S.csv(t.keys, t.rows, [CHARTS.mapcompare.title(), CHARTS.mapcompare.note(), cite()]);
+      },
     },
     summary: {
       host: () => q('#profile-kpis'), after: true, label: 'Save summary', formats: ['png', 'svg'],
