@@ -15,7 +15,7 @@
   // Antarctica has no SPOT values and no permanent population, so it is not drawn.
   const NOT_DRAWN = {iso: 'ATA', name: 'Antarctica'};
   const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World', 'World Bank region'];
-  const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Debris and burning pies', bivariate: 'Collection and emissions'};
+  const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Released as debris or open burned (pies)', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
   // Municipal tiles under circles and pies: a quiet base, grey where no value.
@@ -828,7 +828,7 @@
         return;
       }
       if (s.style === 'symbols' || s.style === 'composition') {
-        const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Debris</span><span><i style="background:${BURNED}"></i>Openly burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
+        const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Released as debris</span><span><i style="background:${BURNED}"></i>Open burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
           (s.level === 'municipal' ? '<span><i class="legend-missing"></i>Unavailable</span>' : '');
         legendBox(box, esc(C.unitLabel(spec)), 'Mean', '<div class="legend-keys">' + keys + '</div>' + notes(spec));
         return;
@@ -871,7 +871,7 @@
       let body = '';
       if (!target.row) body = '<p class="popup-note">' + esc(target.note || 'No released value here.') + '</p>';
       else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
-      else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
+      else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Released as debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Open burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
       else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
       let hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
       if (cmp && !pinnedView) hint = cmp.hint(target, hint);
@@ -1222,7 +1222,7 @@
       if (!allowed[s.style]) s.style = 'choropleth';
       panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
         `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
-        (!plastic ? '<p class="layers-note">Pies need the debris and burning split, so they apply to plastic emissions.</p>' : '') +
+        (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
         '</fieldset><fieldset><legend>Background</legend>' +
         `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +

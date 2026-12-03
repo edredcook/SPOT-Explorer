@@ -7,9 +7,9 @@
   const INCOME_COLOURS = {LIC: '#B84C97', LMC: '#F8941C', UMC: '#58A9DC', HIC: '#5D9844'};
   const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
   const PRESETS = {
-    generation: {label: 'Generation and emissions per person', x: ['plastic', 'per_person'], y: ['plas_em', 'per_person'], logX: true, logY: true},
+    generation: {label: 'Generated and emitted per person', x: ['plastic', 'per_person'], y: ['plas_em', 'per_person'], logX: true, logY: true},
     coverage: {label: 'Collection and emissions', x: ['coverage', 'pct_gen'], y: ['plas_em', 'per_person'], logX: false, logY: true},
-    mix: {label: 'Debris and burning per person', x: ['debris', 'per_person'], y: ['burned', 'per_person'], logX: true, logY: true},
+    mix: {label: 'Released as debris vs open burned', x: ['debris', 'per_person'], y: ['burned', 'per_person'], logX: true, logY: true},
     scale: {label: 'Total and per person emissions', x: ['plas_em', 'mass'], y: ['plas_em', 'per_person'], logX: true, logY: true},
   };
   async function json(url) {

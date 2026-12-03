@@ -1,5 +1,5 @@
 'use strict';
-// Home: a tilted world with one column per country (openly burned below,
+// Home: a tilted world with one column per country (open burned below,
 // debris above), a camera tour of the largest emitters and the key figures.
 // deck.gl is loaded only when Home is first shown. Every value is a released
 // mean or percentile from the API; nothing is summed or estimated here.
@@ -179,7 +179,7 @@
       lastViewport = null; callout.hidden = true;
       callout.innerHTML = `<div class="home-callout-card"><b>${esc(name(r))}</b><span class="home-callout-value">${esc(mass(r.em))} a year</span>
         <span class="home-callout-range">${esc(ordinal(ranks.get(r.id)))} of ${total}. 5–95%: ${esc(mass(r.lo))} to ${esc(mass(r.hi))}</span>
-        <span class="home-callout-split"><span><i class="home-swatch burned"></i>${esc(mass(r.burn))} burned</span><span><i class="home-swatch debris"></i>${esc(mass(r.deb))} debris</span></span>
+        <span class="home-callout-split"><span><i class="home-swatch burned"></i>${esc(mass(r.burn))} open burned</span><span><i class="home-swatch debris"></i>${esc(mass(r.deb))} released as debris</span></span>
         <button type="button" class="plain-button" data-home-profile="${esc(r.id)}">Open the ${esc(name(r))} profile</button></div>`;
     }
 
