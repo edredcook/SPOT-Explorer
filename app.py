@@ -115,6 +115,12 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def home_globe():
         return send_from_directory(BASE / 'web', 'home-globe.html')
 
+    # The globe explorer: fires, litter, waste facility layers (sample sites) and
+    # municipalities on a globe. Linked from the main navigation as "Globe".
+    @app.get('/globe')
+    def globe():
+        return send_from_directory(BASE / 'web', 'globe.html')
+
     @app.get('/healthz')
     def health():
         args(set())

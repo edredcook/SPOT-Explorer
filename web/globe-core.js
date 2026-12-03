@@ -133,13 +133,20 @@ const landGreen = id => {
 };
 const ringsOf = gm => gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates;
 // water (decodeWater) adds the lakes, in the sea's blue and as shiny as the sea
-function paintEarth(geo, w, fill, into, water) {
+// look (optional): {image (satellite or night picture, equirectangular), overlay (0-1: shading fills over the image), relief (grey
+// hillshade, 128 = flat, laid over the land with soft-light), reliefK, sea (grey sea-floor map, 128 = neutral), seaK}
+function paintEarth(geo, w, fill, into, water, look) {
+  look = look || {};
   const h = w / 2, map = into && into.map || document.createElement('canvas'), spec = into && into.spec || document.createElement('canvas');
   map.width = spec.width = w; map.height = spec.height = h;
-  const g = map.getContext('2d'), sg = spec.getContext('2d');
-  const sea = g.createLinearGradient(0, 0, 0, h);
-  [[0, '#0c3262'], [0.28, '#1556a1'], [0.5, '#1b66b8'], [0.72, '#1556a1'], [1, '#0c3262']].forEach(([o, c]) => sea.addColorStop(o, c));
-  g.fillStyle = sea; g.fillRect(0, 0, w, h);
+  const g = map.getContext('2d'), sg = spec.getContext('2d'), img = look.image || null;
+  if (img) g.drawImage(img, 0, 0, w, h);
+  else {
+    const sea = g.createLinearGradient(0, 0, 0, h);
+    [[0, '#0c3262'], [0.28, '#1556a1'], [0.5, '#1b66b8'], [0.72, '#1556a1'], [1, '#0c3262']].forEach(([o, c]) => sea.addColorStop(o, c));
+    g.fillStyle = sea; g.fillRect(0, 0, w, h);
+    if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; g.drawImage(look.sea, 0, 0, w, h); g.restore(); }
+  }
   sg.fillStyle = '#fff'; sg.fillRect(0, 0, w, h);
   const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
   const all = new Path2D(), per = [];
@@ -148,12 +155,14 @@ function paintEarth(geo, w, fill, into, water) {
     for (const poly of ringsOf(f.geometry)) for (const ring of poly) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
     all.addPath(p); per.push([f.properties.id, p]);
   }
-  g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(70,156,224,.4)'; g.lineWidth = w / 420; g.stroke(all); g.restore();
+  if (!img) { g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(70,156,224,.4)'; g.lineWidth = w / 420; g.stroke(all); g.restore(); }
   for (const [id, p] of per) {
-    g.fillStyle = (fill && fill(id)) || landGreen(id);
-    g.fill(p, 'evenodd'); sg.fillStyle = '#000'; sg.fill(p, 'evenodd');
+    if (img) { const c = fill && fill(id); if (c) { g.globalAlpha = look.overlay != null ? look.overlay : 0.72; g.fillStyle = c; g.fill(p, 'evenodd'); g.globalAlpha = 1; } }
+    else { g.fillStyle = (fill && fill(id)) || landGreen(id); g.fill(p, 'evenodd'); }
+    sg.fillStyle = '#000'; sg.fill(p, 'evenodd');
   }
-  if (water && water.lakes.length) {
+  if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; g.drawImage(look.relief, 0, 0, w, h); g.restore(); }
+  if (water && water.lakes.length && !img) {
     const lp = new Path2D();
     for (const lake of water.lakes) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
     g.fillStyle = '#1f6cbd'; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
@@ -218,23 +227,29 @@ function mount(o) {
   catch (e) { return fail('The globe needs WebGL, which is turned off in this browser.'); }
   renderer.setClearColor(0x000000, 0);
   let dpr = Math.min(2, devicePixelRatio || 1);
-  const FOV = 30, TANH = Math.tan(FOV * Math.PI / 360);
+  const FOV = 30, TANH = Math.tan(FOV * Math.PI / 360), DMIN = 1.02;
+  let tanC = TANH; // the lens: from about 22x the camera stops getting closer (DMIN) and narrows its view instead, so deep zoom never clips
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(FOV, 1, 0.02, 200);
   const tilt = new T.Group(), spin = new T.Group(); tilt.add(spin); scene.add(tilt);
-  scene.add(new T.AmbientLight(0xffffff, 0.5));
+  const amb = new T.AmbientLight(0xffffff, 0.5); scene.add(amb);
   const sun = new T.DirectionalLight(0xffffff, 0.62); sun.position.set(-2.4, 1.7, 3); scene.add(sun);
+  // o.look / setLook(look): see paintEarth, plus {ambient, sun, shine, ink: [r, g, b, a] coast and border lines, glow: [r, g, b]}
+  let look = o.look || null;
+  // flames, smoke and litter stop growing on screen beyond o.spriteMax (deep zoom)
+  const SPRMAX = o.spriteMax || Infinity;
   const caps = renderer.capabilities, TEXW = caps.maxTextureSize >= 4096 && Math.max(innerWidth, innerHeight) >= 700 ? 4096 : 2048;
   let curFill = o.fill, water = null;
-  const paint = paintEarth(o.geo, TEXW, o.fill);
+  const paint = paintEarth(o.geo, TEXW, o.fill, null, null, look);
   const mapTex = new T.CanvasTexture(paint.map), specTex = new T.CanvasTexture(paint.spec);
   mapTex.anisotropy = Math.min(8, caps.getMaxAnisotropy());
   const earth = new T.Mesh(new T.SphereGeometry(1, coarse ? 72 : 96, coarse ? 48 : 64), new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22}));
   spin.add(earth);
   const VS = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
-  const glow = new T.Mesh(new T.SphereGeometry(1.16, 64, 48), new T.ShaderMaterial({side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
-    fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ float k = clamp(-dot(vN, vV), 0.0, 1.0); gl_FragColor = vec4(0.32, 0.6, 1.0, pow(k, 2.4) * 1.6); }'}));
-  const rim = new T.Mesh(new T.SphereGeometry(1.004, 64, 48), new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
-    fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - clamp(dot(vN, vV), 0.0, 1.0); gl_FragColor = vec4(0.5, 0.75, 1.0, pow(f, 5.0) * 0.75); }'}));
+  const glowC = {value: new T.Vector3(0.32, 0.6, 1.0)}, rimC = {value: new T.Vector3(0.5, 0.75, 1.0)};
+  const glow = new T.Mesh(new T.SphereGeometry(1.16, 64, 48), new T.ShaderMaterial({uniforms: {uC: glowC}, side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
+    fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float k = clamp(-dot(vN, vV), 0.0, 1.0); gl_FragColor = vec4(uC, pow(k, 2.4) * 1.6); }'}));
+  const rim = new T.Mesh(new T.SphereGeometry(1.004, 64, 48), new T.ShaderMaterial({uniforms: {uC: rimC}, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
+    fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - clamp(dot(vN, vV), 0.0, 1.0); gl_FragColor = vec4(uC, pow(f, 5.0) * 0.75); }'}));
   glow.renderOrder = 1; rim.renderOrder = 2; scene.add(glow); tilt.add(rim);
   // stars
   const NS = coarse ? 900 : 1600, sP = new Float32Array(NS * 3), sS = new Float32Array(NS), sPh = new Float32Array(NS);
@@ -290,9 +305,10 @@ function mount(o) {
     }
   });
   // crisp coasts and borders: thin ribbons lying on the sphere (not painted into the texture), so they stay sharp at any size
-  const olMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}}, transparent: true, depthWrite: false,
+  const inkU = {value: new T.Vector4(0.94, 0.98, 0.9, 0.46)};
+  const olMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}, uInk: inkU}, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec3 aSide; uniform float uHW; varying float vF; void main(){ vec4 mv = modelViewMatrix * vec4(position + aSide * uHW, 1.0); vF = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'varying float vF; void main(){ gl_FragColor = vec4(0.94, 0.98, 0.9, 0.46 * smoothstep(0.0, 0.22, vF)); }'});
+    fragmentShader: 'uniform vec4 uInk; varying float vF; void main(){ gl_FragColor = vec4(uInk.rgb, uInk.a * smoothstep(0.0, 0.22, vF)); }'});
   {
     const P = [], SD = [], IX = [], RR = 1.0012, tg = new T.Vector3(), sd = new T.Vector3();
     const add = pts => {
@@ -353,7 +369,17 @@ function mount(o) {
     return geo;
   }
   function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom; }); }
-  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
+  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
+  // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
+  function setLook(lk) {
+    look = lk || null; const L = look || {};
+    paintWater();
+    amb.intensity = L.ambient != null ? L.ambient : 0.5; sun.intensity = L.sun != null ? L.sun : 0.62;
+    earth.material.shininess = L.shine != null ? L.shine : 22; earth.material.specular.setHex(L.shine === 0 ? 0x000000 : 0x41607e);
+    const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkU.value.set(ink[0], ink[1], ink[2], ink[3]);
+    const gc = L.glow || [0.32, 0.6, 1.0]; glowC.value.set(gc[0], gc[1], gc[2]); rimC.value.set(Math.min(1, gc[0] + 0.18), Math.min(1, gc[1] + 0.15), 1.0);
+    need = 2; kick();
+  }
   function addWater(payload) {
     if (water || !payload || !payload.lakes || !payload.rivers) return;
     water = decodeWater(payload);
@@ -465,7 +491,7 @@ function mount(o) {
     if (Math.abs(hv.x) > 1 || Math.abs(hv.y) > 1) return false;
     if (hoF !== frames) { hoF = frames; hoR = cv.getBoundingClientRect(); hc.set(0, 0, 0); spin.localToWorld(hc); hc.project(camera); hoX = hoR.left + (hc.x + 1) / 2 * hoR.width; hoY = hoR.top + (1 - hc.y) / 2 * hoR.height; }
     const x = hoR.left + (hv.x + 1) / 2 * hoR.width, y = hoR.top + (1 - hv.y) / 2 * hoR.height;
-    return !!on.escape(x, y, x - hoX, y - hoY, p.sz * (H / (2 * TANH)) / dist, p.idx, p.rot, p.vr * 0.6);
+    return !!on.escape(x, y, x - hoX, y - hoY, p.sz * (H / (2 * tanC)) / dist, p.idx, p.rot, p.vr * 0.6);
   }
   function lerpTo(p, A, B, u) { const x = A.x + (B.x - A.x) * u, y = A.y + (B.y - A.y) * u, z = A.z + (B.z - A.z) * u, k = LR / Math.hypot(x, y, z); p.x = x * k; p.y = y * k; p.z = z * k; }
   function stepParticles(dt) {
@@ -516,6 +542,8 @@ function mount(o) {
   // upright drawings (facilities and the like): each stands on its site with its base at uAnc (cell units, y down), leans outward near the rim
   // like the flames, and is drawn back to front so nearer drawings overlap farther ones; the point is big enough for the drawing turned about its base
   const UVS = 'attribute float aOn; attribute vec2 aCell; uniform float uSize; uniform float uDpr; uniform float uZk; uniform float uQ; uniform float uAsp; uniform float uR; uniform float uLean; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.12, f) * aOn; vec4 c0 = projectionMatrix * mv; vec4 o = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)); vec2 d = c0.xy / c0.w - o.xy / o.w; d.x *= uAsp; float k = length(d) / uR; vAng = length(d) > 1e-5 ? clamp(atan(d.x, d.y), -1.1, 1.1) * smoothstep(0.45, 1.0, k) * uLean : 0.0; vCell = aCell; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk * 2.0 * uQ : 0.0; gl_Position = c0; }';
+  const DVS = 'attribute float aOn; attribute vec3 aCol; attribute float aSz; uniform float uDpr; uniform float uZk; uniform float uFade; varying float vA; varying vec3 vCol; varying float vPx; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.15, f) * aOn * uFade; vCol = aCol; vPx = aSz * uDpr * uZk + 2.0 * uDpr; gl_PointSize = f > 0.0 && aOn > 0.0 && uFade > 0.0 ? vPx : 0.0; gl_Position = projectionMatrix * mv; }';
+  const DFS = 'uniform vec3 uEdge; uniform float uAl; uniform float uEs; varying float vA; varying vec3 vCol; varying float vPx; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float aa = 2.0 / vPx; if (d > 1.0) discard; float e = smoothstep(1.0 - 2.6 / vPx * 1.4 - aa, 1.0 - 2.6 / vPx * 1.4, d); gl_FragColor = vec4(mix(vCol, mix(uEdge, vCol * 0.42, uEs), e), (1.0 - smoothstep(1.0 - aa, 1.0, d)) * vA * mix(uAl, 1.0, e)); }';
   const UFS = 'uniform sampler2D uTex; uniform vec2 uGrid; uniform vec2 uAnc; uniform float uQ; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec2 q = (gl_PointCoord - 0.5) * 2.0 * uQ; float cs = cos(vAng), sn = sin(vAng); vec2 r = vec2(q.x * cs + q.y * sn, q.y * cs - q.x * sn) + uAnc; if (r.x < 0.0 || r.x > 1.0 || r.y < 0.0 || r.y > 1.0) discard; vec4 t = texture2D(uTex, vec2((vCell.x + r.x) / uGrid.x, 1.0 - (vCell.y + r.y) / uGrid.y)); if (t.a < 0.03) discard; gl_FragColor = vec4(t.rgb, t.a * vA); }';
   const MFS = 'uniform sampler2D uTex; uniform vec4 uCell; varying float vA; void main(){ vec2 q = gl_PointCoord; vec4 t = texture2D(uTex, vec2((uCell.x + q.x) / uCell.z, 1.0 - (uCell.y + q.y) / uCell.w)); if (t.a < 0.03) discard; gl_FragColor = vec4(t.rgb, t.a * vA); }';
   const MK = [];
@@ -527,9 +555,14 @@ function mount(o) {
     const n = def.sites.length, pos = new Float32Array(n * 3), onA = new Float32Array(n).fill(1), U = def.upright || null;
     const vs = def.sites.map((s, i) => { const v = ll(s.lon, s.lat); pos.set([v.x * 1.003, v.y * 1.003, v.z * 1.003], i * 3); return v; });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); const oa = new T.BufferAttribute(onA, 1); g.setAttribute('aOn', oa);
-    const zp = def.zoomPow != null ? def.zoomPow : 0.4, mzk = Math.pow(zoom, zp);
-    let mat, order = null, keys = null;
-    if (U) {
+    const zp = def.zoomPow != null ? def.zoomPow : 0.4, zmax = def.zoomMax || Infinity, mzk = Math.pow(Math.min(zoom, zmax), zp), D = def.dots || null;
+    let mat, order = null, keys = null, colA = null, szA = null;
+    if (D) {
+      colA = new Float32Array(n * 3); szA = new Float32Array(n);
+      g.setAttribute('aCol', new T.BufferAttribute(colA, 3)); g.setAttribute('aSz', new T.BufferAttribute(szA, 1));
+      mat = new T.ShaderMaterial({uniforms: {uDpr: {value: dpr}, uZk: {value: mzk}, uFade: {value: 1}, uEdge: {value: new T.Color(D.edge && D.edge !== 'shade' ? D.edge : '#0b1522')}, uAl: {value: D.alpha != null ? D.alpha : 1}, uEs: {value: D.edge === 'shade' ? 1 : 0}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: DVS, fragmentShader: DFS});
+    }
+    else if (U) {
       const anc = U.anchor || [0.5, 0.9], qd = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot(x - anc[0], y - anc[1])));
       const cellA = new Float32Array(n * 2); def.sites.forEach((s, i) => { const c = U.cellOf ? U.cellOf(s, i) : [def.cell[0], def.cell[1]]; cellA[i * 2] = c[0]; cellA[i * 2 + 1] = c[1]; });
       g.setAttribute('aCell', new T.BufferAttribute(cellA, 2));
@@ -540,10 +573,20 @@ function mount(o) {
     }
     else mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uCell: {value: new T.Vector4(def.cell[0], def.cell[1], def.cell[2], def.cell[3])}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}, uOff: {value: new T.Vector2()}, uVP: {value: new T.Vector2(1, 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: MVS, fragmentShader: MFS});
     const pts = new T.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 8 + MK.length; spin.add(pts);
-    const m = {id: def.id, def, sites: def.sites, vs, pts, mat, on: onA, oa, size: def.size || 16, visible: def.visible !== false, zp, zk: mzk, U, order, keys};
+    const m = {id: def.id, def, sites: def.sites, vs, pts, mat, on: onA, oa, size: def.size || 16, visible: def.visible !== false, zp, zmax, zk: mzk, U, order, keys, D, minZoom: def.minZoom || 0};
     pts.visible = m.visible;
-    m.show = b => { m.visible = pts.visible = !!b; if (!b && ring.visible && ringHit && ringHit.layer === m) highlight(null); need = 2; kick(); };
-    m.style = (cell, size) => { if (cell && !U) m.mat.uniforms.uCell.value.set(cell[0], cell[1], cell[2], cell[3]); if (size) { m.size = size; m.mat.uniforms.uSize.value = size; } if (ringHit && ringHit.layer === m) highlight(ringHit); need = 2; kick(); };
+    // dots: paint(color(site) -> css colour, size(site) -> px at zoom 1) recolours and resizes them
+    if (D) {
+      const cc = new T.Color();
+      m.paint = (cf, sf) => { def.sites.forEach((s, i) => { cc.set(cf(s, i)); colA[i * 3] = cc.r; colA[i * 3 + 1] = cc.g; colA[i * 3 + 2] = cc.b; szA[i] = sf(s, i); }); g.attributes.aCol.needsUpdate = true; g.attributes.aSz.needsUpdate = true; need = 2; kick(); };
+      m.paint(D.color, D.size);
+      // edge: a colour, or 'shade' for a darker ring in each dot's own colour
+      m.edge = c => { if (c === 'shade') mat.uniforms.uEs.value = 1; else { mat.uniforms.uEs.value = 0; mat.uniforms.uEdge.value.set(c); } need = 2; kick(); };
+      m.fade = () => { const f = m.minZoom ? Math.min(1, Math.max(0, (zoom - m.minZoom) / (m.minZoom * 0.25))) : 1; mat.uniforms.uFade.value = f; pts.visible = m.visible && f > 0; };
+      m.fade();
+    }
+    m.show = b => { m.visible = pts.visible = !!b; if (m.fade) m.fade(); if (!b && ring.visible && ringHit && ringHit.layer === m) highlight(null); need = 2; kick(); };
+    m.style = (cell, size) => { if (cell && !U && !D) m.mat.uniforms.uCell.value.set(cell[0], cell[1], cell[2], cell[3]); if (size) { m.size = size; m.mat.uniforms.uSize.value = size; } if (ringHit && ringHit.layer === m) highlight(ringHit); need = 2; kick(); };
     m.filter = fn => { m.sites.forEach((s, i) => { onA[i] = fn(s, i) ? 1 : 0; }); oa.needsUpdate = true; need = 2; kick(); };
     MK.push(m); need = 2; kick();
     return m;
@@ -559,7 +602,7 @@ function mount(o) {
     ringHit = hit || null;
     if (!hit) { ring.visible = false; need = 2; kick(); return; }
     const v = hit.layer.vs[hit.i]; ringG.attributes.position.array.set([v.x * 1.003, v.y * 1.003, v.z * 1.003]); ringG.attributes.position.needsUpdate = true;
-    ringMat.uniforms.uSize.value = hit.layer.size * (hit.layer.U ? 1.08 : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
+    ringMat.uniforms.uSize.value = hit.layer.D ? hit.layer.pts.geometry.attributes.aSz.array[hit.i] * 1.25 + 10 : hit.layer.size * (hit.layer.U ? 1.08 : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
   }
   // lean of an upright drawing at screen point (px, py): the same rule as the shader
   const leanAt = (m, px, py, c) => { const dx = px - c.x, dy = c.y - py, k = Math.hypot(dx, dy) / rPx; if (k < 1e-4) return 0; const s = Math.min(1, Math.max(0, (k - 0.45) / 0.55)); return Math.max(-1.1, Math.min(1.1, Math.atan2(dx, dy))) * s * s * (3 - 2 * s) * m.U.lean; };
@@ -589,8 +632,8 @@ function mount(o) {
     let best = null, bd = Infinity, up = null, upY = -Infinity;
     const c = centre();
     for (const m of MK) {
-      if (!m.visible) continue;
-      const rad = Math.max(10, m.size * m.zk / 2 + 3), s = m.size * m.zk;
+      if (!m.visible || (m.D && zoom < m.minZoom * 1.08)) continue;
+      const rad = Math.max(10, m.size * m.zk / 2 + 3), s = m.size * m.zk, dsz = m.D ? m.pts.geometry.attributes.aSz.array : null;
       for (let i = 0; i < m.vs.length; i++) {
         if (!m.on[i]) continue;
         v3.copy(m.vs[i]).applyMatrix4(spin.matrixWorld);
@@ -603,8 +646,8 @@ function mount(o) {
           if (rx >= h[0] && rx <= h[2] && ry >= h[1] && ry <= h[3] + 0.04 && py > upY) { upY = py; up = {layer: m, i, site: m.sites[i], x: px, y: py}; }
           continue;
         }
-        const d = Math.hypot(px - mx, py - my);
-        if (d < rad && d < bd) { bd = d; best = {layer: m, i, site: m.sites[i], x: px, y: py}; }
+        const d = Math.hypot(px - mx, py - my), r = dsz ? Math.max(7, dsz[i] * m.zk / 2 + 3) : rad;
+        if (d < r && d < bd) { bd = d; best = {layer: m, i, site: m.sites[i], x: px, y: py}; }
       }
     }
     return up || best;
@@ -629,15 +672,16 @@ function mount(o) {
     if (!W || !H) return;
     const pl = o.place ? o.place(W, H) : {r: Math.min(W, H) * 0.42, cx: W / 2, cy: H / 2};
     rPx = pl.r * zoom; labMin = pl.labMin != null ? pl.labMin : 40; labMax = pl.labMax != null ? pl.labMax : W - 40;
-    const alpha = Math.atan(rPx / (H / 2) * TANH);
-    camera.position.set(0, 0, 1 / Math.sin(alpha)); camera.aspect = W / H;
-    camera.near = Math.max(0.005, (1 / Math.sin(alpha) - 1) * 0.5);
+    let alpha = Math.atan(rPx / (H / 2) * TANH); tanC = TANH;
+    if (1 / Math.sin(alpha) < DMIN) { alpha = Math.asin(1 / DMIN); tanC = Math.tan(alpha) * (H / 2) / rPx; }
+    camera.fov = 2 * Math.atan(tanC) * 180 / Math.PI; camera.position.set(0, 0, 1 / Math.sin(alpha)); camera.aspect = W / H;
+    camera.near = Math.max(0.0002, (1 / Math.sin(alpha) - 1) * 0.5); // deep zoom puts the camera very close to the surface
     camera.setViewOffset(W, H, W / 2 - pl.cx, H / 2 - pl.cy, W, H); camera.updateProjectionMatrix();
     olMat.uniforms.uHW.value = 0.55 / rPx; rvMat.uniforms.uHW.value = 0.5 / rPx; showWater();
-    const px = H * dpr / (2 * TANH), sk = Math.pow(zoom, -SPRZ);
+    const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
-    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(zoom, m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); } else u.uVP.value.set(W, H); });
+    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(Math.min(zoom, m.zmax), m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); } else if (m.D) m.fade(); else u.uVP.value.set(W, H); });
     ringMat.uniforms.uDpr.value = dpr; ringMat.uniforms.uZk.value = ringHit ? ringHit.layer.zk : zk; ringMat.uniforms.uVP.value.set(W, H);
     need = 2; kick();
   }
@@ -849,7 +893,8 @@ function mount(o) {
     get turning() { return mode !== 'natural' || !!back; },
     resetTurning, flyTo, select, setZoom, zoomBy: f => setZoom(zoom * f), kick, relayout: place,
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
-    repaint(fill) { curFill = fill; paintEarth(o.geo, TEXW, fill, paint, S.water !== false ? water : null); mapTex.needsUpdate = true; specTex.needsUpdate = true; need = 2; kick(); },
+    repaint(fill) { curFill = fill; paintEarth(o.geo, TEXW, fill, paint, S.water !== false ? water : null, look); mapTex.needsUpdate = true; specTex.needsUpdate = true; need = 2; kick(); },
+    setLook,
     markerTexture, addMarkers, highlight, pickMarker, project
   };
 }
