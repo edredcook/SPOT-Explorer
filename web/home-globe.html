@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homepage trial: globe · SPOT Explorer</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="A trial SPOT Explorer homepage for feedback: plastic emitted in 2020 shown on a turning globe, with fires where plastic is open burned and litter where debris is emitted.">
+<link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/home-globe.css">
+<script src="/static/vendor/three-0.128.0.min.js" defer></script>
+<script src="/static/globe-core.js" defer></script>
+<script src="/static/foot.js" defer></script>
+<script src="/static/home-globe.js" defer></script>
+</head>
+<body>
+<div class="review gut">
+  <p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>
+  <details class="opts" id="opts" open><summary>Try other looks</summary>
+  <div class="ctl" role="group" aria-label="Trial settings">
+    <label class="chk"><input type="checkbox" id="o-fire" checked>Fires and smoke</label>
+    <div class="seg" data-k="fstyle" role="group" aria-label="Fire style"><span>Fire</span><button type="button" data-v="tongues">Tongues</button><button type="button" data-v="cartoon">Cartoon</button><button type="button" data-v="blaze">Blaze</button><button type="button" data-v="line">Line</button><button type="button" data-v="glossy">Glossy</button></div>
+    <div class="seg" data-k="smoke" role="group" aria-label="Smoke style"><span>Smoke</span><button type="button" data-v="thickdark">Thick dark</button><button type="button" data-v="grey">Grey</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="thick">Thick</button><button type="button" data-v="light">Light</button><button type="button" data-v="clouds">Clouds</button><button type="button" data-v="haze">Haze</button><button type="button" data-v="column">Column</button><button type="button" data-v="none">None</button></div>
+    <label class="rng"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">×1</output></label>
+    <label class="chk"><input type="checkbox" id="o-litter" checked>Litter</label>
+    <label class="rng"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">×1</output></label>
+    <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Amount</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
+    <div class="seg" data-k="drift" role="group" aria-label="Drifting litter on the page"><span>Drifting litter</span><button type="button" data-v="off">Off</button><button type="button" data-v="little">A little</button><button type="button" data-v="more">More</button></div>
+  </div>
+  </details>
+</div>
+
+<header class="mast gut">
+  <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
+  <nav class="tabs" aria-label="Views">
+    <a href="/#maps">Maps</a>
+    <a href="/#country">Country profile</a>
+    <a href="/#compare">Compare</a>
+    <a href="/#relationships">Relationships</a>
+    <a href="/#data">Data</a>
+  </nav>
+  <div class="ident"><a href="/credits#cite">Cite</a><a href="/">Methods</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
+</header>
+
+<main>
+<section class="space" id="space" aria-label="Plastic emitted in 2020, shown on a turning globe">
+  <div class="gstage" id="gstage">
+    <canvas id="globe-cv" aria-label="Turning globe with fires where plastic is open burned and litter spilling from each country into the sea where debris is emitted"></canvas>
+    <div class="glabels" id="glabels"></div>
+    <p class="stage-msg" id="globe-msg">Loading the globe…</p>
+  </div>
+  <div class="space-copy gut">
+    <h1><span class="big">53.9 Mt</span>of plastic waste was emitted to the environment in 2020</h1>
+    <p class="range">Mean of 2,000 model runs. 5–95%: 49.4 to 58.6 Mt. Fires and litter grow with each country's tonnes.</p>
+    <ul class="key">
+      <li><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2c1.5 4.5 7 7.3 7 13.3A7 7 0 0 1 6 15.3c0-3 1.6-5 3.2-6.6.2 2.2 1.2 3.4 2.4 3.9C11.3 9 12 5.4 13 2Z" fill="#F8941C"/><path d="M13 12.5c.9 2 3.6 3.2 3.6 6a3.6 3.6 0 0 1-7.2 0c0-1.6.9-2.6 1.7-3.4.3 1 .8 1.6 1.4 1.8-.2-1.7.1-3.1.5-4.4Z" fill="#F3CE2F"/></svg><span><i class="sw burn"></i>Open burned <b>30.0 Mt</b> (56%)</span><small id="fire-note">One small fire for every 75,000 t burned</small></li>
+      <li><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M10.5 3h5v3l2 3v13a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2V9l2-3Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.2"/><rect x="10" y="1.5" width="6" height="2.6" rx=".8" fill="#3f6bb5"/><rect x="8.6" y="13" width="8.8" height="4" fill="#fff"/></svg><span><i class="sw deb"></i>Debris <b>23.9 Mt</b> (44%)</span><small>Litter turning up all over each country and spilling into the sea</small></li>
+    </ul>
+    <p class="counter"><b id="count">0 t</b>emitted since you opened this page, at the 2020 rate of 1.7 t a second</p>
+    <div class="cta"><a class="btn primary" href="/#maps">Open the map</a><a class="btn" href="/#country">Profile a country</a></div>
+  </div>
+  <div class="gtool gut">
+    <p class="facing" id="facing"></p>
+    <p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Select a country to hold it.</span><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button><button type="button" class="ghost" id="g-pause">Pause</button></p>
+    <p class="art-credit" data-art-credit="Litter illustrations"></p>
+  </div>
+</section>
+
+<section class="flowband gut" aria-label="Where plastic emissions come from and where they go">
+  <div class="flow-head">
+    <div><h2>69% of plastic emissions come from waste that is never collected</h2>
+    <p class="lede">Of 294 Mt of plastic waste generated in 2020, 53.9 Mt (18%) was emitted: 56% open burned, going up in smoke, and 44% left as debris on land and in water.</p></div>
+    <div class="cta"><a class="btn primary" href="/#country">See where the waste goes</a></div>
+  </div>
+  <div class="flow-fig" id="flow-stage"><canvas id="flow-cv" role="img" aria-label="Dots of plastic flow from waste generated to five emission sources, then into a fire with rising smoke (open burned) or out onto land and water (debris)"></canvas></div>
+  <div class="flow-foot"><span>Each dot is 20,000 t of plastic, and one minute here is one year at the 2020 rate.</span><button type="button" class="ghost" id="f-pause">Pause</button></div>
+</section>
+
+<div class="gut">
+<section class="figs" aria-label="Key figures, 2020">
+  <div><b>53.9 Mt</b><span>plastic emitted to the environment</span></div>
+  <div><b>1.65 bn</b><span>people without waste collection</span></div>
+  <div><b>641 M</b><span>people exposed to open burning of plastic</span></div>
+  <div><b>12.1 M</b><span>waste pickers</span></div>
+  <div><b>50,702</b><span>municipal areas modelled</span></div>
+</section>
+<section class="explore">
+  <h2>Explore the 2020 results</h2>
+  <div class="cards">
+    <a class="card" style="--c:var(--orange)" href="/#maps">Maps</a>
+    <a class="card" style="--c:var(--green)" href="/#country">Country profile</a>
+    <a class="card" style="--c:var(--lblue)" href="/#compare">Compare</a>
+    <a class="card" style="--c:var(--blue)" href="/#relationships">Relationships</a>
+    <a class="card" style="--c:var(--magenta)" href="/#data">Data</a>
+  </div>
+</section>
+</div>
+
+<footer class="foot gut">
+  <span>SPOT MFA V1.4.1-G-0426, CC BY 4.0</span>
+  <span>Boundaries: Natural Earth</span>
+  <span>Lakes and rivers: Natural Earth</span>
+  <a href="/credits">Credits and sources</a>
+</footer>
+</main>
+
+<section class="notes gut" aria-label="About this trial page">
+  <div class="notes-in">
+    <div>
+      <h2>About this trial page</h2>
+      <ul>
+        <li><b>Globe.</b> A large globe turns in space. As each country comes round, fires burn where plastic is open burned, and debris turns up as litter all over the country and spills into the sea from its coast. Countries with no coast keep all of it on the land. Lakes and rivers are shown too. Drag to turn it, select a country to hold it.</li>
+        <li><b>Flow with fire.</b> Dots show where emissions come from and where they go: open burned plastic goes into a fire and up as smoke; debris lands on land and water.</li>
+        <li><b>Drifting litter.</b> A few pieces float slowly behind the lighter parts of the page.</li>
+        <li><b>Settings.</b> The bar at the top tries other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
+      </ul>
+      <h3>True to the data</h3>
+      <p>Fires are scattered over each country's land: one small fire for every 75,000 t open burned (rounded, and at least one for any country burning 40,000 t or more), so India has about 73 and a country near 40,000 t has one. Smoke rises from each fire. Litter shows for countries that emitted at least 30,000 t of debris, appearing faster where more is emitted and drifting further out to sea for the biggest. The two intensity sliders scale every country alike, so they stay in proportion, from about a thirtieth of the normal amount to about 30 times it. In the flow, each dot is 20,000 t and one minute is one year.</p>
+    </div>
+    <div>
+      <h3>iPad and phones</h3>
+      <p>Touch screens draw at a lower resolution, and the globe steps down further if frames slow. Everything stops when it is off screen. A swipe on the globe turns it rather than scrolling the page; two fingers move it, twist it and pinch to zoom. Reset turning brings back its natural spin. With reduced motion turned on, the globe and flow are still pictures.</p>
+      <h3>To decide</h3>
+      <p>The globe or the current 3D skyline for the homepage; which fire and smoke look to keep; Calm or Lively; and whether litter should drift on other pages too. Tell Ed what you think.</p>
+    </div>
+  </div>
+</section>
+
+<canvas id="drift" aria-hidden="true"></canvas>
+<canvas id="burst" aria-hidden="true"></canvas>
+</body>
+</html>
