@@ -157,7 +157,20 @@ test('zoom transforms and cameras convert both ways without drift', () => {
   for (const key of ['k', 'x', 'y']) assert.ok(Math.abs(back[key] - t[key]) < 1e-6);
 });
 
-test('colour scales keep zero and unavailable apart and use log for masses, linear for percentages', () => {
+test('a zero takes the start of the colour scale; only a missing value has no colour', () => {
+  const ramp = d3.interpolateRgbBasis(['#fbe6a2', '#f3ce2f', '#f8941c', '#b84c97', '#4a1f4f']);
+  for (const kind of ['pct', 'mass']) {
+    const scale = map.scaleFor([0, 0, 12, 40, null], kind);
+    assert.equal(map.valueColour(0, scale, ramp), ramp(0), kind + ': zero is the lightest colour');
+    assert.equal(map.valueColour(-2e-14, scale, ramp), ramp(0), kind + ': a tiny negative residual reads as zero');
+    assert.equal(map.valueColour(40, scale, ramp), ramp(1));
+    for (const missing of [null, undefined, NaN, Infinity]) assert.equal(map.valueColour(missing, scale, ramp), null);
+  }
+  // Every value zero (a country with no uncollected waste at all): still coloured.
+  assert.equal(map.valueColour(0, map.scaleFor([0, 0], 'pct'), ramp), ramp(0));
+});
+
+test('colour scales use log for masses, linear for percentages', () => {
   const mass = map.scaleFor([0, null, 10, 1000, NaN], 'mass'), pct = map.scaleFor([0, 25, 50], 'pct');
   assert.equal(mass.max, 1000); assert.equal(mass.linear, false); assert.equal(pct.linear, true);
   assert.equal(mass.fraction(1000), 1); assert.equal(mass.fraction(0), 0); assert.equal(mass.fraction(null), 0);
@@ -165,6 +178,8 @@ test('colour scales keep zero and unavailable apart and use log for masses, line
   assert.ok(Math.abs(mass.inverse(mass.fraction(10)) - 10) < 1e-9);
   assert.equal(pct.fraction(25), .5);
   assert.equal(map.scaleFor([null, 0], 'mass').max, 0);
+  assert.equal(map.scaleFor([null, 0, 0, NaN], 'pct').count, 2, 'zeros count as values');
+  assert.equal(map.scaleFor([null, NaN], 'pct').count, 0);
 });
 
 test('a country belongs to one displayed group, and groups colour their released members only', () => {

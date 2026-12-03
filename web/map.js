@@ -85,12 +85,18 @@
     return b[0][0] <= b[1][0] ? [b[0][0], b[0][1], b[1][0], b[1][1]] : [-180, b[0][1], 180, b[1][1]];
   }
   // Colour scale over the displayed level's values: log1p for skewed masses
-  // and counts, linear for percentages. Zero and unavailable stay separate.
+  // and counts, linear for percentages. A zero is a value, so it takes the
+  // lightest colour of the scale; only a missing value is left grey.
   function scaleFor(values, kind) {
-    const positive = values.filter(v => finite(v) && v > 0), max = positive.length ? Math.max(...positive) : 0, linear = kind === 'pct';
+    const count = values.filter(finite).length, positive = values.filter(v => finite(v) && v > 0), max = positive.length ? Math.max(...positive) : 0, linear = kind === 'pct';
     const fraction = v => !(max > 0) || !finite(v) ? 0 : linear ? Math.max(0, Math.min(1, v / max)) : Math.log1p(Math.max(v, 0) / max * 100) / Math.log(101);
     const inverse = f => linear ? f * max : max * (Math.exp(f * Math.log(101)) - 1) / 100;
-    return {max, linear, fraction, inverse};
+    return {max, count, linear, fraction, inverse};
+  }
+  // The scale colour for a value, or null where there is no value. Zero (and
+  // a tiny negative residual) sits at the start of the scale, like the 0 tick.
+  function valueColour(value, scale, ramp) {
+    return finite(value) && scale ? ramp(scale.fraction(value)) : null;
   }
   function symbolRadius(value, maximum, size, plotWidth) {
     const maximumRadius = finite(plotWidth) && plotWidth > 0 ? Math.min(34, plotWidth * .035) : 34;
@@ -597,7 +603,7 @@
       }
       if (s.style === 'symbols' || s.style === 'composition') return '#eef0ec';
       const v = row.stats?.mean;
-      return !finite(v) ? 'url(#map-missing)' : v <= 0 ? C.ZERO : ramp(s.scale.fraction(v));
+      return valueColour(v, s.scale, ramp) || 'url(#map-missing)';
     }
     function rowForFeature(feature) {
       const id = feature.properties?.spot_id;
@@ -748,11 +754,15 @@
         return;
       }
       const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
-      const ticks = sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : '';
+      // When every value shown is zero (no uncollected waste in any of
+      // Germany's districts, say) the scale has no range: the key still shows
+      // where 0 sits and says so.
+      const allZero = sc && !(sc.max > 0) && sc.count > 0;
+      const ticks = sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
       const scope = s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
-      legendBox(box, esc(C.unitLabel(spec)), 'Mean · ' + esc(scope) + (sc?.linear ? '' : ' (log scale)'),
+      legendBox(box, esc(C.unitLabel(spec)), 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear ? '' : ' (log scale)')),
         '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' +
-        '<div class="legend-keys"><span><i style="background:' + C.ZERO + '"></i>Zero</span><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec));
+        '<div class="legend-keys"><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec));
     }
     function notes(spec) {
       const parts = [];
@@ -1060,7 +1070,7 @@
     }
     function paintTiles() {
       if (!tiles || !s.tileset?.available || !s.municipalRows) return;
-      const rgb = value => { if (!finite(value)) return [205, 208, 204]; if (value <= 0) { const c = d3.rgb(C.ZERO); return [c.r, c.g, c.b]; } const c = d3.rgb(ramp(s.scale.fraction(value))); return [c.r, c.g, c.b]; };
+      const rgb = value => { const fill = valueColour(value, s.scale, ramp); if (!fill) return MUNICIPAL_MISSING; const c = d3.rgb(fill); return [c.r, c.g, c.b]; };
       // Under circles and pies the areas stay quiet (grey where no value); the
       // two-variable map colours each unit by its coverage and emissions thirds.
       const bivariate = row => { const x = classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); if (x == null || y == null) return MUNICIPAL_MISSING; const c = d3.rgb(BIVARIATE[y][x]); return [c.r, c.g, c.b]; };
@@ -1310,7 +1320,7 @@
     };
   }
 
-  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

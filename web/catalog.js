@@ -213,7 +213,8 @@
   const BRAND = {orange: '#F8941C', yellow: '#F3CE2F', green: '#5D9844', lightBlue: '#58A9DC', blue: '#698DBF', magenta: '#B84C97', lilac: '#C9B1D5'};
   // Sequential map scale built from the brand's warm colours, light to dark.
   const RAMP = ['#fbe6a2', '#f3ce2f', '#f8941c', '#b84c97', '#4a1f4f'];
-  const ZERO = '#eceeea', MISSING = '#cdd0cc';
+  // Grey is kept for places with no released value; a zero takes RAMP[0].
+  const MISSING = '#cdd0cc';
   // Emission sources, one colour each (as in Cottom et al. 2024, Fig. 4).
   const SOURCES = [
     {id: 'uncollected', label: 'Uncollected waste', colour: BRAND.orange, mass: {debris: ['P20a'], burned: ['P21a']}, pct: {debris: 'plas_uncol_deb_em_pct_em', burned: 'plas_uncol_ob_em_pct_em'}, total: 'plas_uncol_em'},
@@ -225,7 +226,7 @@
 
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
     statistics, calculatedNote, REGION_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
-    WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, ZERO, MISSING, SOURCES, finite};
+    WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

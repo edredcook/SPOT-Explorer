@@ -5,7 +5,7 @@
 // and statistic shares one cached tile set. No municipal vectors are fetched.
 (function () {
   const TAU=2*Math.PI,RAD=Math.PI/180,TILE=512;
-  const RAMP=['#e5f0e8','#a4d7cb','#4bafa9','#237d7d','#1B3B39'],MISSING=[205,206,205],ZERO=[242,241,232],SELECTED=[233,137,54],SELECTED_ALPHA=38/255;
+  const RAMP=['#e5f0e8','#a4d7cb','#4bafa9','#237d7d','#1B3B39'],MISSING=[205,206,205],SELECTED=[233,137,54],SELECTED_ALPHA=38/255;
   const finite=value=>typeof value==='number'&&Number.isFinite(value);
   const mercatorY=latitude=>-Math.log(Math.tan(Math.PI/4+Math.max(-85.05112878,Math.min(85.05112878,latitude))*RAD/2));
   const pack=(r,g,b,a=255)=>((a<<24)|(b<<16)|(g<<8)|r)>>>0;
@@ -87,12 +87,11 @@
     return output;
   }
   // Same colours as the server renderer and legend: log1p scale on the
-  // released value, exact zero cream, missing grey, units outside the
+  // released value, zero at the start of the ramp, missing grey, units outside the
   // selected area transparent. The selected unit (or each unit in a Set of
   // selected ids, such as places chosen to compare) gets a tint.
   function unitColour(value,maximum,ramp,rgb) {
     if(!finite(value))return MISSING;
-    if(value===0)return ZERO;
     const fraction=finite(maximum)&&maximum>0?Math.log1p(Math.max(value,0)/maximum*100)/Math.log(101):0;
     const colour=rgb(ramp(Math.max(0,Math.min(1,fraction))));
     return [colour.r,colour.g,colour.b];
