@@ -14,22 +14,6 @@
 <script src="/static/home-globe.js" defer></script>
 </head>
 <body>
-<div class="review gut">
-  <p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>
-  <details class="opts" id="opts" open><summary>Try other looks</summary>
-  <div class="ctl" role="group" aria-label="Trial settings">
-    <label class="chk"><input type="checkbox" id="o-fire" checked>Fires and smoke</label>
-    <div class="seg" data-k="fstyle" role="group" aria-label="Fire style"><span>Fire</span><button type="button" data-v="tongues">Tongues</button><button type="button" data-v="cartoon">Cartoon</button><button type="button" data-v="blaze">Blaze</button><button type="button" data-v="line">Line</button><button type="button" data-v="glossy">Glossy</button></div>
-    <div class="seg" data-k="smoke" role="group" aria-label="Smoke style"><span>Smoke</span><button type="button" data-v="thickdark">Thick dark</button><button type="button" data-v="grey">Grey</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="thick">Thick</button><button type="button" data-v="light">Light</button><button type="button" data-v="clouds">Clouds</button><button type="button" data-v="haze">Haze</button><button type="button" data-v="column">Column</button><button type="button" data-v="none">None</button></div>
-    <label class="rng"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">×1</output></label>
-    <label class="chk"><input type="checkbox" id="o-litter" checked>Litter</label>
-    <label class="rng"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">×1</output></label>
-    <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Amount</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
-    <div class="seg" data-k="drift" role="group" aria-label="Drifting litter on the page"><span>Drifting litter</span><button type="button" data-v="off">Off</button><button type="button" data-v="little">A little</button><button type="button" data-v="more">More</button></div>
-  </div>
-  </details>
-</div>
-
 <header class="mast gut">
   <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
   <nav class="tabs" aria-label="Views">
@@ -42,6 +26,21 @@
   </nav>
   <div class="ident"><a class="trial-link" href="/home-globe" aria-current="page">New homepage <span>trial</span></a><a href="/credits#cite">Cite</a><a href="/">Methods</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
 </header>
+<div class="review gut">
+  <p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>
+  <details class="opts" id="opts"><summary>Try other looks</summary>
+  <div class="ctl" role="group" aria-label="Trial settings">
+    <label class="chk"><input type="checkbox" id="o-fire" checked>Fires and smoke</label>
+    <div class="seg" data-k="fstyle" role="group" aria-label="Fire style"><span>Fire</span><button type="button" data-v="tongues">Tongues</button><button type="button" data-v="cartoon">Cartoon</button><button type="button" data-v="blaze">Blaze</button><button type="button" data-v="line">Line</button><button type="button" data-v="glossy">Glossy</button></div>
+    <div class="seg" data-k="smoke" role="group" aria-label="Smoke style"><span>Smoke</span><button type="button" data-v="thickdark">Thick dark</button><button type="button" data-v="grey">Grey</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="thick">Thick</button><button type="button" data-v="light">Light</button><button type="button" data-v="clouds">Clouds</button><button type="button" data-v="haze">Haze</button><button type="button" data-v="column">Column</button><button type="button" data-v="none">None</button></div>
+    <label class="rng"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">×1</output></label>
+    <label class="chk"><input type="checkbox" id="o-litter" checked>Litter</label>
+    <label class="rng"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">×1</output></label>
+    <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Amount</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
+    <div class="seg" data-k="drift" role="group" aria-label="Drifting litter on the page"><span>Drifting litter</span><button type="button" data-v="off">Off</button><button type="button" data-v="little">A little</button><button type="button" data-v="more">More</button></div>
+  </div>
+  </details>
+</div>
 
 <main>
 <section class="space" id="space" aria-label="Plastic emitted in 2020, shown on a turning globe">
@@ -113,7 +112,7 @@
         <li><b>Globe.</b> A large globe turns in space. As each country comes round, fires burn where plastic is open burned, and debris turns up as litter all over the country and spills into the sea from its coast. Countries with no coast keep all of it on the land. Lakes and rivers are shown too. Drag to turn it, select a country to hold it.</li>
         <li><b>Flow with fire.</b> Dots show where emissions come from and where they go: open burned plastic goes into a fire and up as smoke; debris lands on land and water.</li>
         <li><b>Drifting litter.</b> A few pieces float slowly behind the lighter parts of the page.</li>
-        <li><b>Settings.</b> The bar at the top tries other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
+        <li><b>Settings.</b> Try other looks, under the menu, switches to other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
       </ul>
       <h3>True to the data</h3>
       <p>Fires are scattered over each country's land: one small fire for every 75,000 t open burned (rounded, and at least one for any country burning 40,000 t or more), so India has about 73 and a country near 40,000 t has one. Smoke rises from each fire. Litter shows for countries that emitted at least 30,000 t of debris, appearing faster where more is emitted and drifting further out to sea for the biggest. The two intensity sliders scale every country alike, so they stay in proportion, from about a thirtieth of the normal amount to about 30 times it. In the flow, each dot is 20,000 t and one minute is one year.</p>

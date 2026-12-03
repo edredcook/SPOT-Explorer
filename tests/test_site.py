@@ -320,6 +320,8 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<p class="home-trial"><a href="/home-globe">', home)
         self.assertIn('href="/home-globe" class="trial-link"', client.get('/credits').get_data(as_text=True))
         self.assertIn('href="/home-globe" aria-current="page"', html)
+        # the site masthead comes first, as on every other page; the trial note and settings sit under it
+        self.assertLess(html.index('<header class="mast'), html.index('<div class="review'))
 
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
         # /globe: fires, litter, municipalities and illustrative facility layers on a
