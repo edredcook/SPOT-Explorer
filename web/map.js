@@ -186,7 +186,7 @@
     // The model year goes by the title; the release version is in the page footer.
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false,
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
@@ -195,6 +195,9 @@
     // The bounds the view was last fitted to, until someone pans or zooms. The
     // view is fitted again when the map or its legend changes size.
     let fitted = {bounds: WORLD, padding: 8, align: 'top'}, minK = .8, firstFit = true;
+    // Over the countries and the municipal squares: lakes and rivers, then the
+    // hovered or chosen outlines, then circles and pies.
+    let overlay = null, overlayRoot = null, waterLayer = null, outlineLayer = null;
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
     // Compare places (mapcompare.js), once the map is built.
     let cmp = null;
@@ -359,7 +362,15 @@
       pattern.append('path').attr('d', 'M-1,1l2,-2M0,6l6,-6M5,7l2,-2').attr('stroke', '#c2c7c0').attr('stroke-width', .8);
       root = svg.append('g').attr('class', 'map-root');
       countryLayer = root.append('g').attr('class', 'map-countries');
-      symbolLayer = root.append('g').attr('class', 'map-symbols');
+      // A second drawing over the municipal squares, in the same coordinates
+      // as the countries (its group moves with theirs). Pointer events pass
+      // through to the countries underneath.
+      overlay = d3.create('svg').attr('class', 'map-overlay-svg').attr('aria-hidden', 'true');
+      tileHost.after(overlay.node());
+      overlayRoot = overlay.append('g').attr('class', 'map-root');
+      waterLayer = overlayRoot.append('g').attr('class', 'map-water');
+      outlineLayer = overlayRoot.append('g').attr('class', 'map-outlines');
+      symbolLayer = overlayRoot.append('g').attr('class', 'map-symbols');
       // Municipal circles and pies: a canvas above the tiles and the country
       // layer, below place names. Pointer events pass through to the SVG.
       symbolHost = document.createElement('div'); symbolHost.className = 'map-symbols-host'; symbolHost.setAttribute('aria-hidden', 'true');
@@ -390,13 +401,14 @@
         .attr('data-spot-id', f => f.properties?.spot_id || '');
       applyRelative();
       paint();
+      drawWater();
       drawSymbols();
       cmp?.draw();
     }
     function applyRelative() {
       if (!rendered || !root) return;
-      const cam = camera(), k = cam.scale / rendered.scale;
-      root.attr('transform', `translate(${cam.tx - rendered.tx * k},${cam.ty - rendered.ty * k}) scale(${k})`);
+      const cam = camera(), k = cam.scale / rendered.scale, move = `translate(${cam.tx - rendered.tx * k},${cam.ty - rendered.ty * k}) scale(${k})`;
+      root.attr('transform', move); overlayRoot?.attr('transform', move);
       symbolLayer.selectAll('g.map-symbol').attr('transform', d => `translate(${d.point[0]},${d.point[1]}) scale(${1 / k})`);
       cmp?.relative();
     }
@@ -404,6 +416,7 @@
       if (!rendered || !geometry) return;
       const cam = camera(), k = cam.scale / rendered.scale, shift = Math.hypot(cam.tx - rendered.tx * k, cam.ty - rendered.ty * k);
       if (k > 1.8 || k < .55 || (cam.scale > base.scale * 4 && shift > width * .6)) drawCountries();
+      else if (waterStale()) drawWater();
       updateButtons();
     }
     function schedule() {
@@ -588,6 +601,72 @@
       }
     }
 
+    // ---------- lakes and rivers ----------
+    // Natural Earth lakes and rivers (water.js), drawn over the colours so
+    // they show at every level: big ones on the world view, more as the map
+    // zooms in, finer shapes once it is past WATER_DETAIL_Z. They are drawn in
+    // the countries' coordinates, so they move with them while the map moves
+    // and are drawn again when it settles. Rivers go under lakes, so a river's
+    // end tucks under the shore.
+    const WATER_DETAIL_Z = 4.5, LAKES_EARLY = 1, RIVERS_EARLY = .6;
+    // River width on screen by Natural Earth's size rank: the largest first.
+    const RIVER_CLASSES = [{rank: 2, width: 1.6}, {rank: 4, width: 1.25}, {rank: 6, width: .95}, {rank: Infinity, width: .75}];
+    let water = null, waterLoading = false, waterDrawn = null;
+    const zoomOf = cam => Math.log2(cam.scale * TAU / 256);
+    function loadWater() {
+      if (water || waterLoading || !window.SPOTWater) return;
+      waterLoading = true;
+      window.SPOTWater.load().then(data => { water = data; drawWater(); }).catch(() => {}).finally(() => { waterLoading = false; });
+    }
+    // The part of the world, as [west, south, east, north], between screen
+    // points (x0, y0) and (x1, y1) under a camera.
+    function boxBetween(cam, x0, y0, x1, y1) {
+      const [w, s0] = invert(cam, x0, y1), [e, n] = invert(cam, x1, y0);
+      return [Math.max(-180, w), Math.max(-85, s0), Math.min(180, e), Math.min(85, n)];
+    }
+    function waterStale() {
+      if (!s.water || !waterDrawn) return Boolean(s.water && water);
+      return waterDrawn.rendered !== rendered || Math.abs(zoomOf(camera()) - waterDrawn.z) >= .25;
+    }
+    function drawWater() {
+      if (!waterLayer) return;
+      waterLayer.attr('display', s.water ? null : 'none');
+      if (!s.water || !rendered || !base) return;
+      if (!water) { loadWater(); return; }
+      const SW = window.SPOTWater, cam = camera(), z = zoomOf(cam);
+      // Zoomed in, the countries are clipped to three screens round the view
+      // (projection()); the water keeps to the same area.
+      const clipped = rendered.scale > base.scale * 4, reach = clipped ? boxBetween(rendered, -width, -height, 2 * width, 2 * height) : null;
+      let lakes = water.lakes, rivers = water.rivers;
+      if (z >= WATER_DETAIL_Z && water.detail) {
+        const view = boxBetween(cam, -width * .25, -height * .25, width * 1.25, height * 1.25);
+        if (SW.hasDetail(view, water.detail)) { const d = SW.detail(); lakes = [...d.lakes.values()]; rivers = [...d.rivers.values()]; }
+        // Until the finer squares arrive, the world's lakes and rivers stand in.
+        else SW.loadDetail(view, water.detail).then(fresh => { if (fresh && s.water) drawWater(); });
+      }
+      lakes = SW.pick(lakes, z, reach, LAKES_EARLY);
+      rivers = SW.pick(rivers, z, reach, RIVERS_EARLY);
+      const path = d3.geoPath(projection(rendered)).digits(1), geometries = list => ({type: 'GeometryCollection', geometries: list.map(item => item.geometry)});
+      // Rivers widen a little as the map zooms in to a country and beyond.
+      const grow = Math.min(1.6, 1 + Math.max(0, z - 4) * .12);
+      const parts = RIVER_CLASSES.map((c, i) => ({key: 'river-' + i, kind: 'river', width: c.width * grow,
+        d: path(geometries(rivers.filter(r => r.rank <= c.rank && (i === 0 || r.rank > RIVER_CLASSES[i - 1].rank)))) || ''}));
+      parts.push({key: 'lakes', kind: 'lakes', d: path(geometries(lakes)) || ''});
+      waterLayer.selectAll('path').data(parts, p => p.key).join('path')
+        .attr('class', p => p.kind === 'lakes' ? 'map-lakes' : 'map-river').attr('d', p => p.d)
+        .attr('stroke-width', p => p.width ?? null);
+      waterDrawn = {rendered, z};
+    }
+    // The hovered, chosen and active countries' outlines, drawn again over the
+    // lakes and rivers so a lake never breaks an outline.
+    const OUTLINES = ['active', 'hover', 'selected'];
+    function drawOutlines() {
+      if (!outlineLayer || !paths) return;
+      const nodes = paths.nodes().filter(n => !n.classList.contains('map-country-tiled') && OUTLINES.some(c => n.classList.contains('map-country-' + c)));
+      outlineLayer.selectAll('path').data(nodes).join('path').attr('d', n => n.getAttribute('d'))
+        .attr('class', n => 'map-outline ' + OUTLINES.filter(c => n.classList.contains('map-country-' + c)).map(c => 'map-outline-' + c).join(' '));
+    }
+
     // ---------- colours ----------
     function colourOf(row) {
       if (!row) return null;
@@ -623,6 +702,7 @@
         .classed('map-country-tiled', f => s.level === 'municipal' && f.properties?.spot_id === s.country && Boolean(s.tileset?.available))
         .classed('map-country-selected', f => isSelected(f.properties?.spot_id));
       paths.filter(f => isSelected(f.properties?.spot_id)).raise();
+      drawOutlines();
       cmp?.paint();
     }
     function isSelected(id) {
@@ -844,6 +924,7 @@
         if (!id || !fid) return false;
         return s.level === 'regional' ? s.memberOf?.get(fid) === id : fid === id;
       });
+      drawOutlines();
     }
     function municipalAt(x, y) {
       if (s.level !== 'municipal' || !tiles || !s.tileset?.available || !s.municipal) return null;
@@ -970,8 +1051,8 @@
     function resetView() { unpin(); flyTo(worldView()); }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, selected: null});
-      syncControls(); refresh().then(() => flyTo(worldView()));
+      Object.assign(s, {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true, selected: null});
+      syncControls(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
     function fit() {
       const ids = s.level === 'municipal' ? [s.country] : s.focus ? s.focus.members : s.selected?.kind === 'country' ? [s.selected.id] : s.selected?.kind === 'group' ? (s.byId.get(s.selected.id)?.members || []) : [];
@@ -1135,11 +1216,13 @@
         '</fieldset><fieldset><legend>Background</legend>' +
         `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
-        '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data.</p></fieldset>' +
+        `<label><input type="checkbox" id="map-water-toggle" ${s.water ? 'checked' : ''}> Lakes and rivers</label>` +
+        '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data. Lakes and rivers from Natural Earth.</p></fieldset>' +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
       panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); refit(); });
       panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
+      panel.querySelector('#map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
       panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
     function attribution() {
@@ -1240,7 +1323,7 @@
     populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
     cmp = window.SPOTMapCompare?.create({
       state: s, stage, chart, entities, groups: groupsById, year,
-      root: () => root, countryLayer: () => countryLayer,
+      root: () => overlayRoot, countryLayer: () => countryLayer,
       path: () => rendered ? d3.geoPath(projection(rendered)) : null,
       projection: () => rendered ? projection(rendered) : null,
       liveProjection: () => base ? d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty]) : null,

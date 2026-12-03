@@ -123,6 +123,16 @@ textarea{width:100%;resize:vertical}
 .map-tiles-host canvas{position:absolute;inset:0;width:100%;height:100%}
 .map-symbols-host{pointer-events:none}
 .map-symbols-host canvas{position:absolute;inset:0;width:100%;height:100%}
+/* Over the countries and municipal squares (map.js drawWater, drawOutlines):
+   lakes in the sea's colour with a coast-like edge, rivers in a quiet blue,
+   then the hovered or chosen outlines so a lake never breaks one. */
+.map-overlay-svg{pointer-events:none;display:block;width:100%;height:100%}
+.map-lakes{fill:#c9d9e6;stroke:#fff;stroke-width:.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.map-river{fill:none;stroke:#6c9fcf;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.map-outline{fill:none;stroke:var(--ink);stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.map-outline-active{stroke-width:1.4}
+.map-outline-hover{stroke-width:1.6}
+.map-outline-selected{stroke-width:2.2}
 .map-country{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke;transition:fill .2s}
 .map-country-outside{fill-opacity:.55}
 .map-country-active{stroke:var(--ink);stroke-width:1.4}
@@ -292,6 +302,9 @@ textarea{width:100%;resize:vertical}
 .cmp-world{fill:#e3e8ee}
 .cmp-sil .cmp-shape{stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 .cmp-sil .cmp-host{fill:#dfe6ed}
+.cmp-sil .cmp-lake{fill:#c9d9e6;stroke:#fff;stroke-width:.5}
+.cmp-sil .cmp-river{fill:none;stroke:#6c9fcf;stroke-width:.8;stroke-linecap:round;stroke-linejoin:round}
+.cmp-sil .cmp-edge{fill:none;stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 .cmp-dot{fill:var(--ink);stroke:#fff;stroke-width:1.5}
 .cmp-num{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
 .cmp-remove{position:absolute;right:4px;top:4px;width:32px;height:32px;border:0;background:none;border-radius:6px;font-size:20px;line-height:1;color:var(--muted)}

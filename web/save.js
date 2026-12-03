@@ -29,7 +29,8 @@
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: () => caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0])),
         q('#map-resolution')?.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
-        'Country boundaries: Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
+        (q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'Country boundaries, lakes and rivers' : 'Country boundaries') +
+          ': Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray',
       csv: mapCSV,
     },

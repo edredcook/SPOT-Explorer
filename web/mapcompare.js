@@ -364,21 +364,37 @@
       return {P: d3.geoMercator().rotate([-centre[0], 0]).fitExtent(box, shape), shape, centre, dot: p.kind === 'municipality' ? p.location : null};
     }
     let worldFeatures = null;
+    // A country's lakes and larger rivers (water.js), in the map's colours,
+    // kept inside its outline. The small world maps behind regions go without.
+    let water = null;
+    window.SPOTWater?.load().then(data => { water = data; if (st.view === 'grid') drawSilhouettes(); }).catch(() => {});
+    function waterHTML(sil, path, clip) {
+      if (!water || sil.world) return '';
+      const [[w, s0], [e, n]] = d3.geoBounds(sil.shape), box = w <= e ? [w, s0, e, n] : null;
+      const geo = list => ({type: 'GeometryCollection', geometries: list.map(item => item.geometry)});
+      const rivers = window.SPOTWater.pick(water.rivers, 3, box), lakes = window.SPOTWater.pick(water.lakes, 4, box), out = [];
+      if (rivers.length) out.push(`<path class="cmp-river" d="${path(geo(rivers)) || ''}"/>`);
+      if (lakes.length) out.push(`<path class="cmp-lake" d="${path(geo(lakes)) || ''}"/>`);
+      return out.length ? `<g clip-path="url(#${clip})">${out.join('')}</g>` : '';
+    }
     function drawSilhouettes() {
       worldFeatures = worldFeatures || {type: 'FeatureCollection', features: ctx.allFeatures()};
-      for (const p of st.picks) {
-        const svg = cards.querySelector(`.cmp-card[data-id="${CSS.escape(p.id)}"] .cmp-sil svg`); if (!svg) continue;
+      st.picks.forEach((p, index) => {
+        const svg = cards.querySelector(`.cmp-card[data-id="${CSS.escape(p.id)}"] .cmp-sil svg`); if (!svg) return;
         const r = svg.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
-        if (!w || !h) continue;
-        const sil = silhouette(p, w, h); if (!sil) { svg.innerHTML = ''; continue; }
-        const path = thinPath(d3, sil.P, sil.world ? .9 : .5), parts = [];
+        if (!w || !h) return;
+        const sil = silhouette(p, w, h); if (!sil) { svg.innerHTML = ''; return; }
+        const path = thinPath(d3, sil.P, sil.world ? .9 : .5), parts = [], d = path(sil.shape) || '', clip = 'cmp-clip-' + index;
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         if (sil.world) parts.push(`<path class="cmp-world" d="${path(worldFeatures) || ''}"/>`);
-        parts.push(`<path class="cmp-shape${p.kind === 'municipality' ? ' cmp-host' : ''}"${p.kind === 'municipality' ? '' : ` fill="${esc(fillOf(p))}"`} d="${path(sil.shape) || ''}"/>`);
+        parts.push(`<path class="cmp-shape${p.kind === 'municipality' ? ' cmp-host' : ''}"${p.kind === 'municipality' ? '' : ` fill="${esc(fillOf(p))}"`} d="${d}"/>`);
+        // Lakes and rivers sit inside the outline, which is drawn again over them.
+        const wet = waterHTML(sil, path, clip);
+        if (wet) parts.push(`<defs><clipPath id="${clip}"><path d="${d}"/></clipPath></defs>`, wet, `<path class="cmp-edge" d="${d}"/>`);
         const dot = sil.dot && sil.P(sil.dot);
         if (dot && dot.every(finite)) parts.push(`<circle class="cmp-dot" cx="${dot[0].toFixed(1)}" cy="${dot[1].toFixed(1)}" r="5"/>`);
         svg.innerHTML = parts.join('');
-      }
+      });
     }
 
     // ---------- flying between the map and the cards ----------

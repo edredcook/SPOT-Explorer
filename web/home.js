@@ -15,6 +15,9 @@
   // The clock starts once the map has drawn its first frame and waits out the 0.6 s fade-in.
   const RISE_MS = 2600, RISE_SPREAD = 1400, RISE_DELAY = 700, LABEL_FADE = 500, RISE_STEP = 50;
   const SEA = [{p: [[-180, -85], [180, -85], [180, 84], [-180, 84]]}];
+  // Lakes and rivers on the ground (water.js, Natural Earth): those Natural Earth
+  // suggests up to this zoom, as the tour never zooms in further.
+  const WATER_ZOOM = 3, LAKE = [201, 217, 230], RIVER = [108, 159, 207];
   const SHORT = {COD: 'DR Congo', USA: 'United States', GBR: 'United Kingdom', RUS: 'Russia'};
   const $ = id => document.getElementById(id);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -50,7 +53,7 @@
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const coarse = matchMedia('(pointer: coarse)').matches, hover = matchMedia('(hover: hover)').matches;
     let total = 0, release = null;
-    let rows = [], ranks = new Map(), stops = [], world = null, deckgl = null, D = null;
+    let rows = [], ranks = new Map(), stops = [], world = null, deckgl = null, D = null, lakes = [], rivers = [];
     let active = null, playing = !reduce.matches, visible = false, onscreen = true, timer = null, stop = -1, started = performance.now(), rate = 0, counter = null, ready = null;
     let year = 2020, count = '';
     // Rise on arrival: every column grows from the ground once, then the layers stay still.
@@ -108,6 +111,8 @@
       return [
         new D.SolidPolygonLayer({id: 'sea', data: SEA, getPolygon: d => d.p, getFillColor: [201, 217, 230]}),
         new D.GeoJsonLayer({id: 'land', data: world, filled: true, stroked: true, getFillColor: [245, 247, 243], getLineColor: [184, 196, 208], lineWidthMinPixels: 0.6, lineWidthMaxPixels: 1}),
+        new D.PathLayer({id: 'rivers', data: rivers, getPath: d => d.path, getWidth: d => d.width, widthUnits: 'pixels', getColor: RIVER, capRounded: true, jointRounded: true}),
+        new D.SolidPolygonLayer({id: 'lakes', data: lakes, getPolygon: d => d, getFillColor: LAKE}),
         new D.ScatterplotLayer({id: 'glow', data: rows, getPosition: d => [d.lon, d.lat], getRadius: d => Math.sqrt(d.em) * 150 * g(d), radiusUnits: 'meters', getFillColor: [...BURNED, 50], stroked: false, updateTriggers: {getRadius: frame}}),
         new D.ColumnLayer({id: 'burned', data: rows, diskResolution: 16, radius: 115000, extruded: true, pickable: hover, getPosition: d => [d.lon, d.lat], getElevation: d => d.burn * g(d), elevationScale: K, getFillColor: BURNED, material: {ambient: 0.6, diffuse: 0.5, shininess: 24}, updateTriggers: {getElevation: frame}}),
         new D.ColumnLayer({id: 'debris', data: rows, diskResolution: 16, radius: 115000, extruded: true, pickable: hover, getPosition: d => [d.lon, d.lat, d.burn * K * g(d)], getElevation: d => d.deb * g(d), elevationScale: K, getFillColor: DEBRIS, material: {ambient: 0.6, diffuse: 0.5, shininess: 24}, updateTriggers: {getPosition: frame, getElevation: frame}}),
@@ -202,9 +207,14 @@
 
     async function load() {
       const values = metric => api('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));
-      const [outline, em, burned, debris, w, municipal] = await Promise.all([
+      const [outline, em, burned, debris, w, municipal, water] = await Promise.all([
         api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em'),
-        api('/api/profile?entity=world:world'), api('/api/municipal/meta').catch(() => null)]);
+        api('/api/profile?entity=world:world'), api('/api/municipal/meta').catch(() => null),
+        window.SPOTWater ? window.SPOTWater.load().catch(() => null) : null]);
+      if (water) {
+        lakes = window.SPOTWater.pick(water.lakes, WATER_ZOOM).flatMap(lake => lake.geometry.coordinates);
+        rivers = window.SPOTWater.pick(water.rivers, WATER_ZOOM).flatMap(river => river.geometry.coordinates.map(path => ({path, width: river.rank <= 2 ? 1.3 : 0.9})));
+      }
       release = em.release; year = release?.model_year || year; total = em.rows.length;
       headline(w);
       const units = municipal?.available ? municipal.countries.reduce((sum, c) => sum + (c.count || 0), 0) : 0;
