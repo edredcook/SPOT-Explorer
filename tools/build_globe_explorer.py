@@ -41,6 +41,45 @@ css = between(src, '<style>\n', '</style>')
 fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
 css = '/* Globe explorer. Built from the globe-layers preview (project files) by tools/build_globe_explorer.py. */\n' + fonts + css
 css += '.art-credit+.art-credit{margin-top:-4px}\n.foot a{color:inherit}\n'
+# no review bar on the site: the controls live in the dark layer panel, and the globe fills the page below the masthead
+css = rep(css, cut(css, '/* review bar */\n', '.rng output{'), '/* display controls, in the layer panel */\n.rng output{')
+css = rep(css, '.ctl select{border:1px solid #9fadbd;border-radius:6px;background:#fff;padding:5px 8px;font-size:13px;font-weight:500;color:var(--ink);min-height:34px}\n', '')
+css = rep(css, 'height:clamp(600px,calc(100svh - 172px),1040px)', 'height:clamp(560px,calc(100svh - 60px),1040px)')
+css = rep(css, '.shade .seg{flex-wrap:wrap}\n.shade .seg>span{color:var(--mist);font-size:14px;width:100%;margin:0 0 6px}\n.shade .seg button{', '.panel .seg{flex-wrap:wrap}\n.panel .seg>span{color:var(--mist);font-size:14px;width:100%;margin:0 0 6px}\n.panel .seg button{')
+css = rep(css, '.shade .seg button[aria-pressed=true]{', '.panel .seg button[aria-pressed=true]{')
+css = rep(css, '  .tabs a:not([aria-current]),.ident a:not(.acct){display:none}\n', '  .ident a:not(.acct){display:none}\n')
+css += '''/* the site menu's link to the trial homepage (as .trial-link in styles.css) */
+.mast>.trial-link{margin-left:auto;display:flex;align-items:center;align-self:stretch;padding:0 12px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;white-space:nowrap}
+.mast>.trial-link:hover{background:#1f3550}
+.mast>.trial-link~.ident{margin-left:-14px}
+.tabs a{white-space:nowrap;flex:none}
+.trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
+.grp.look{border-top:0;padding-top:0}
+.look .seg button{flex:1 1 auto}
+.panel .seg.inline>span,.fx .seg>span{width:auto;margin:0 auto 0 0}
+.panel .seg.inline{margin-top:2px}
+.fx{border:1px solid var(--edge);border-radius:8px;margin-top:6px}
+.fx summary{cursor:pointer;padding:8px 10px;font-size:13.5px;font-weight:500;color:#dfe7f0;border-radius:8px}
+.fx summary:hover{background:rgba(255,255,255,.06)}
+.fx-in{display:flex;flex-direction:column;gap:10px;padding:4px 10px 12px}
+.fx label{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--mist)}
+.fx label>span{flex:1 1 auto}
+.fx select{width:150px;flex:none;background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:6px;padding:5px 8px;font-size:13px;min-height:34px}
+.fx .rng input{width:118px;flex:none;margin:0;accent-color:var(--lblue)}
+.fx .rng output{min-width:2.8em;text-align:right;color:#fff}
+/* narrower screens: the menu's views move to a second row, as on the rest of the site */
+@media(max-width:1200px){
+  .mast{flex-wrap:wrap;gap:0 18px}
+  .brand,.ident,.mast>.trial-link{min-height:52px}
+  .tabs{order:3;flex:1 0 100%;margin-inline:-12px;overflow-x:auto;scrollbar-width:none;border-top:1px solid rgba(255,255,255,.12)}
+  .tabs a{min-height:42px;padding:0 12px}
+}
+@media(min-width:900px) and (max-width:1200px){.atlas{height:clamp(560px,calc(100svh - 100px),1040px)}}
+@media(max-width:899px){
+  .mast>.trial-link{order:4;flex:1 0 100%;justify-content:center;min-height:40px;margin-inline:calc(-1 * max(3vw,16px));border-top:1px solid rgba(255,255,255,.12);background:#1f3550}
+  .mast>.trial-link~.ident{margin-left:auto}
+}
+'''
 
 # ---------- markup ----------
 body = src[src.index('</style>') + len('</style>'):src.index('<script src="https://cdnjs')].strip('\n')
@@ -49,9 +88,38 @@ body = rep(body, f'<div class="ident"><a href="{LIVE}#data">Cite</a>', '<div cla
 body = rep(body, '<a href="#" aria-current="page">Globe</a>', '<a href="/globe" aria-current="page">Globe</a>')
 body = body.replace(f'href="{LIVE}', 'href="/')
 assert 'onrender.com' not in body
-body = rep(body, '<p class="what"><b>Globe page preview: waste facilities as layers</b><br>Fires, litter and shading are real 2020 results (V1.4.1-G-0426). Facility positions are samples, not real sites. Nothing on the live site has changed.</p>',
-           '<p class="what"><b>Globe explorer</b><br>Fires, litter, shading and municipalities are real 2020 results (V1.4.1-G-0426). Waste facilities are illustrative samples, not real sites.</p>')
-body = rep(body, 'aria-label="Preview settings"', 'aria-label="Globe settings"')
+# the site masthead stays at the top of the page: the preview's review bar goes, and its
+# controls move into the layer panel beside what they change
+review = cut(body, '<div class="review gut">', '\n</div>\n')
+for part in ('id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="look"', 'data-k="amount"', 'data-k="mstyle"'):
+    assert part in review, part
+body = body.replace(review + '\n', '')
+assert 'class="review' not in body and 'class="ctl"' not in body
+# the menu matches the rest of the site, with the trial homepage before Cite
+body = rep(body, '  <div class="ident"><a href="/credits#cite">Cite</a>', '  <a class="trial-link" href="/home-globe" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>\n  <div class="ident"><a href="/credits#cite">Cite</a>')
+body = rep(body, '<aside class="panel" id="panel" aria-label="Layers">', '<aside class="panel" id="panel" aria-label="Layers and display">')
+body = rep(body, '<p class="sub">SPOT\'s 2020 fires and litter, with waste facilities you can switch on and off.</p></div>\n',
+           '''<p class="sub">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p></div>
+    <div class="grp look">
+      <div class="seg" data-k="look" role="group" aria-label="Globe look"><span>Globe look</span><button type="button" data-v="painted">Painted</button><button type="button" data-v="relief">Relief</button><button type="button" data-v="satellite">Satellite</button><button type="button" data-v="night">Night</button></div>
+    </div>
+''')
+body = rep(body, '<div class="ramp" id="ramp" hidden><div class="bar" id="ramp-bar"></div><div class="ticks" id="ramp-ticks"></div><span id="ramp-unit"></span></div>\n      </div>\n',
+           '''<div class="ramp" id="ramp" hidden><div class="bar" id="ramp-bar"></div><div class="ticks" id="ramp-ticks"></div><span id="ramp-unit"></span></div>
+      </div>
+      <details class="fx">
+        <summary>Fire, smoke and litter style</summary>
+        <div class="fx-in">
+          <label for="o-fstyle"><span>Fire</span><select id="o-fstyle"></select></label>
+          <label class="rng" for="o-fi"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">&times;1</output></label>
+          <label for="o-smoke"><span>Smoke</span><select id="o-smoke"></select></label>
+          <label class="rng" for="o-li"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">&times;1</output></label>
+          <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Motion</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
+        </div>
+      </details>
+''')
+body = rep(body, '<div id="fac"></div>\n',
+           '<div id="fac"></div>\n      <div class="seg inline" data-k="mstyle" role="group" aria-label="Show facilities as"><span>Show as</span><button type="button" data-v="draw">Drawings</button><button type="button" data-v="art">Badges</button><button type="button" data-v="pins">Pins</button></div>\n')
 # facilities: illustrative samples
 body = rep(body, '<h2>Waste facilities <span class="tag">Sample positions</span></h2>', '<h2>Waste facilities <span class="tag">Illustrative samples</span></h2>')
 body = rep(body, '<p class="note">Not real sites. Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how real data would look.</p>',
