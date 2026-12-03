@@ -614,9 +614,15 @@
     // the countries' coordinates, so they move with them while the map moves
     // and are drawn again when it settles. Rivers go under lakes, so a river's
     // end tucks under the shore.
-    const WATER_DETAIL_Z = 4.5, LAKES_EARLY = 1, RIVERS_EARLY = .6;
-    // River width on screen by Natural Earth's size rank: the largest first.
-    const RIVER_CLASSES = [{rank: 2, width: 1.6}, {rank: 4, width: 1.25}, {rank: 6, width: .95}, {rank: Infinity, width: .75}];
+    // Rivers join a little after Natural Earth's suggested zoom (RIVERS_EARLY),
+    // but the largest (suggested zoom RIVERS_FLOOR) always show, even on a
+    // world view smaller than Natural Earth expects.
+    const WATER_DETAIL_Z = 4.5, LAKES_EARLY = 1, RIVERS_EARLY = -.3, RIVERS_FLOOR = 2;
+    // River width on screen at a country view, by Natural Earth's size rank
+    // (the largest first). riverScale thins them to hairlines on the world view
+    // and thickens them a little only when zoomed right in.
+    const RIVER_CLASSES = [{rank: 2, width: 1.1}, {rank: 4, width: .9}, {rank: 6, width: .75}, {rank: Infinity, width: .65}];
+    const riverScale = z => Math.max(.5, Math.min(1.4, .5 + (z - 2) * .18));
     let water = null, waterLoading = false, waterDrawn = null;
     const zoomOf = cam => Math.log2(cam.scale * TAU / 256);
     function loadWater() {
@@ -651,10 +657,9 @@
         else SW.loadDetail(view, water.detail).then(fresh => { if (fresh && s.water) drawWater(); });
       }
       lakes = SW.pick(lakes, z, reach, LAKES_EARLY);
-      rivers = SW.pick(rivers, z, reach, RIVERS_EARLY);
+      rivers = SW.pick(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach);
       const path = d3.geoPath(projection(rendered)).digits(1), geometries = list => ({type: 'GeometryCollection', geometries: list.map(item => item.geometry)});
-      // Rivers widen a little as the map zooms in to a country and beyond.
-      const grow = Math.min(1.6, 1 + Math.max(0, z - 4) * .12);
+      const grow = riverScale(z);
       const parts = RIVER_CLASSES.map((c, i) => ({key: 'river-' + i, kind: 'river', width: c.width * grow,
         d: path(geometries(rivers.filter(r => r.rank <= c.rank && (i === 0 || r.rank > RIVER_CLASSES[i - 1].rank)))) || ''}));
       parts.push({key: 'lakes', kind: 'lakes', d: path(geometries(lakes)) || ''});
