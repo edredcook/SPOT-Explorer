@@ -314,7 +314,12 @@ class HomeTests(unittest.TestCase):
         self.assertIn("name: 'Released as debris'", page)
         self.assertNotIn("name: 'Debris'", page)
         self.assertNotIn('openly burned', (html + page).lower())
-        self.assertNotIn('home-globe', client.get('/').get_data(as_text=True))
+        # colleagues reach it from the site menu and the homepage hero, and from the credits page
+        home = client.get('/').get_data(as_text=True)
+        self.assertIn('<a href="/home-globe" class="trial-link"', home)
+        self.assertIn('<p class="home-trial"><a href="/home-globe">', home)
+        self.assertIn('href="/home-globe" class="trial-link"', client.get('/credits').get_data(as_text=True))
+        self.assertIn('href="/home-globe" aria-current="page"', html)
 
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
         # /globe: fires, litter, municipalities and illustrative facility layers on a
