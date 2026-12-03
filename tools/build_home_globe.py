@@ -29,6 +29,11 @@ css = between(src, '<style>\n', '</style>')
 fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
 css = '/* Homepage trial: globe, fire and litter. Built from the homepage-globe preview (project files). */\n' + fonts + css
 css += '''
+/* masthead first, then the trial note with its settings folded under it */
+.review{z-index:2}
+.opts>summary{display:block}
+.opts[open]{width:100%}
+.opts[open]>summary{margin-bottom:8px}
 /* the site menu's link to this trial page (as .trial-link in styles.css) */
 .ident .trial-link{color:#fff;font-weight:600;white-space:nowrap}
 .trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
@@ -50,6 +55,13 @@ body = rep(body, '<a href="/#data">Data</a>\n', '<a href="/#data">Data</a>\n    
 body = rep(body, '<div class="ident"><a href="/credits#cite">Cite</a>', '<div class="ident"><a class="trial-link" href="/home-globe" aria-current="page">New homepage <span>trial</span></a><a href="/credits#cite">Cite</a>')
 body = rep(body, '<p class="art-credit">Litter illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a></p>',
            '<p class="art-credit" data-art-credit="Litter illustrations"></p>')
+# the site masthead comes first, as on every other page; the trial note and the look settings sit under it,
+# folded behind "Try other looks" at every size so the globe still fills the first screen
+review = body[body.index('<div class="review gut">'):body.index('</div>\n\n<header class="mast gut">') + len('</div>\n')]
+mast = body[body.index('<header class="mast gut">'):body.index('</header>') + len('</header>\n')]
+body = body.replace(review + '\n' + mast, mast + review, 1)
+assert body.index('<header class="mast gut">') < body.index('<div class="review gut">')
+body = rep(body, '<details class="opts" id="opts" open>', '<details class="opts" id="opts">')
 notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]
 body = body.replace(notes, '''<section class="notes gut" aria-label="About this trial page">
   <div class="notes-in">
@@ -59,7 +71,7 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
         <li><b>Globe.</b> A large globe turns in space. As each country comes round, fires burn where plastic is open burned, and debris turns up as litter all over the country and spills into the sea from its coast. Countries with no coast keep all of it on the land. Lakes and rivers are shown too. Drag to turn it, select a country to hold it.</li>
         <li><b>Flow with fire.</b> Dots show where emissions come from and where they go: open burned plastic goes into a fire and up as smoke; debris lands on land and water.</li>
         <li><b>Drifting litter.</b> A few pieces float slowly behind the lighter parts of the page.</li>
-        <li><b>Settings.</b> The bar at the top tries other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
+        <li><b>Settings.</b> Try other looks, under the menu, switches to other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
       </ul>
       <h3>True to the data</h3>
       <p>Fires are scattered over each country's land: one small fire for every 75,000 t open burned (rounded, and at least one for any country burning 40,000 t or more), so India has about 73 and a country near 40,000 t has one. Smoke rises from each fire. Litter shows for countries that emitted at least 30,000 t of debris, appearing faster where more is emitted and drifting further out to sea for the biggest. The two intensity sliders scale every country alike, so they stay in proportion, from about a thirtieth of the normal amount to about 30 times it. In the flow, each dot is 20,000 t and one minute is one year.</p>
