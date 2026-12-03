@@ -230,6 +230,22 @@ class PageTests(unittest.TestCase):
             self.assertIn(f'id="{ident}"', html)
         self.assertNotIn('<script>', html)  # the CSP allows only the site's own script files
 
+    def test_illustrator_is_credited_beneath_her_graphics_not_in_footers(self):
+        # Angeliki gets a caption straight under the graphics she made, and her section
+        # on /credits; the page footer and the Maps/Compare bar no longer name her.
+        foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
+        footer = foot[foot.index('function renderFoot'):foot.index('function renderCiteCard')]
+        self.assertNotIn('Savvantoglou', footer)
+        self.assertNotIn('Illustrations', footer)
+        self.assertIn("document.querySelectorAll('[data-art-credit]')", foot)
+        self.assertIn('artCredit}', foot)  # exported for views that draw their own markup
+        html = APP.test_client().get('/credits').get_data(as_text=True)
+        last_icon = html.rindex('/static/assets/credits/')
+        caption = html.index('class="art-credit"')
+        self.assertLess(last_icon, caption)
+        self.assertLess(caption, html.index('Her work for SPOT'))
+        self.assertIn('class="tbc"', html[caption:html.index('</p>', caption)])
+
     def test_social_card_exists(self):
         response = APP.test_client().get('/static/assets/brand/social-card.jpg')
         self.assertEqual(response.status_code, 200)
