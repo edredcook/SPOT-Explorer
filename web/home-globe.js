@@ -70,10 +70,10 @@ function mountGlobe(geo, rows, ranks) {
     },
     on: {
       fail,
-      facing: r => { facingEl.innerHTML = `<span class="k">Facing you</span>${head(r)}: ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} debris.${link(r)}`; },
+      facing: r => { facingEl.innerHTML = `<span class="k">Facing you</span>${head(r)}: ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} released as debris.${link(r)}`; },
       select: r => {
         if (!r) return;
-        facingEl.innerHTML = `<span class="k">Selected</span>${head(r)}. 5–95%: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}. ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} debris.${link(r)}<button type="button" id="unpin">Keep turning</button>`;
+        facingEl.innerHTML = `<span class="k">Selected</span>${head(r)}. 5–95%: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}. ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} released as debris.${link(r)}<button type="button" id="unpin">Keep turning</button>`;
         $('unpin').onclick = () => api.select(null);
       },
       free: b => { resetBtn.hidden = !b; },
@@ -98,7 +98,7 @@ function mountFlow() {
     {k: 'litter', name: 'Litter', col: '#EA4F51', b: 0, d: 3.826},
     {k: 'collection', name: 'Collection', col: '#F29F10', b: 0, d: 2.042},
     {k: 'rejects', name: 'Recycling rejects', col: '#A98FB5', b: 0.642, d: 0.911}];
-  const FATE = [{k: 'b', name: 'Open burned', col: '#F8941C', v: 55.58, t: 29971427}, {k: 'd', name: 'Debris', col: '#698DBF', v: 44.42, t: 23948109}];
+  const FATE = [{k: 'b', name: 'Open burned', col: '#F8941C', v: 55.58, t: 29971427}, {k: 'd', name: 'Released as debris', col: '#698DBF', v: 44.42, t: 23948109}];
   const LINKS = [];
   SRC.forEach(s => { if (s.b) LINKS.push({s, f: FATE[0], v: s.b}); if (s.d) LINKS.push({s, f: FATE[1], v: s.d}); });
   const PER_S = EM / 20000 / 60;
@@ -237,7 +237,11 @@ function mountFlow() {
     });
     FATE.forEach(f => {
       const cy = (f.y0 + f.y1) / 2;
-      text(f.name, xC - 10, cy - 4, '700 ' + (wide ? 16 : 14) + 'px Poppins, sans-serif', '#fff', 'right');
+      // on narrow screens a long name goes on two lines so it stays clear of the source labels
+      const font = '700 ' + (wide ? 16 : 14) + 'px Poppins, sans-serif', sp = f.name.indexOf(' ');
+      ctx.font = font;
+      const lines = !wide && sp > 0 && ctx.measureText(f.name).width > xC - xB - bw - 10 ? [f.name.slice(0, sp), f.name.slice(sp + 1)] : [f.name];
+      lines.forEach((s, k) => text(s, xC - 10, cy - 4 - (lines.length - 1 - k) * 16, font, '#fff', 'right'));
       text(mt(f.t) + ', ' + Math.round(f.v) + '%', xC - 10, cy + 15, '500 13px Poppins, sans-serif', '#b4c2d1', 'right');
     });
   }

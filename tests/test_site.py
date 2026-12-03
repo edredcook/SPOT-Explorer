@@ -309,6 +309,11 @@ class HomeTests(unittest.TestCase):
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertIn("smoke: 'thickdark'", page)
         self.assertIn('thickdark:', (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8'))
+        # the two emission fates use the site's terms in labels and keys
+        self.assertIn('</i>Released as debris <b>', html)
+        self.assertIn("name: 'Released as debris'", page)
+        self.assertNotIn("name: 'Debris'", page)
+        self.assertNotIn('openly burned', (html + page).lower())
         self.assertNotIn('home-globe', client.get('/').get_data(as_text=True))
 
     def test_outline_map_places_a_column_for_every_country(self):
