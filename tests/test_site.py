@@ -343,6 +343,14 @@ class HomeTests(unittest.TestCase):
         self.assertIn('not real facilities', html)
         for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'panel', 'mfind', 'o-muni', 'goto', 'card', 'burst'):
             self.assertIn(f'id="{ident}"', html)
+        # the site masthead comes first; the globe's display controls sit in its layer panel below it
+        body = html[html.index('<body>') + len('<body>'):].lstrip()
+        self.assertTrue(body.startswith('<header class="mast'), body[:80])
+        self.assertNotIn('class="review', html)
+        panel = re.search(r'<aside class="panel".*?</aside>', html, re.S).group(0)
+        for control in ('data-k="look"', 'id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="amount"', 'data-k="mstyle"'):
+            self.assertIn(control, panel)
+        self.assertIn('class="trial-link" href="/home-globe"', html)
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
                      '/static/assets/globe/facility-drawings.png', '/static/assets/globe/sample-sites.json',
