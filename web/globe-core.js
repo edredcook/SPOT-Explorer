@@ -171,13 +171,10 @@ function paintEarth(geo, w, fill, into, water, look) {
 }
 
 /* ---------- lakes and rivers: Natural Earth (public domain), the SPOT site's web/assets/map_water.json (tools/prepare_water.py) ----------
-   Each lake and river keeps Natural Earth's suggested zoom (min). The globe shows only the largest (min 2) at zoom 1, those
-   up to 2.1 from zoom 1.3, up to 3 from zoom 1.8 and up to 4.7 from zoom 2.8 (WATER_TIERS), so smaller ones join as you
-   zoom in. Rivers are hairlines at zoom 1 and thicken as you zoom in (riverK). Coordinates arrive as
+   Each lake and river keeps Natural Earth's suggested zoom (min). The globe shows those up to 2.1 at zoom 1, up to 3 from
+   zoom 1.5 and up to 4.7 from zoom 2.6 (WATER_TIERS), so smaller ones join as you zoom in. Coordinates arrive as
    whole-number steps: x0, y0, then the change to each next point, in 1/scale degrees. */
-const WATER_TIERS = [{min: 2, zoom: 0}, {min: 2.1, zoom: 1.3}, {min: 3, zoom: 1.8}, {min: 4.7, zoom: 2.8}];
-// river width (x the rank widths below, in px) by globe zoom: about half a pixel at zoom 1, full width from zoom 3.5
-const riverK = z => Math.max(0.5, Math.min(1, 0.5 + (z - 1) * 0.2));
+const WATER_TIERS = [{min: 2.1, zoom: 0}, {min: 3, zoom: 1.5}, {min: 4.7, zoom: 2.6}];
 function decodeWater(p) {
   const sc = p.scale, top = WATER_TIERS[WATER_TIERS.length - 1].min;
   const line = flat => { const out = []; let x = 0, y = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / sc, y / sc]); } return out; };
@@ -341,10 +338,9 @@ function mount(o) {
     const ol = new T.Mesh(og, olMat); ol.renderOrder = 3; ol.frustumCulled = false; spin.add(ol);
   }
   // lakes and rivers (o.water): lakes painted into the texture with crisp shores like the coasts, rivers as thin light-blue
-  // ribbons, wider for the big ones and thicker as you zoom in (riverK). Below 0.8 px a ribbon keeps 0.8 px and fades
-  // instead (uA), so hairlines do not break up. Each tier of WATER_TIERS is its own pair of meshes, shown from its zoom.
-  const rvMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}, uA: {value: 0.9}}, transparent: true, depthWrite: false, vertexShader: olMat.vertexShader,
-    fragmentShader: 'uniform float uA; varying float vF; void main(){ gl_FragColor = vec4(0.47, 0.76, 1.0, uA * smoothstep(0.0, 0.22, vF)); }'});
+  // ribbons, wider for the big ones. Each tier of WATER_TIERS is its own pair of meshes, shown from its zoom.
+  const rvMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}}, transparent: true, depthWrite: false, vertexShader: olMat.vertexShader,
+    fragmentShader: 'varying float vF; void main(){ gl_FragColor = vec4(0.47, 0.76, 1.0, 0.9 * smoothstep(0.0, 0.22, vF)); }'});
   const WM = [];
   function ribbons(list, RR) {
     const P = [], SD = [], IX = [], tg = new T.Vector3(), sd = new T.Vector3();
@@ -681,7 +677,7 @@ function mount(o) {
     camera.fov = 2 * Math.atan(tanC) * 180 / Math.PI; camera.position.set(0, 0, 1 / Math.sin(alpha)); camera.aspect = W / H;
     camera.near = Math.max(0.0002, (1 / Math.sin(alpha) - 1) * 0.5); // deep zoom puts the camera very close to the surface
     camera.setViewOffset(W, H, W / 2 - pl.cx, H / 2 - pl.cy, W, H); camera.updateProjectionMatrix();
-    olMat.uniforms.uHW.value = 0.55 / rPx; { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / rPx; rvMat.uniforms.uA.value = 0.9 * Math.min(1, k / 0.8); } showWater();
+    olMat.uniforms.uHW.value = 0.55 / rPx; rvMat.uniforms.uHW.value = 0.5 / rPx; showWater();
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
@@ -945,5 +941,5 @@ function burst(o) {
   return B;
 }
 
-window.SPOTGlobe = {mount, burst, mult, FIRE, FIRE_KEYS, SMOKE_ST, SPR_K, SPR_P, pickSpr, tongue, drawFlames, spike, iconPath, paintEarth, idGrid, decodeWater, WATER_TIERS, riverK, rnd, ease, TAU, D2R};
+window.SPOTGlobe = {mount, burst, mult, FIRE, FIRE_KEYS, SMOKE_ST, SPR_K, SPR_P, pickSpr, tongue, drawFlames, spike, iconPath, paintEarth, idGrid, decodeWater, WATER_TIERS, rnd, ease, TAU, D2R};
 })();
