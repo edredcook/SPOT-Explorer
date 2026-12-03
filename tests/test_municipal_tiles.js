@@ -77,7 +77,7 @@ test('browser colours match the server palette, legend and area/selection rules'
   const palette=tiles.unitPalette(ids,rows,{value:row=>row.v,maximum:10,selected:'E',d3});
   const rgba=value=>[value&255,(value>>>8)&255,(value>>>16)&255,value>>>24];
   assert.equal(palette[0],0);
-  assert.deepEqual(rgba(palette[1]),[242,241,232,255]);   // exact zero
+  assert.deepEqual(rgba(palette[1]),[229,240,232,255]);   // exact zero: first ramp colour, not grey
   assert.deepEqual(rgba(palette[2]),[205,206,205,255]);   // missing
   assert.deepEqual(rgba(palette[3]),[229,240,232,255]);   // negative residual: first ramp colour
   assert.deepEqual(rgba(palette[4]),[27,59,57,255]);      // maximum: last ramp colour
