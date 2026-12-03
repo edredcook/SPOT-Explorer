@@ -284,6 +284,33 @@ class HomeTests(unittest.TestCase):
         css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
         self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
 
+    def test_globe_trial_sits_beside_the_homepage(self):
+        # /home-globe is a trial homepage for feedback: its own page, same-origin scripts
+        # only (three.js and the shared globe core are vendored), the release's own values
+        # from the API, and not indexed by search engines. The real homepage stays at /.
+        client = APP.test_client()
+        response = client.get('/home-globe')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+        for asset in assets:
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        for asset in ('/static/vendor/three-0.128.0.min.js', '/static/globe-core.js', '/static/home-globe.js', '/static/home-globe.css', '/static/foot.js'):
+            self.assertIn(asset, assets)
+        self.assertNotIn('<script>', html)
+        self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience)')
+        self.assertIn('<meta name="robots" content="noindex">', html)
+        self.assertIn('data-art-credit="Litter illustrations"', html)
+        for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'flow-cv', 'drift', 'burst'):
+            self.assertIn(f'id="{ident}"', html)
+        page = (ROOT / 'web' / 'home-globe.js').read_text(encoding='utf-8')
+        for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png'):
+            self.assertIn(path, page)
+            self.assertEqual(client.get(path).status_code, 200, path)
+        self.assertIn("smoke: 'thickdark'", page)
+        self.assertIn('thickdark:', (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8'))
+        self.assertNotIn('home-globe', client.get('/').get_data(as_text=True))
+
     def test_outline_map_places_a_column_for_every_country(self):
         world = json.loads((ROOT / 'web' / 'assets' / 'home_world.json').read_text(encoding='utf-8'))
         labels = world['labels']

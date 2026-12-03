@@ -1,0 +1,112 @@
+"""Turn the homepage globe preview (artifact body) into the SPOT site's trial page.
+
+Writes web/home-globe.html, web/home-globe.css and web/home-globe.js into the repo.
+The site's CSP allows only same-origin script files, so the inline script moves to a file,
+three.js and the globe core are served from /static, fonts are the site's own Poppins,
+and the data comes from the site's API and its world outline (not the preview's copies).
+"""
+import re
+import sys
+from pathlib import Path
+
+SRC = Path(sys.argv[1])  # the preview page body: project files homepage-globe/index.html
+REPO = Path(sys.argv[2])  # this repository. Usage: python tools/build_home_globe.py PREVIEW .
+src = SRC.read_text(encoding='utf-8')
+
+
+def between(text, a, b):
+    i = text.index(a) + len(a)
+    return text[i:text.index(b, i)]
+
+
+def rep(text, a, b, n=1):
+    assert text.count(a) == n, (a[:80], text.count(a))
+    return text.replace(a, b)
+
+
+# ---------- CSS ----------
+css = between(src, '<style>\n', '</style>')
+fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
+css = '/* Homepage trial: globe, fire and litter. Built from the homepage-globe preview (project files). */\n' + fonts + css
+
+# ---------- markup ----------
+body = src[src.index('</style>') + len('</style>'):src.index('<script src="https://cdnjs')].strip('\n')
+LIVE = 'https://spot-explorer.onrender.com/'
+body = rep(body, f'href="{LIVE}" aria-label="SPOT Explorer home"><img src="spot-wordmark.png"', 'href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png"')
+body = rep(body, f'<a href="{LIVE}#data">Cite</a><a href="{LIVE}">Methods</a>', '<a href="/credits#cite">Cite</a><a href="/">Methods</a>')
+body = body.replace(f'href="{LIVE}', 'href="/')
+assert 'onrender.com' not in body
+body = rep(body, '<p class="what"><b>Homepage preview: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). Nothing on the live site has changed.</p>',
+           '<p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>')
+body = rep(body, 'aria-label="Preview settings"', 'aria-label="Trial settings"')
+body = rep(body, '<p class="art-credit">Litter illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a></p>',
+           '<p class="art-credit" data-art-credit="Litter illustrations"></p>')
+notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]
+body = body.replace(notes, '''<section class="notes gut" aria-label="About this trial page">
+  <div class="notes-in">
+    <div>
+      <h2>About this trial page</h2>
+      <ul>
+        <li><b>Globe.</b> A large globe turns in space. As each country comes round, fires burn where plastic is open burned, and debris turns up as litter all over the country and spills into the sea from its coast. Countries with no coast keep all of it on the land. Lakes and rivers are shown too. Drag to turn it, select a country to hold it.</li>
+        <li><b>Flow with fire.</b> Dots show where emissions come from and where they go: open burned plastic goes into a fire and up as smoke; debris lands on land and water.</li>
+        <li><b>Drifting litter.</b> A few pieces float slowly behind the lighter parts of the page.</li>
+        <li><b>Settings.</b> The bar at the top tries other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
+      </ul>
+      <h3>True to the data</h3>
+      <p>Fires are scattered over each country's land: one small fire for every 75,000 t open burned (rounded, and at least one for any country burning 40,000 t or more), so India has about 73 and a country near 40,000 t has one. Smoke rises from each fire. Litter shows for countries that emitted at least 30,000 t of debris, appearing faster where more is emitted and drifting further out to sea for the biggest. The two intensity sliders scale every country alike, so they stay in proportion, from about a thirtieth of the normal amount to about 30 times it. In the flow, each dot is 20,000 t and one minute is one year.</p>
+    </div>
+    <div>
+      <h3>iPad and phones</h3>
+      <p>Touch screens draw at a lower resolution, and the globe steps down further if frames slow. Everything stops when it is off screen. A swipe on the globe turns it rather than scrolling the page; two fingers move it, twist it and pinch to zoom. Reset turning brings back its natural spin. With reduced motion turned on, the globe and flow are still pictures.</p>
+      <h3>To decide</h3>
+      <p>The globe or the current 3D skyline for the homepage; which fire and smoke look to keep; Calm or Lively; and whether litter should drift on other pages too. Tell Ed what you think.</p>
+    </div>
+  </div>
+</section>''')
+
+html = '''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homepage trial: globe · SPOT Explorer</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="A trial SPOT Explorer homepage for feedback: plastic emitted in 2020 shown on a turning globe, with fires where plastic is open burned and litter where debris is emitted.">
+<link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/home-globe.css">
+<script src="/static/vendor/three-0.128.0.min.js" defer></script>
+<script src="/static/globe-core.js" defer></script>
+<script src="/static/foot.js" defer></script>
+<script src="/static/home-globe.js" defer></script>
+</head>
+<body>
+''' + body + '\n</body>\n</html>\n'
+
+# ---------- script ----------
+js = between(src, '<script src="globe-core.js"></script>\n<script>\n', '</script>')
+js = rep(js, "const LIVE = 'https://spot-explorer.onrender.com/';\n", '')
+js = rep(js, "const profile = r => LIVE + '?entity=' + encodeURIComponent(r.id) + '#country';", "const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';")
+js = rep(js, "ATLAS.src = 'litter-atlas.png';", "ATLAS.src = '/static/assets/globe/litter-atlas.png';")
+js = rep(js, "atlas: 'litter-atlas.png', water: 'water.json',", "atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json',")
+old_load = js[js.index("Promise.all([fetch('countries.json')"):js.index('}).catch(err =>')]
+js = js.replace(old_load, """// the site's own release values and world outline (the same Natural Earth outline as the 3D skyline)
+const api = path => fetch(path, {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(r.status + ' for ' + path); return r.json(); });
+const values = metric => api('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));
+Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em')]).then(([geo, em, burned, debris]) => {
+  const burnOf = new Map(burned.rows.map(r => [r.id, r.v.mean])), debOf = new Map(debris.rows.map(r => [r.id, r.v.mean])), fin = Number.isFinite;
+  const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
+    const at = geo.labels[r.id] || [];
+    return {id: r.id, name: r.name, reg: r.region, em: r.v.mean, lo: r.v.p5, hi: r.v.p95, burn: fin(burnOf.get(r.id)) ? burnOf.get(r.id) : 0, deb: fin(debOf.get(r.id)) ? debOf.get(r.id) : 0, lon: fin(at[0]) ? at[0] : null, lat: fin(at[1]) ? at[1] : null};
+  });
+  const ranks = new Map([...rows].sort((a, b) => b.em - a.em).map((x, k) => [x.id, k + 1]));
+  // a few outline shapes (Antarctica, small southern islands, disputed areas) have no country id: give them one so they paint as land
+  geo.features.forEach((f, i) => { if (typeof f.properties.id !== 'string') f.properties.id = '_' + i; });
+  try { mountGlobe(geo, rows, ranks); } catch (e) { console.error(e); $('globe-msg').textContent = 'The globe could not start (' + e.message + ').'; $('globe-msg').hidden = false; }
+""")
+js = "'use strict';\n// Homepage trial: globe, fire and litter. Built from the homepage-globe preview; the globe itself is the shared core (globe-core.js).\n" + js.strip('\n') + '\n'
+assert 'onrender.com' not in js and "'countries.json'" not in js and "'national.json'" not in js
+
+(REPO / 'web' / 'home-globe.html').write_text(html, encoding='utf-8')
+(REPO / 'web' / 'home-globe.css').write_text(css, encoding='utf-8')
+(REPO / 'web' / 'home-globe.js').write_text(js, encoding='utf-8')
+print('ok', len(html), len(css), len(js))
