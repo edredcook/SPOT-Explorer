@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
+<script src="/static/municipal_tiles.js" defer></script>
+<script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe.js" defer></script>
 </head>
@@ -72,9 +74,10 @@
     <div class="grp">
       <h2>Municipalities <span class="tag real">Real figures</span></h2>
       <label class="lay" style="--c:#f07f2b"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><circle cx="10" cy="18" r="6" fill="#f9a451" stroke="#0b1522" stroke-width="1.5"/><circle cx="20" cy="11" r="4" fill="#d95d1a" stroke="#0b1522" stroke-width="1.5"/><circle cx="21" cy="22" r="3" fill="#fcc98a" stroke="#0b1522" stroke-width="1.5"/></svg><span class="nm">Municipal emissions<small id="m-note">Appear as you zoom in to a country</small></span><input type="checkbox" id="o-muni" checked><span class="sw"></span></label>
-      <div class="mramp"><span>Dots show from 2.4x. Colour: kg emitted per person a year. Size: tonnes emitted.</span><div class="bar" id="m-bar" style="display:grid;grid-template-columns:repeat(7,1fr);height:10px;border-radius:3px;overflow:hidden"></div><div class="ticks" id="m-ticks" style="display:grid;grid-template-columns:repeat(7,1fr);font-variant-numeric:tabular-nums"></div></div>
+      <div class="seg inline" data-k="mshow" role="group" aria-label="Show municipalities as"><span>Show as</span><button type="button" data-v="areas">Areas</button><button type="button" data-v="dots">Dots</button></div>
+      <div class="mramp"><span>Colour: kg emitted per person a year. Areas show from 2.2x with their borders; dots, sized by tonnes emitted, from 2.4x.</span><div class="bar" id="m-bar" style="display:grid;grid-template-columns:repeat(7,1fr);height:10px;border-radius:3px;overflow:hidden"></div><div class="ticks" id="m-ticks" style="display:grid;grid-template-columns:repeat(7,1fr);font-variant-numeric:tabular-nums"></div></div>
       <div class="find"><label for="mfind">Find a place</label><input id="mfind" type="search" autocomplete="off" placeholder="A country or municipality, e.g. Lagos" aria-controls="mfind-list"><ul id="mfind-list" hidden></ul></div>
-      <p class="note">SPOT's 2020 municipal results (mean of model runs) for about 50,000 municipalities. Each dot sits at the middle of its municipality, the same point the <a href="/#maps">municipal maps</a> use. A country's dots load when you zoom in to it.</p>
+      <p class="note">SPOT's 2020 municipal results (mean of model runs) for about 50,000 municipalities. Areas are the <a href="/#maps">municipal maps'</a> own boundaries, drawn as map pictures; each dot sits at the middle of its municipality. A country's municipalities load when you zoom in to it.</p>
     </div>
     <div class="grp goto">
       <label for="goto">Go to a country</label>
@@ -104,7 +107,7 @@
       <ul>
         <li><b>Turn it and zoom in.</b> Drag the globe any way, flick it, twist it with two fingers, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. Arrow keys and + and &minus; work too.</li>
         <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
-        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear as dots, coloured by kg emitted per person and sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
+        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
@@ -118,7 +121,7 @@
 </section>
 <footer class="foot gut">
   <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
-  <span>Boundaries, lakes and rivers: Natural Earth; municipal points from GADM areas</span>
+  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>
   <span>Relief, sea floor, satellite and night images: NASA (Visible Earth, Blue Marble, Earth at Night)</span>
   <a href="/credits">Credits and sources</a>
 </footer>

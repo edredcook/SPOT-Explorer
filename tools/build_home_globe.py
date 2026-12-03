@@ -29,6 +29,9 @@ css = between(src, '<style>\n', '</style>')
 fonts = ''.join(line + '\n' for line in (REPO / 'web' / 'styles.css').read_text(encoding='utf-8').splitlines() if line.startswith('@font-face{font-family:Poppins'))
 css = '/* Homepage trial: globe, fire and litter. Built from the homepage-globe preview (project files). */\n' + fonts + css
 css += '''
+/* zoom buttons beside Reset turning and Pause */
+.hint .zb{min-width:38px;padding:4px 0;font-size:19px;line-height:1}
+@media (max-width:760px){.hint{flex-wrap:wrap}.hint>span{flex:1 0 100%}}
 /* masthead first, then the trial note with its settings folded under it */
 .review{z-index:2}
 .opts>summary{display:block}
@@ -62,6 +65,9 @@ mast = body[body.index('<header class="mast gut">'):body.index('</header>') + le
 body = body.replace(review + '\n' + mast, mast + review, 1)
 assert body.index('<header class="mast gut">') < body.index('<div class="review gut">')
 body = rep(body, '<details class="opts" id="opts" open>', '<details class="opts" id="opts">')
+# zoom buttons, and municipal borders once zoomed in
+body = rep(body, '<p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Select a country to hold it.</span><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>',
+           '<p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Zoom in for municipal borders. Select a country or municipality to hold it.</span><button type="button" class="ghost zb" id="g-zout" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" class="ghost zb" id="g-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>')
 notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]
 body = body.replace(notes, '''<section class="notes gut" aria-label="About this trial page">
   <div class="notes-in">
@@ -69,6 +75,7 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
       <h2>About this trial page</h2>
       <ul>
         <li><b>Globe.</b> A large globe turns in space. As each country comes round, fires burn where plastic is open burned, and debris turns up as litter all over the country and spills into the sea from its coast. Countries with no coast keep all of it on the land. Lakes and rivers are shown too. Drag to turn it, select a country to hold it.</li>
+        <li><b>Municipal borders.</b> Zoom in (pinch, ctrl and scroll, or the + button) and the municipal maps' own borders appear over each country. Tap a municipality for its figures; Keep turning lets go.</li>
         <li><b>Flow with fire.</b> Dots show where emissions come from and where they go: open burned plastic goes into a fire and up as smoke; debris lands on land and water.</li>
         <li><b>Drifting litter.</b> A few pieces float slowly behind the lighter parts of the page.</li>
         <li><b>Settings.</b> Try other looks, under the menu, switches to other fire and smoke looks, more or less fire and litter, and calmer motion.</li>
@@ -97,6 +104,8 @@ html = '''<!doctype html>
 <link rel="stylesheet" href="/static/home-globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
+<script src="/static/municipal_tiles.js" defer></script>
+<script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/home-globe.js" defer></script>
 </head>
@@ -124,6 +133,26 @@ Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('p
   geo.features.forEach((f, i) => { if (typeof f.properties.id !== 'string') f.properties.id = '_' + i; });
   try { mountGlobe(geo, rows, ranks); } catch (e) { console.error(e); $('globe-msg').textContent = 'The globe could not start (' + e.message + ').'; $('globe-msg').hidden = false; }
 """)
+# zoom in further, with zoom buttons; municipal borders (the municipal maps' own tiles) from 2x, tap one for its figures
+js = rep(js, "    zoom: {min: 0.6, max: 2.2, wheel: 'pinch'},\n", "    zoom: {min: 0.6, max: 10, wheel: 'pinch'}, spriteMax: 2.2,\n")
+js = rep(js, "  let api = null;\n  api = G.mount({", """  let api = null, MUNI = null, muniNext = null;
+  const rowOf = new Map(rows.map(x => [x.id, x]));
+  const kgp = v => v == null ? 'no data' : (v < 10 ? v.toFixed(1) : Math.round(v)) + ' kg';
+  function muniReadout(h) {
+    const r = rowOf.get(h.country), show = html => { facingEl.innerHTML = '<span class="k">Selected municipality</span>' + html + '<button type="button" id="unpin">Keep turning</button>'; $('unpin').onclick = () => api.select(null); };
+    show('Loading its figures…');
+    MUNI.row(h).then(s => {
+      if (MUNI.current !== h) return;
+      if (!s) { show('No figures for this municipality.'); return; }
+      const where = [s.area && s.area !== s.name ? s.area : '', r ? nm(r) : ''].filter(Boolean).join(', ');
+      show(`<b>${esc(s.name)}</b>${where ? ', ' + esc(where) : ''}: ${esc(mt(s.plas_em || 0))} a year, ${esc(kgp(s.plas_em_per_cap))} per person. ${esc(mt(s.plas_burn_em || 0))} open burned, ${esc(mt(s.plas_debris_em || 0))} released as debris.${r ? `<a href="${esc(profile(r))}">Open ${esc(nm(r))}'s profile</a>` : ''}`);
+    }).catch(() => { if (MUNI.current === h) show('Its figures could not be loaded.'); });
+  }
+  api = G.mount({""")
+js = rep(js, "      facing: r => { facingEl.innerHTML", "      facing: r => { if (MUNI && MUNI.current) return; facingEl.innerHTML")
+js = rep(js, "      select: r => {\n        if (!r) return;\n", "      select: r => {\n        const m = muniNext; muniNext = null; if (MUNI) MUNI.pick(m);\n        if (m) { muniReadout(m); return; }\n        if (!r) return;\n")
+js = rep(js, "      free: b => { resetBtn.hidden = !b; },\n", "      free: b => { resetBtn.hidden = !b; },\n      tile: th => { if (!MUNI) return false; muniNext = th.hit; api.select(api.byId.has(th.hit.country) ? th.hit.country : null); return true; },\n")
+js = rep(js, "  resetBtn.onclick = () => api.resetTurning();\n", "  resetBtn.onclick = () => api.resetTurning();\n  $('g-zin').onclick = () => api.zoomBy(1.6); $('g-zout').onclick = () => api.zoomBy(1 / 1.6);\n  if (window.SPOTGlobeMunicipal) MUNI = SPOTGlobeMunicipal.auto(api, {countries: rows, minZoom: 2, mode: 'borders'});\n")
 js = "'use strict';\n// Homepage trial: globe, fire and litter. Built from the homepage-globe preview; the globe itself is the shared core (globe-core.js).\n" + js.strip('\n') + '\n'
 assert 'onrender.com' not in js and "'countries.json'" not in js and "'national.json'" not in js
 

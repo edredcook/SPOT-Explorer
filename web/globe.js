@@ -11,7 +11,7 @@ const ppl = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' bn' : n >= 1e6 ? (n / 1e6).
 const ord = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
 const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';
 const wide = () => innerWidth >= 900;
-const S = {fire: true, fstyle: 'blaze', smoke: 'grey', litter: true, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true};
+const S = {fire: true, fstyle: 'blaze', smoke: 'grey', litter: true, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
 const fmtX = m => '\u00d7' + (m < 0.995 ? m.toFixed(2) : m < 9.95 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m));
 let fireCountries = 0;
 const CREDIT = 'Illustration: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>';
@@ -112,7 +112,8 @@ const segHooks = {
   look: () => applyLook(),
   amount: () => api && api.refresh('amount'),
   mstyle: () => styleMarkers(),
-  shade: () => shade()
+  shade: () => shade(),
+  mshow: () => { if (isMuni(selSite)) closeCard(); muniShow(); }
 };
 document.querySelectorAll('.seg').forEach(g => {
   const k = g.dataset.k, bs = [...g.querySelectorAll('button')];
@@ -197,7 +198,7 @@ function openCard(html) {
   if (api) api.relayout();
 }
 function closeCard() {
-  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null;
+  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null; areaPick();
   if (api) { api.highlight(null); api.select(null); api.relayout(); facFilter(); }
 }
 function siteCard(hit) {
@@ -234,7 +235,7 @@ function muniCard(hit) {
       <dt>People without collection</dt><dd>${esc(ppl(s.nocol || 0))}</dd>
       <dt>Population</dt><dd>${esc(ppl(s.pop || 0))}</dd>
     </dl>
-    <p class="real">SPOT's 2020 results (mean of model runs)${s.lon == null ? '. Its map point is not available here.' : '. The dot marks the middle of the municipality.'}</p>
+    <p class="real">SPOT's 2020 results (mean of model runs)${hit.area ? '. Its area is outlined in orange on the globe.' : s.lon == null ? '. Its map point is not available here.' : '. The dot marks the middle of the municipality.'}</p>
     ${r ? `<a class="go" href="${esc(profile(r))}">Open ${esc(nm(r))}'s profile</a>` : ''}`);
 }
 const isMuni = hit => !!hit && !!hit.layer && String(hit.layer.id).startsWith('muni:');
@@ -317,8 +318,9 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
       select: r => { if (!r) return; selRow = r; if (selSite) showSite(selSite); else countryCard(r); },
       free: b => { $('g-reset').hidden = !b; },
       zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); muniSoon(); },
-      marker: hit => { tip.hidden = true; if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
-      hover: (hit, x, y) => showTip(hit, x, y),
+      marker: hit => { tip.hidden = true; areaPick(); if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
+      hover: (hit, x, y, th) => showTip(hit || areaHit(th), x, y),
+      tile: th => { const hit = areaHit(th); if (!hit) return false; tip.hidden = true; selSite = hit; api.highlight(null); areaPick(th.hit.country, th.hit.id); api.select(th.hit.country); return true; },
       escape: BURST.add
     }
   });
@@ -360,13 +362,19 @@ function loadCountry(iso) {
   L.ready = getJSON('/api/municipal/globe?country=' + encodeURIComponent(iso)).then(d => {
     const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
     sites.sort((a, b) => (b.em || 0) - (a.em || 0));
-    L.sites = sites;
+    L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));
     const placed = sites.filter(s => Number.isFinite(s.lon) && Number.isFinite(s.lat));
     if (placed.length && api) {
-      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: S.muni});
+      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: false});
       L.m.pts.renderOrder = 7; L.shown = placed.length;
     }
-    muniNote();
+    // the municipal maps' own areas (map pictures of which unit owns each pixel, coloured here), where the country has them
+    if (api && window.SPOTGlobeMunicipal) {
+      L.areaPending = true;
+      L.areaReady = SPOTGlobeMunicipal.layer(api, {country: iso, colour: id => { const s = L.byId.get(id); return s ? mColour(s) : null; }, minZoom: 2.2, visible: S.muni && S.mshow === 'areas'}).ready
+        .then(a => { L.area = a; L.areaPending = false; if (a) L.shown = Math.max(L.shown, a.tileset.ids.length); muniShow(); muniNote(); return a; });
+    }
+    muniShow(); muniNote();
     return L;
   }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); throw e; });
   MLAY.set(iso, L);
@@ -393,7 +401,19 @@ function muniWatch() {
   }
 }
 const muniSoon = () => { clearTimeout(mTimer); mTimer = setTimeout(muniWatch, 250); };
-$('o-muni').onchange = e => { S.muni = e.target.checked; MLAY.forEach(L => L.m && L.m.show(S.muni)); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
+// areas where a country has them (dots otherwise), or dots everywhere
+function muniShow() {
+  MLAY.forEach(L => { const areas = S.mshow === 'areas' && !!(L.area || L.areaPending); if (L.m) L.m.show(S.muni && !areas); if (L.area) L.area.show(S.muni && S.mshow === 'areas'); });
+}
+// the chosen area, outlined in orange
+let areaSel = null;
+function areaPick(iso, id) {
+  if (areaSel && (areaSel.iso !== iso || areaSel.id !== id)) { const A = MLAY.get(areaSel.iso); if (A && A.area) A.area.select(null); }
+  areaSel = id ? {iso, id} : null;
+  if (id) { const A = MLAY.get(iso); if (A && A.area) A.area.select(id); }
+}
+const areaHit = th => { const h = th && th.hit, L = h && MLAY.get(h.country), s = L && L.byId && L.byId.get(h.id); return s ? {layer: {id: 'muni:' + h.country}, i: -1, site: s, area: true} : null; };
+$('o-muni').onchange = e => { S.muni = e.target.checked; muniShow(); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
 const findIn = $('mfind'), findList = $('mfind-list');
 let found = [], findSeq = 0, findTimer = 0;
 function goCountry(iso) {
@@ -404,11 +424,19 @@ function goCountry(iso) {
 }
 function goMuni(res) {
   findList.hidden = true; findIn.value = res.name;
-  if (!S.muni) { S.muni = true; $('o-muni').checked = true; MLAY.forEach(L => L.m && L.m.show(true)); }
-  loadCountry(res.country).then(L => {
+  if (!S.muni) { S.muni = true; $('o-muni').checked = true; muniShow(); }
+  loadCountry(res.country).then(L => (L.areaReady || Promise.resolve()).then(() => L)).then(L => {
     const s = L.sites.find(x => x.id === res.id);
     if (!s) { goCountry(res.country); return; }
     const i = L.m ? L.m.sites.indexOf(s) : -1, hit = {layer: L.m, i, site: s};
+    if (S.mshow === 'areas' && L.area && L.area.has(s.id)) {
+      const ah = {layer: {id: 'muni:' + res.country}, i: -1, site: s, area: true}, r = rowsById.get(res.country);
+      selSite = ah; api.highlight(null); areaPick(res.country, s.id);
+      if (s.lon != null) api.flyTo(s.lon, s.lat, 9); else if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4);
+      api.select(res.country); muniCard(ah); $('g-reset').hidden = false;
+      $('goto').value = [...$('goto').options].some(o => o.value === res.country) ? res.country : '';
+      return;
+    }
     if (i >= 0) { selSite = hit; api.highlight(hit); api.flyTo(s.lon, s.lat, 14); }
     else { selSite = null; api.highlight(null); const r = rowsById.get(res.country); if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4); }
     api.select(res.country); muniCard(hit); $('g-reset').hidden = false;

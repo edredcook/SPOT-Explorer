@@ -1,0 +1,86 @@
+'use strict';
+// Municipal areas on the globe: the Maps tab's unit and border tiles, coloured and outlined in the page.
+const test = require('node:test'), assert = require('node:assert/strict'), zlib = require('node:zlib');
+const tiles = require('../web/municipal_tiles.js'), muni = require('../web/globe-municipal.js');
+const TILE = 512;
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function chunk(type, data) { const out = Buffer.alloc(12 + data.length); out.writeUInt32BE(data.length, 0); out.write(type, 4, 'latin1'); data.copy(out, 8); let c = 0xffffffff; for (const b of out.subarray(4, 8 + data.length)) c = CRC[(c ^ b) & 255] ^ (c >>> 8); out.writeUInt32BE((c ^ 0xffffffff) >>> 0, 8 + data.length); return out; }
+// greyscale PNG of a 512 px tile from value(x, y), 8 or 16 bit, no filtering
+function png(depth, value) {
+  const bpp = depth / 8, raw = Buffer.alloc((TILE * bpp + 1) * TILE);
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) { const at = y * (TILE * bpp + 1) + 1 + x * bpp; if (depth === 16) raw.writeUInt16BE(value(x, y), at); else raw[at] = value(x, y); }
+  const head = Buffer.alloc(13); head.writeUInt32BE(TILE, 0); head.writeUInt32BE(TILE, 4); head[8] = depth;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+// unit A (1) on the left, B (2) on the right, nothing in the bottom quarter; a border down the middle
+const UNITS = png(16, (x, y) => y >= 384 ? 0 : x < 256 ? 1 : 2), BORDERS = png(8, x => x === 255 || x === 256 ? 200 : 0);
+const TILESET = {available: true, country: 'TST', token: 'abc', path: '/api/municipal/tiles/abc/TST', max_zoom: 20, bounds: [-10, -5, 10, 15], ids: ['TST.1_1', 'TST.2_1']};
+
+function fakeGlobe() {
+  const g = {defs: [], redraws: []};
+  g.addTiles = def => { g.defs.push(def); return {redraw: f => g.redraws.push(f), show: b => { g.shown = b; }, remove: () => { g.removed = true; }, stats: () => ({}), visible: true}; };
+  return g;
+}
+function serve(requests) {
+  return async url => {
+    requests.push(url);
+    if (url.startsWith('/api/municipal/tileset?country=TST')) return new Response(JSON.stringify(TILESET), {status: 200});
+    if (url.startsWith('/api/municipal/tileset')) return new Response(JSON.stringify({available: false}), {status: 200});
+    if (url === TILESET.path + '/units/5/16/15.png') return new Response(UNITS, {status: 200});
+    if (url === TILESET.path + '/borders/5/16/15.png') return new Response(BORDERS, {status: 200});
+    return new Response(null, {status: 204});
+  };
+}
+const at = (img, x, y) => [...img.data.subarray((y * TILE + x) * 4, (y * TILE + x) * 4 + 4)];
+
+test('areas use the tile set, colour each unit, keep white borders and pick the unit under a point', async () => {
+  const requests = []; global.fetch = serve(requests);
+  const g = fakeGlobe(), colour = id => id === 'TST.1_1' ? [10, 20, 30] : null;
+  const C = muni.layer(g, {country: 'TST', colour, minZoom: 2.2, tiles});
+  assert.equal(await C.ready, C);
+  const def = g.defs[0];
+  assert.equal(def.id, 'muni:TST'); assert.deepEqual(def.bounds, TILESET.bounds); assert.equal(def.minZoom, 2.2); assert.equal(def.maxLevel, 12);
+  assert.equal(await def.load(5, 0, 0, new AbortController().signal), null, 'an empty tile draws nothing');
+  const data = await def.load(5, 16, 15, new AbortController().signal);
+  assert.ok(requests.includes(TILESET.path + '/units/5/16/15.png') && requests.includes(TILESET.path + '/borders/5/16/15.png'));
+  const img = def.paint(data);
+  assert.deepEqual(at(img, 100, 100), [10, 20, 30, 255]);
+  assert.deepEqual(at(img, 400, 100), [205, 206, 205, 255], 'no value: grey');
+  const edge = at(img, 255, 100); assert.ok(edge[0] > 150 && edge[3] === 255, 'borders blend to white');
+  assert.equal(at(img, 100, 450)[3], 0, 'outside the units stays clear');
+  assert.deepEqual(at(img, 100, 384).slice(0, 3), [10, 20, 30], 'clear pixels beside a unit take its colour');
+  assert.deepEqual(def.pick(data, 0.1, 0.1), {id: 'TST.1_1', unit: 1, country: 'TST'});
+  assert.deepEqual(def.pick(data, 0.9, 0.1), {id: 'TST.2_1', unit: 2, country: 'TST'});
+  assert.equal(def.pick(data, 0.5, 0.9), null);
+  assert.equal(C.idOf(2), 'TST.2_1'); assert.ok(C.has('TST.1_1'));
+});
+
+test('a chosen unit gets an orange edge inside and a white halo outside, and only its tiles are repainted', async () => {
+  global.fetch = serve([]);
+  const g = fakeGlobe(), C = muni.layer(g, {country: 'TST', colour: () => [10, 20, 30], tiles});
+  await C.ready;
+  const def = g.defs[0], data = await def.load(5, 16, 15, new AbortController().signal);
+  C.select('TST.1_1');
+  assert.equal(C.selected, 'TST.1_1');
+  const only = g.redraws.pop();
+  assert.equal(only(data), true); assert.equal(only({has: new Uint8Array(3)}), false);
+  const img = def.paint(data);
+  assert.deepEqual(at(img, 253, 100), [233, 137, 54, 255], 'orange edge');
+  assert.deepEqual(at(img, 257, 100), [255, 255, 255, 255], 'white halo on the neighbour');
+  const inside = at(img, 100, 100); assert.ok(inside[0] > 10 && inside[0] < 233, 'tinted inside');
+  assert.deepEqual(at(img, 400, 100), [10, 20, 30, 255], 'other units unchanged');
+  C.select(null);
+  assert.deepEqual(at(def.paint(data), 253, 100), [10, 20, 30, 255]);
+});
+
+test('borders mode draws only white lines, and a country without areas gives none', async () => {
+  global.fetch = serve([]);
+  const g = fakeGlobe(), C = muni.layer(g, {country: 'TST', mode: 'borders', borderAlpha: 0.5, tiles});
+  await C.ready;
+  const def = g.defs[0], img = def.paint(await def.load(5, 16, 15, new AbortController().signal));
+  assert.deepEqual(at(img, 100, 100), [255, 255, 255, 0]);
+  assert.deepEqual(at(img, 256, 100), [255, 255, 255, 100]);
+  const none = muni.layer(fakeGlobe(), {country: 'XXX', tiles});
+  assert.equal(await none.ready, null);
+});

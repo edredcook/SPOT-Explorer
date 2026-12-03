@@ -322,6 +322,13 @@ class HomeTests(unittest.TestCase):
         self.assertIn('href="/home-globe" aria-current="page"', html)
         # the site masthead comes first, as on every other page; the trial note and settings sit under it
         self.assertLess(html.index('<header class="mast'), html.index('<div class="review'))
+        # municipal borders once zoomed in (zoom buttons beside Reset turning), from the municipal maps' own tiles
+        for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
+            self.assertIn(asset, assets)
+        for ident in ('g-zin', 'g-zout'):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertIn("SPOTGlobeMunicipal.auto(api, {countries: rows, minZoom: 2, mode: 'borders'})", page)
+        self.assertIn("max: 10, wheel: 'pinch'", page)
 
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
         # /globe: fires, litter, municipalities and illustrative facility layers on a
@@ -362,6 +369,19 @@ class HomeTests(unittest.TestCase):
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertIn("look: 'relief'", page)
         self.assertIn('/api/municipal/globe?country=', page)
+        # municipal areas, as on the municipal maps: shaded, with borders, picked by tap; dots as the other choice
+        for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
+            self.assertIn(asset, assets)
+        self.assertIn('data-k="mshow"', panel)
+        self.assertIn("mshow: 'areas'", page)
+        self.assertIn('SPOTGlobeMunicipal.layer(api, {country: iso', page)
+        self.assertIn('municipal areas: GADM', html)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function addTiles(def)', 'function pickTiles(clientX, clientY)', 'on.tile(th, ev)'):
+            self.assertIn(name, core)
+        helper = (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8')
+        self.assertIn('/api/municipal/tileset?country=', helper)
+        self.assertNotIn('geojson', helper.lower())
         self.assertIn('setLook', (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8'))
         self.assertNotIn('openly burned', (html + page).lower())
         # navigation: a link beside the tabs (not inside the tablist), a home card and the credits page
