@@ -593,8 +593,9 @@ function mount(o) {
   // marker layers (facilities and the like): screen-sized sprites from a page-supplied atlas, faded at the limb, hidden on the far side
   const MVS = 'attribute float aOn; uniform float uSize; uniform float uDpr; uniform float uZk; uniform vec2 uOff; uniform vec2 uVP; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.2, f) * aOn; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk : 0.0; gl_Position = projectionMatrix * mv; gl_Position.xy += vec2(uOff.x, -uOff.y) / uVP * 2.0 * gl_Position.w; }';
   // upright drawings (facilities and the like): each stands on its site with its base at uAnc (cell units, y down), leans outward near the rim
-  // like the flames, and is drawn back to front so nearer drawings overlap farther ones; the point is big enough for the drawing turned about its base
-  const UVS = 'attribute float aOn; attribute vec2 aCell; uniform float uSize; uniform float uDpr; uniform float uZk; uniform float uQ; uniform float uAsp; uniform float uR; uniform float uLean; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.12, f) * aOn; vec4 c0 = projectionMatrix * mv; vec4 o = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)); vec2 d = c0.xy / c0.w - o.xy / o.w; d.x *= uAsp; float k = length(d) / uR; vAng = length(d) > 1e-5 ? clamp(atan(d.x, d.y), -1.1, 1.1) * smoothstep(0.45, 1.0, k) * uLean : 0.0; vCell = aCell; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk * 2.0 * uQ : 0.0; gl_Position = c0; }';
+  // like the flames, and is drawn back to front so nearer drawings overlap farther ones; the point is big enough for the drawing turned about its base.
+  // Each drawing may have its own scale (aSc) and screen offset (aOff, in the layer's sizes, y down, turned with the lean), so several can stand in a row.
+  const UVS = 'attribute float aOn; attribute vec2 aCell; attribute float aSc; attribute vec2 aOff; uniform float uSize; uniform float uDpr; uniform float uZk; uniform float uQ; uniform float uAsp; uniform float uR; uniform float uLean; uniform vec2 uVP; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.12, f) * aOn; vec4 c0 = projectionMatrix * mv; vec4 o = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)); vec2 d = c0.xy / c0.w - o.xy / o.w; d.x *= uAsp; float k = length(d) / uR; vAng = length(d) > 1e-5 ? clamp(atan(d.x, d.y), -1.1, 1.1) * smoothstep(0.45, 1.0, k) * uLean : 0.0; vCell = aCell; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk * 2.0 * uQ * aSc : 0.0; float cs = cos(vAng), sn = sin(vAng); vec2 off = vec2(aOff.x * cs - aOff.y * sn, -aOff.x * sn - aOff.y * cs); gl_Position = c0; gl_Position.xy += off * uSize * uZk / uVP * 2.0 * c0.w; }';
   const DVS = 'attribute float aOn; attribute vec3 aCol; attribute float aSz; uniform float uDpr; uniform float uZk; uniform float uFade; varying float vA; varying vec3 vCol; varying float vPx; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.15, f) * aOn * uFade; vCol = aCol; vPx = aSz * uDpr * uZk + 2.0 * uDpr; gl_PointSize = f > 0.0 && aOn > 0.0 && uFade > 0.0 ? vPx : 0.0; gl_Position = projectionMatrix * mv; }';
   const DFS = 'uniform vec3 uEdge; uniform float uAl; uniform float uEs; varying float vA; varying vec3 vCol; varying float vPx; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float aa = 2.0 / vPx; if (d > 1.0) discard; float e = smoothstep(1.0 - 2.6 / vPx * 1.4 - aa, 1.0 - 2.6 / vPx * 1.4, d); gl_FragColor = vec4(mix(vCol, mix(uEdge, vCol * 0.42, uEs), e), (1.0 - smoothstep(1.0 - aa, 1.0, d)) * vA * mix(uAl, 1.0, e)); }';
   const UFS = 'uniform sampler2D uTex; uniform vec2 uGrid; uniform vec2 uAnc; uniform float uQ; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec2 q = (gl_PointCoord - 0.5) * 2.0 * uQ; float cs = cos(vAng), sn = sin(vAng); vec2 r = vec2(q.x * cs + q.y * sn, q.y * cs - q.x * sn) + uAnc; if (r.x < 0.0 || r.x > 1.0 || r.y < 0.0 || r.y > 1.0) discard; vec4 t = texture2D(uTex, vec2((vCell.x + r.x) / uGrid.x, 1.0 - (vCell.y + r.y) / uGrid.y)); if (t.a < 0.03) discard; gl_FragColor = vec4(t.rgb, t.a * vA); }';
@@ -604,6 +605,7 @@ function mount(o) {
   function markerTexture(canvas) { if (markTex) { markTex.image = canvas; markTex.needsUpdate = true; } else { markTex = new T.CanvasTexture(canvas); markTex.anisotropy = Math.min(4, caps.getMaxAnisotropy()); } MK.forEach(m => { m.mat.uniforms.uTex.value = markTex; }); need = 2; kick(); return markTex; }
   // def: {id, sites: [{lon, lat}], cell: [col, row, cols, rows], size, visible, zoomPow}; upright drawings add
   // upright: {grid: [cols, rows], cellOf(site, i) -> [col, row], anchor: [x, y], lean: 0-1, hit: [x0, y0, x1, y1]} (cell units, y down)
+  //   and optionally scale(site, i) -> size multiplier, offset(site, i) -> [x, y] screen offset in sizes (y down). Layers have remove().
   function addMarkers(def) {
     const n = def.sites.length, pos = new Float32Array(n * 3), onA = new Float32Array(n).fill(1), U = def.upright || null;
     const vs = def.sites.map((s, i) => { const v = ll(s.lon, s.lat); pos.set([v.x * 1.003, v.y * 1.003, v.z * 1.003], i * 3); return v; });
@@ -617,11 +619,13 @@ function mount(o) {
     }
     else if (U) {
       const anc = U.anchor || [0.5, 0.9], qd = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot(x - anc[0], y - anc[1])));
-      const cellA = new Float32Array(n * 2); def.sites.forEach((s, i) => { const c = U.cellOf ? U.cellOf(s, i) : [def.cell[0], def.cell[1]]; cellA[i * 2] = c[0]; cellA[i * 2 + 1] = c[1]; });
-      g.setAttribute('aCell', new T.BufferAttribute(cellA, 2));
+      const cellA = new Float32Array(n * 2), scA = new Float32Array(n).fill(1), offA = new Float32Array(n * 2);
+      def.sites.forEach((s, i) => { const c = U.cellOf ? U.cellOf(s, i) : [def.cell[0], def.cell[1]]; cellA[i * 2] = c[0]; cellA[i * 2 + 1] = c[1]; if (U.scale) scA[i] = U.scale(s, i); if (U.offset) { const f = U.offset(s, i); offA[i * 2] = f[0]; offA[i * 2 + 1] = f[1]; } });
+      g.setAttribute('aCell', new T.BufferAttribute(cellA, 2)); g.setAttribute('aSc', new T.BufferAttribute(scA, 1)); g.setAttribute('aOff', new T.BufferAttribute(offA, 2));
+      U.sc = scA; U.off = offA;
       order = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) order[i] = i; keys = new Float32Array(n);
       g.setIndex(new T.BufferAttribute(order, 1));
-      mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uGrid: {value: new T.Vector2(U.grid[0], U.grid[1])}, uAnc: {value: new T.Vector2(anc[0], anc[1])}, uQ: {value: qd}, uLean: {value: U.lean != null ? U.lean : 1}, uAsp: {value: W && H ? W / H : 1}, uR: {value: H ? rPx / (H / 2) : 1}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: UVS, fragmentShader: UFS});
+      mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uGrid: {value: new T.Vector2(U.grid[0], U.grid[1])}, uAnc: {value: new T.Vector2(anc[0], anc[1])}, uQ: {value: qd}, uLean: {value: U.lean != null ? U.lean : 1}, uAsp: {value: W && H ? W / H : 1}, uR: {value: H ? rPx / (H / 2) : 1}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}, uVP: {value: new T.Vector2(W || 1, H || 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: UVS, fragmentShader: UFS});
       U.anc = anc; U.hit = U.hit || [0.12, 0.15, 0.88, anc[1]]; U.lean = mat.uniforms.uLean.value;
     }
     else mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uCell: {value: new T.Vector4(def.cell[0], def.cell[1], def.cell[2], def.cell[3])}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}, uOff: {value: new T.Vector2()}, uVP: {value: new T.Vector2(1, 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: MVS, fragmentShader: MFS});
@@ -641,6 +645,7 @@ function mount(o) {
     m.show = b => { m.visible = pts.visible = !!b; if (m.fade) m.fade(); if (!b && ring.visible && ringHit && ringHit.layer === m) highlight(null); need = 2; kick(); };
     m.style = (cell, size) => { if (cell && !U && !D) m.mat.uniforms.uCell.value.set(cell[0], cell[1], cell[2], cell[3]); if (size) { m.size = size; m.mat.uniforms.uSize.value = size; } if (ringHit && ringHit.layer === m) highlight(ringHit); need = 2; kick(); };
     m.filter = fn => { m.sites.forEach((s, i) => { onA[i] = fn(s, i) ? 1 : 0; }); oa.needsUpdate = true; need = 2; kick(); };
+    m.remove = () => { const k = MK.indexOf(m); if (k < 0) return; MK.splice(k, 1); if (ringHit && ringHit.layer === m) highlight(null); spin.remove(pts); g.dispose(); mat.dispose(); need = 2; kick(); };
     MK.push(m); need = 2; kick();
     return m;
   }
@@ -655,7 +660,7 @@ function mount(o) {
     ringHit = hit || null;
     if (!hit) { ring.visible = false; need = 2; kick(); return; }
     const v = hit.layer.vs[hit.i]; ringG.attributes.position.array.set([v.x * 1.003, v.y * 1.003, v.z * 1.003]); ringG.attributes.position.needsUpdate = true;
-    ringMat.uniforms.uSize.value = hit.layer.D ? hit.layer.pts.geometry.attributes.aSz.array[hit.i] * 1.25 + 10 : hit.layer.size * (hit.layer.U ? 1.08 : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
+    ringMat.uniforms.uSize.value = hit.layer.D ? hit.layer.pts.geometry.attributes.aSz.array[hit.i] * 1.25 + 10 : hit.layer.size * (hit.layer.U ? 1.08 * hit.layer.U.sc[hit.i] : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
   }
   // lean of an upright drawing at screen point (px, py): the same rule as the shader
   const leanAt = (m, px, py, c) => { const dx = px - c.x, dy = c.y - py, k = Math.hypot(dx, dy) / rPx; if (k < 1e-4) return 0; const s = Math.min(1, Math.max(0, (k - 0.45) / 0.55)); return Math.max(-1.1, Math.min(1.1, Math.atan2(dx, dy))) * s * s * (3 - 2 * s) * m.U.lean; };
@@ -673,7 +678,7 @@ function mount(o) {
     }
     if (ring.visible && ringHit && ringHit.layer.U) {
       const m = ringHit.layer, c = centre(); v3.copy(m.vs[ringHit.i]).multiplyScalar(1.003).applyMatrix4(spin.matrixWorld).project(camera);
-      const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H, a = leanAt(m, px, py, c), s = m.size * m.zk, ox = (0.5 - m.U.anc[0]) * s, oy = (0.5 - m.U.anc[1]) * s;
+      const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H, a = leanAt(m, px, py, c), S0 = m.size * m.zk, s = S0 * m.U.sc[ringHit.i], ox = (0.5 - m.U.anc[0]) * s + m.U.off[ringHit.i * 2] * S0, oy = (0.5 - m.U.anc[1]) * s + m.U.off[ringHit.i * 2 + 1] * S0;
       ringMat.uniforms.uOff.value.set(ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a));
     }
   }
@@ -694,9 +699,9 @@ function mount(o) {
         v3.project(camera);
         const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H;
         if (m.U) {
-          const a = leanAt(m, px, py, c), cs = Math.cos(a), sn = Math.sin(a), dx = mx - px, dy = my - py;
-          const rx = (dx * cs + dy * sn) / s + m.U.anc[0], ry = (dy * cs - dx * sn) / s + m.U.anc[1], h = m.U.hit;
-          if (rx >= h[0] && rx <= h[2] && ry >= h[1] && ry <= h[3] + 0.04 && py > upY) { upY = py; up = {layer: m, i, site: m.sites[i], x: px, y: py}; }
+          const a = leanAt(m, px, py, c), cs = Math.cos(a), sn = Math.sin(a), ox = m.U.off[i * 2] * s, oy = m.U.off[i * 2 + 1] * s, bx = px + ox * cs - oy * sn, by = py + ox * sn + oy * cs, si = s * m.U.sc[i], dx = mx - bx, dy = my - by;
+          const rx = (dx * cs + dy * sn) / si + m.U.anc[0], ry = (dy * cs - dx * sn) / si + m.U.anc[1], h = m.U.hit;
+          if (rx >= h[0] && rx <= h[2] && ry >= h[1] && ry <= h[3] + 0.04 && by > upY) { upY = by; up = {layer: m, i, site: m.sites[i], x: bx, y: by}; }
           continue;
         }
         const d = Math.hypot(px - mx, py - my), r = dsz ? Math.max(7, dsz[i] * m.zk / 2 + 3) : rad;
@@ -921,7 +926,7 @@ function mount(o) {
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
-    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(Math.min(zoom, m.zmax), m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); } else if (m.D) m.fade(); else u.uVP.value.set(W, H); });
+    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(Math.min(zoom, m.zmax), m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); u.uVP.value.set(W, H); } else if (m.D) m.fade(); else u.uVP.value.set(W, H); });
     ringMat.uniforms.uDpr.value = dpr; ringMat.uniforms.uZk.value = ringHit ? ringHit.layer.zk : zk; ringMat.uniforms.uVP.value.set(W, H);
     need = 2; kick();
   }

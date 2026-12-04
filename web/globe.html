@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Globe · SPOT Explorer</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and illustrative waste facility layers.">
+<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and where each place's waste goes.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
+<script src="/static/globe-facilities.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe.js" defer></script>
 </head>
@@ -34,7 +35,7 @@
 <section class="atlas" id="atlas" aria-label="Globe of plastic emissions and waste facilities">
   <div class="m-intro gut"><h1 style="font-size:26px;line-height:1.1;letter-spacing:-.02em">Plastic waste on the globe</h1><p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p></div>
   <div class="gstage" id="gstage">
-    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe. Fires show where plastic is open burned, litter where debris is emitted, and drawings mark sample waste facilities. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
+    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe. Fires show where plastic is open burned, litter where debris is emitted, and drawings show where each place's waste goes. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
     <div class="glabels" id="glabels"></div>
     <div class="tip" id="tip" hidden></div>
     <p class="stage-msg" id="globe-msg">Loading the globe…</p>
@@ -65,11 +66,11 @@
       </details>
     </div>
     <div class="grp">
-      <h2>Waste facilities <span class="tag">Illustrative samples</span></h2>
+      <h2>Waste facilities <span class="tag">Symbols, not real sites</span></h2>
       <div id="fac"></div>
       <div class="seg inline" data-k="mstyle" role="group" aria-label="Show facilities as"><span>Show as</span><button type="button" data-v="draw">Drawings</button><button type="button" data-v="art">Badges</button><button type="button" data-v="pins">Pins</button></div>
       <div class="mini"><button type="button" id="all-on">Show all</button><button type="button" id="all-off">Hide all</button></div>
-      <p class="note"><b>Illustrative only: these are not real facilities.</b> Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how a real facility map would look.</p>
+      <p class="note">Each drawing stands for the waste a place sends to that kind of facility in SPOT's 2020 results, sized by tonnes a year. Zoomed out they add up by country; zoom in to a country for its states or provinces, then its municipalities. <b>They stand at the middle of each place: where the real facilities are is not shown.</b> Incineration appears only in China, the one country where SPOT's results give it separately.</p>
     </div>
     <div class="grp">
       <h2>Municipalities <span class="tag real">Real figures</span></h2>
@@ -107,13 +108,15 @@
       <ul>
         <li><b>Turn it and zoom in.</b> Drag the globe any way, flick it, twist it with two fingers, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. Arrow keys and + and &minus; work too.</li>
         <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
+        <li><b>Where waste goes.</b> Facility drawings show the waste each country, state or province, and municipality sends to disposal, incineration, composting or AD, and recycling. Tap one for the figures.</li>
         <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
     <div>
-      <h3>The waste facilities are illustrative</h3>
-      <p>The incinerators, landfills, dumpsites, recycling and composting sites on this globe are <b>samples, not real facilities</b>. They show how a facility layer would look. Each country gets a rough number from its population, income group and SPOT emissions, and each site sits 5 to 40 km from one of its towns. There is no single open map of the world's waste facilities yet; possible sources include Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
+      <h3>Where waste goes: symbols, not real facilities</h3>
+      <p>The facility drawings show where SPOT's 2020 results send each place's waste: controlled disposal, uncontrolled disposal (dumpsites), incineration, composting or anaerobic digestion (AD), and collection for recycling. Each drawing is sized by the tonnes a year it stands for. Zoomed out, a country's drawings stand together at its middle with national totals. Zoom in to a country and they split into its states or provinces, then into its municipalities, where its municipal results allow; where drawings would pile up, the bigger places show first and the rest appear as you zoom in.</p>
+      <p><b>They are not real facilities.</b> SPOT models how much waste goes where, not where facilities are, so each drawing stands at the middle of its place. Municipal tonnes are waste generated times the share sent there, so they are approximate. SPOT's 2020 results give incineration separately only for China; for other countries it is not split out from controlled disposal. A map of real sites would need facility data, such as Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
       <h3>Drawings</h3>
       <p>Litter and facilities are drawn by Dr Angeliki Savvantoglou of Bear Bones Science. The incinerator, recycling shed, composting and anaerobic digestion plant and dumpsite come from Fig. 1 of Cottom, Cook &amp; Velis (2024), <i>Nature</i> (CC BY 4.0); the landfill is her "Landfill with water" scene.</p>
     </div>

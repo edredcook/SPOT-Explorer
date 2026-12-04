@@ -331,7 +331,7 @@ class HomeTests(unittest.TestCase):
         self.assertIn("max: 10, wheel: 'pinch'", page)
 
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
-        # /globe: fires, litter, municipalities and illustrative facility layers on a
+        # /globe: fires, litter, municipalities and facility symbols (from SPOT's results) on a
         # globe. Same-origin scripts only, the release's own values from the API, and
         # reachable from the main navigation, the home cards and the credits page.
         client = APP.test_client()
@@ -347,9 +347,10 @@ class HomeTests(unittest.TestCase):
         self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
         self.assertIn('data-art-credit="Litter and facility illustrations"', html)
         self.assertIn('<a href="/globe" aria-current="page">Globe</a>', html)
-        # the facility sites are samples, and say so
-        self.assertIn('Illustrative samples', html)
+        # the facility drawings are symbols placed from SPOT's results, not real sites, and say so
+        self.assertIn('Symbols, not real sites', html)
         self.assertIn('not real facilities', html)
+        self.assertNotIn('sample', html.lower())
         for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'panel', 'mfind', 'o-muni', 'goto', 'card', 'burst'):
             self.assertIn(f'id="{ident}"', html)
         # the site masthead comes first; the globe's display controls sit in its layer panel below it
@@ -362,13 +363,21 @@ class HomeTests(unittest.TestCase):
         self.assertIn('class="trial-link" href="/home-globe"', html)
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
-                     '/static/assets/globe/facility-drawings.png', '/static/assets/globe/sample-sites.json',
+                     '/static/assets/globe/facility-drawings.png',
                      '/static/assets/globe/looks/relief.jpg', '/static/assets/globe/looks/sea.jpg',
                      '/static/assets/globe/looks/satellite.jpg', '/static/assets/globe/looks/night.jpg'):
             self.assertIn(path, page)
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertIn("look: 'relief'", page)
         self.assertIn('/api/municipal/globe?country=', page)
+        # facility symbols: national tonnes from the release's process values, then municipal shares as countries load
+        self.assertIn('/static/globe-facilities.js', assets)
+        self.assertIn('SPOTGlobeFacilities.create(api, {kinds: LAYERS', page)
+        self.assertIn('if (FX) FX.addCountry(iso, d.rows.map(', page)
+        for proc, col in (('P11', 'cont_disp_pct_gen'), ('P10', 'uncont_disp_pct_gen'), ('P12ii', 'incin_pct_gen'), ('P12i', 'compost_pct_gen'), ('P13', 'recy_pct_gen')):
+            self.assertIn(f"col: '{col}', proc: '{proc}'", page)
+            self.assertEqual(client.get('/api/values?level=national&family=processes&metric=' + proc).status_code, 200, proc)
+        self.assertNotIn('sample-sites', page)
         # municipal areas, as on the municipal maps: shaded, with borders, picked by tap; dots as the other choice
         for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
             self.assertIn(asset, assets)
@@ -418,10 +427,14 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertEqual(payload['columns'], ['id', 'name', 'area', 'population', 'plas_em', 'plas_burn_em', 'plas_debris_em',
-                                              'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col', 'lon', 'lat'])
+                                              'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col', 'lon', 'lat',
+                                              'wg', 'cont_disp_pct_gen', 'uncont_disp_pct_gen', 'incin_pct_gen', 'compost_pct_gen', 'recy_pct_gen'])
         self.assertTrue(payload['rows'])
         for row in payload['rows']:
-            self.assertEqual(len(row), 12)
+            self.assertEqual(len(row), 18)
+            self.assertGreater(row[12], 0)
+            # the shares sent to the five kinds of facility never add up to more than all the waste
+            self.assertLessEqual(sum(v or 0 for v in row[13:18]), 100.5)
             self.assertTrue(row[0].startswith('NGA.'))
             self.assertIsNotNone(row[4])
             if payload['positions'] and row[10] is not None:
