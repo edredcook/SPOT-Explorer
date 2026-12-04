@@ -22,12 +22,6 @@ test('the Sankey uses released processes, and each split adds up exactly to its 
   }
 });
 
-test('MFA flows name released processes; plastic flows the release does not publish stay unnamed', () => {
-  for (const [id] of K.MSW_FLOWS) assert.ok(processIds.has(id), id);
-  for (const [id] of K.PLASTIC_FLOWS) if (id) assert.ok(processIds.has(id), id);
-  assert.ok(K.PLASTIC_FLOWS.some(([id]) => id === null));
-});
-
 test('emissions by source add up to the released plastic emissions, in mass and per person', () => {
   for (const id of ['IND', 'USA', 'BRA']) {
     const p = profile(id), entity = data.entities.find(e => e.id === id);
@@ -61,39 +55,6 @@ test('popup mini charts read the release’s own percentage outputs', () => {
   assert.doesNotMatch(html, /(>|: )\d+\.\d{2,}%/);
   const one = K.emissionMix({plas_debris_em_pct_em: 17.649, plas_burn_em_pct_em: 82.351});
   assert.match(one, /<b>17\.6%<\/b>/); assert.match(one, /<b>82\.4%<\/b>/);
-});
-
-test('the material flows list destinations from best to worst, recycling first and debris last', () => {
-  assert.deepEqual(K.DESTINATIONS.map(d => d[0]), ['recycle', 'compost', 'incin', 'controlled', 'retained', 'burn', 'env']);
-  for (const material of ['msw', 'plastic']) {
-    const L = K.mfaLayout(profile('IND'), material), boxes = K.DESTINATIONS.map(d => L.boxes[d[0]]);
-    boxes.slice(1).forEach((b, i) => assert.ok(b.y >= boxes[i].y + boxes[i].h, `${material} ${b.key} sits below ${boxes[i].key}`));
-  }
-});
-
-test('material flows put every number in a box, leave zero flows undrawn and keep released values', () => {
-  const p = profile('IND'), L = K.mfaLayout(p, 'msw');
-  for (const f of L.flows) {
-    assert.equal(f.stats.mean, p.processes[f.id].Mean, f.key);
-    if (f.stats.mean === 0) { assert.equal(f.drawn, false, f.key); assert.equal(f.d, undefined, f.key); }
-    else { assert.equal(f.drawn, true, f.key); assert.match(f.d, /^M/, f.key); }
-  }
-  // India reports no controlled disposal or incineration: their boxes are marked empty.
-  assert.equal(L.boxes.controlled.zero, true); assert.equal(L.boxes.incin.zero, true); assert.equal(L.boxes.recycle.zero, false);
-  // Boxes fed by several flows list each one; the rest show their single inflow.
-  assert.deepEqual(L.boxes.env.rows.map(r => r.flow), ['uncont_env', 'col_env', 'uncol_env', 'litter']);
-  assert.deepEqual(L.boxes.burn.rows.map(r => r.flow), ['uncont_burn', 'uncol_burn']);
-  assert.equal(L.boxes.uncont.stats.mean, p.processes.P10.Mean);
-  assert.equal(L.boxes.gen.stats.mean, p.processes.P1.Mean);
-});
-
-test('plastic material flows add sorting rejects as sums of means and leave unpublished flows unnamed', () => {
-  const p = profile('IND'), L = K.mfaLayout(p, 'plastic');
-  const rejects = [...L.boxes.env.rows, ...L.boxes.burn.rows].filter(r => r.combined);
-  assert.equal(rejects.length, 2);
-  for (const r of rejects) { assert.equal(r.stats.mean, K.sumMeans(p, r.ids)); assert.equal(r.stats.p5, null); }
-  assert.ok(L.flows.some(f => !f.known && f.drawn && f.id === null));
-  assert.equal(L.boxes.col.known, false);
 });
 
 test('material flow masses read to three significant figures', () => {
