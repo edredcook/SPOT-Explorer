@@ -433,6 +433,19 @@ class HomeTests(unittest.TestCase):
             self.assertNotIn('twist', html, path)
         self.assertIn('stays where you leave it', client.get('/home-globe').get_data(as_text=True))
 
+    def test_both_globes_have_the_visitors(self):
+        # Ed's hidden treat (4 Dec 2026): a faint saucer button brings two aliens who find the place full of plastic
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            self.assertIn('<script src="/static/globe-aliens.js" defer></script>', html, path)
+        self.assertEqual(client.get('/static/globe-aliens.js').status_code, 200)
+        js = (ROOT / 'web' / 'globe-aliens.js').read_text(encoding='utf-8')
+        self.assertIn('Oh my God, this place is full of plastic.', js)
+        self.assertIn('s go somewhere else.', js)
+        self.assertIn('prefers-reduced-motion', js)
+        self.assertNotRegex(js, r'https?://')  # drawn in the page, nothing fetched
+
     def test_municipal_globe_gives_one_countrys_units(self):
         client = APP.test_client()
         response = client.get('/api/municipal/globe?country=NGA')

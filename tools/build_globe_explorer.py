@@ -185,6 +185,7 @@ html = '''<!doctype html>
 <script src="/static/globe-municipal.js" defer></script>
 <script src="/static/globe-facilities.js" defer></script>
 <script src="/static/foot.js" defer></script>
+<script src="/static/globe-aliens.js" defer></script>
 <script src="/static/globe.js" defer></script>
 </head>
 <body>
