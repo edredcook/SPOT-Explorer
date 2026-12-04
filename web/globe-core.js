@@ -6,6 +6,8 @@
    keyboard turning, sprite size easing when zoomed. Page-specific layout, copy and controls stay on each page.
    Added 3 Dec 2026 (evening) for municipal areas: tile overlays (addTiles, pickTiles, on.tile, and the tile hit as on.hover's 4th argument):
    Web Mercator squares draped on the globe, a level per square by its size on screen, coarse squares first while finer ones load.
+   Changed 4 Dec 2026: drags keep north up (turnUp; no twist), a flick glides to a stop and the globe then holds still until
+   Reset view; the wheel and zoom buttons ease (zoomSmooth); detailed outline squares send only their own patch of the texture.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -357,9 +359,10 @@ function mount(o) {
     lists.forEach((list, k) => { const m = new T.Mesh(ribbons(list, RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); outSq(k).coarse = m; });
   }
   // detailed coasts and borders: o.outline is the folder of tools/prepare_globe_outline.py's squares (Natural Earth 1:10m, about
-  // 0.5 km; the coarse outline is simplified by about 13 km). From zoom OUT_Z the squares in view load, two at a time; each then draws
-  // its own lines instead of the coarse ones, and repaints its part of the texture, so coasts and borders meet the municipal areas
-  const OUT_Z = 1.5, outBase = o.outline ? o.outline.replace(/\/?$/, '/') : null;
+  // 0.5 km; the coarse outline is simplified by about 13 km, about a pixel below 2x). From zoom OUT_Z the squares in view load, two
+  // at a time; each then draws its own lines instead of the coarse ones, and repaints its part of the texture, so coasts and
+  // borders meet the municipal areas. Only that part goes to the graphics card (texPatch), not the whole 30 MB picture
+  const OUT_Z = 2, outBase = o.outline ? o.outline.replace(/\/?$/, '/') : null;
   let outIndex = null, outJobs = 0, outAt = -1e9;
   const outDetail = () => [...OUT.values()].filter(q => q.state === 'ready');
   function outlineTick(t) {
@@ -387,7 +390,24 @@ function mount(o) {
     q.parts = d.fill.map(([id, rings]) => [id, rings.map(dec)]);
     const m = new T.Mesh(ribbons(d.lines.map(l => ({pts: dec(l), w: 1})), RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m);
     q.detail = m; q.state = 'ready'; if (q.coarse) q.coarse.visible = false;
-    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); mapTex.needsUpdate = true; specTex.needsUpdate = true;
+    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); texPatch(q.box);
+  }
+  // send the part of the globe's picture inside box [w, s, e, n] to the graphics card (colour and shine), or the whole picture
+  // while it has not been sent yet. A whole 4096 px picture is 32 MB, and sending it stalled the globe each time a square landed
+  const patchCv = document.createElement('canvas'), patchTex = new T.Texture(patchCv), patchAt = new T.Vector2();
+  function texPatch(box) {
+    const w = TEXW, h = w / 2, X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
+    const x0 = Math.max(0, Math.floor(X(box[0]))), y0 = Math.max(0, Math.floor(Y(box[3]))), x1 = Math.min(w, Math.ceil(X(box[2]))), y1 = Math.min(h, Math.ceil(Y(box[1])));
+    if (x1 <= x0 || y1 <= y0) return;
+    for (const [tex, src] of [[mapTex, paint.map], [specTex, paint.spec]]) {
+      const pr = renderer.properties.get(tex);
+      if (!pr.__webglInit || pr.__version !== tex.version) { tex.needsUpdate = true; continue; }
+      patchCv.width = x1 - x0; patchCv.height = y1 - y0;
+      patchCv.getContext('2d').drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+      // the picture is sent upside down (flipY), so rows count from its bottom
+      renderer.copyTextureToTexture(patchAt.set(x0, tex.flipY ? h - y1 : y0), patchTex, tex);
+    }
+    need = Math.max(need, 2); kick();
   }
   // lakes and rivers (o.water): lakes painted into the texture with crisp shores like the coasts, rivers as thin light-blue
   // ribbons, wider for the big ones and thicker as you zoom in (riverK). Below 0.8 px a ribbon keeps 0.8 px and fades
@@ -739,7 +759,7 @@ function mount(o) {
     tP.project(camera); return {x: (tP.x + 1) / 2 * W, y: (1 - tP.y) / 2 * H};
   }
   function tileMesh(Ly, z, x, y) {
-    const n = 2 ** z, seg = Math.max(4, Math.min(96, Math.ceil(360 / n / 0.75))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
+    const n = 2 ** z, seg = Math.max(4, Math.min(64, Math.ceil(360 / n / 1.5))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
     const yN = Math.PI * (1 - 2 * y / n), yS = Math.PI * (1 - 2 * (y + 1) / n), m = seg + 1;
     const P = new Float32Array(m * m * 3), N = new Float32Array(m * m * 3), UV = new Float32Array(m * m * 2), IX = [];
     for (let j = 0, k = 0; j <= seg; j++) {
@@ -925,22 +945,31 @@ function mount(o) {
     ringMat.uniforms.uDpr.value = dpr; ringMat.uniforms.uZk.value = ringHit ? ringHit.layer.zk : zk; ringMat.uniforms.uVP.value.set(W, H);
     need = 2; kick();
   }
-  // orientation is a quaternion, so a drag can turn the globe any way; natural turning is a fixed tilt plus a spin about the poles
-  const PHI0 = 0.3, Q = new T.Quaternion(), qa = new T.Quaternion(), qb = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1), axis = new T.Vector3();
-  let mode = 'natural', free = null, back = null;
+  // orientation is a quaternion; natural turning is a fixed tilt plus a spin about the poles. A drag keeps north up (turnUp)
+  const PHI0 = 0.3, Q = new T.Quaternion(), qa = new T.Quaternion(), qb = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0);
+  let mode = 'natural', free = null, back = null, zGoal = null;
   const natural = (th, out) => out.setFromAxisAngle(AX, PHI0).multiply(qb.setFromAxisAngle(AY, th));
   const cruise = () => OMEGA * (S.amount === 'calm' ? 0.75 : 1) / Math.max(1, zoom);
-  function turn(ax, ay, ang) { axis.set(ax, ay, 0); const l = axis.length(); if (l < 1e-9 || !ang) return; axis.divideScalar(l); Q.premultiply(qa.setFromAxisAngle(axis, ang)).normalize(); }
+  // turn by a drag of (dx, dy) screen px, keeping north up: across spins the globe about its poles, up and down tilts it towards
+  // a pole, never beyond LMAX, so it never ends up at an angle. (A free trackball let circling drags and twists roll it sideways.)
+  const LMAX = 82 * D2R, nY = new T.Vector3();
+  function turnUp(dx, dy) {
+    if (dx) Q.multiply(qa.setFromAxisAngle(AY, dx / rPx));
+    if (dy) Q.premultiply(qa.setFromAxisAngle(AX, dy / rPx));
+    nY.set(0, 1, 0).applyQuaternion(Q); const lat = Math.atan2(nY.z, nY.y);
+    if (Math.abs(lat) > LMAX) Q.premultiply(qa.setFromAxisAngle(AX, Math.sign(lat) * LMAX - lat));
+    Q.normalize();
+  }
   natural(theta, Q);
   const goFree = () => { if (mode === 'natural') { mode = 'free'; if (on.free) on.free(true); } };
   function resetTurning() {
     const vL = new T.Vector3(0, 0, 1).applyQuaternion(Q.clone().conjugate()), th = -Math.atan2(vL.x, vL.z);
-    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1: natural(th, new T.Quaternion()), th, z0: zoom, z1: 1}; free = null; hold = false; if (on.free) on.free(false); need = 2; kick();
+    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1: natural(th, new T.Quaternion()), th, z0: zoom, z1: 1}; free = null; zGoal = null; hold = false; if (on.free) on.free(false); need = 2; kick();
   }
   // turn to face a place (and zoom), then hold still there
   function flyTo(lon, lat, z) {
     const ph = (lon + 180) * D2R, q1 = new T.Quaternion().setFromAxisAngle(AX, lat * D2R).multiply(new T.Quaternion().setFromAxisAngle(AY, Math.PI / 2 - ph));
-    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1, th: null, z0: zoom, z1: z != null ? Math.max(ZMIN, Math.min(ZMAX, z)) : zoom, hold: true}; free = null; goFree(); need = 2; kick();
+    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1, th: null, z0: zoom, z1: z != null ? Math.max(ZMIN, Math.min(ZMAX, z)) : zoom, hold: true}; free = null; zGoal = null; goFree(); need = 2; kick();
   }
   function facing(c) { return v3.copy(c.n).applyQuaternion(Q).z; }
   function updateCols(dt, live) {
@@ -994,9 +1023,12 @@ function mount(o) {
   const pts = new Map(); let gest = null;
   const two = () => { const [a, b] = [...pts.values()]; return {mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x)}; };
   const setZoom = z => { z = Math.max(ZMIN, Math.min(ZMAX, z)); if (z !== zoom) { zoom = z; goFree(); place(); if (on.zoom) on.zoom(zoom); } };
+  // ease to zoom x f (the wheel, the zoom buttons), never more than 1.6x ahead of the zoom on screen, so a burst of wheel
+  // events (some mice send several per click) cannot throw the view from the whole earth to a single town
+  const zoomSmooth = f => { if (reduce) { setZoom(zoom * f); return; } const g = Math.max(zoom / 1.6, Math.min(zoom * 1.6, (zGoal || zoom) * f)); zGoal = Math.max(ZMIN, Math.min(ZMAX, g)); back = null; need = 2; kick(); };
   cv.addEventListener('pointerdown', e => {
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    back = null;
+    back = null; free = null;
     if (pts.size === 1) drag = {x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, vx: 0, vy: 0, tx: 0, ty: 0};
     else if (pts.size === 2) { gest = two(); if (drag) drag.moved = 99; }
     if (on.hover) on.hover(null);
@@ -1011,25 +1043,23 @@ function mount(o) {
       return;
     }
     q.x = e.clientX; q.y = e.clientY;
-    // two fingers: move together to turn, twist to reorientate, pinch to zoom
+    // two fingers: move together to turn, pinch to zoom (a twist no longer turns it sideways: north stays up)
     if (gest && pts.size >= 2) {
-      const g = two(), dx = g.mx - gest.mx, dy = g.my - gest.my;
-      let da = g.ang - gest.ang; if (da > Math.PI) da -= TAU; else if (da < -Math.PI) da += TAU;
-      turn(dy, dx, Math.hypot(dx, dy) / rPx);
-      if (da) Q.premultiply(qa.setFromAxisAngle(AZ, -da)).normalize();
-      if (gest.d > 12 && g.d > 12) setZoom(zoom * g.d / gest.d);
-      gest = g; goFree(); hold = false; need = 2; kick(); return;
+      const g = two();
+      turnUp(g.mx - gest.mx, g.my - gest.my);
+      if (gest.d > 12 && g.d > 12) { zGoal = null; setZoom(zoom * g.d / gest.d); }
+      gest = g; goFree(); hold = true; need = 2; kick(); return;
     }
     if (!drag) return;
     const now = performance.now(), dx = e.clientX - drag.x, dy = e.clientY - drag.y, ms = Math.max(8, now - drag.t);
     drag.x = e.clientX; drag.y = e.clientY; drag.t = now; drag.tx += dx; drag.ty += dy; drag.moved += Math.abs(dx) + Math.abs(dy);
     const k = Math.min(1, ms / 60); drag.vx += (dx / ms * 1000 - drag.vx) * k; drag.vy += (dy / ms * 1000 - drag.vy) * k;
     if (drag.moved < 6) return;
-    goFree(); hold = false;
-    turn(dy, dx, Math.hypot(dx, dy) / rPx);
+    goFree(); hold = true;
+    turnUp(dx, dy);
     need = 2; kick();
   });
-  // let go: keep turning the way it was dragged, easing to the normal speed
+  // let go: a flick glides on and slows to a stop; then the globe holds still where it was left (Reset view sets it turning again)
   const end = e => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
@@ -1037,26 +1067,32 @@ function mount(o) {
       if (pts.size >= 2) { gest = two(); return; }
       gest = null;
       if (pts.size === 1) { const [q] = [...pts.values()]; drag = {x: q.x, y: q.y, t: performance.now(), moved: 99, vx: 0, vy: 0, tx: 0, ty: 0}; }
-      else { drag = null; if (!free && !hold) free = {x: 0, y: -1, w: cruise()}; }
+      else drag = null;
       need = 2; kick(); return;
     }
     if (!drag || pts.size) return;
     if (drag.moved < 6) { if (e.type === 'pointerup') tap(e); }
     else {
-      const sp = performance.now() - drag.t > 120 ? 0 : Math.hypot(drag.vx, drag.vy), fx = sp > 30 ? drag.vy : drag.ty, fy = sp > 30 ? drag.vx : drag.tx;
-      free = Math.abs(fx) + Math.abs(fy) > 0.5 ? {x: fx, y: fy, w: Math.min(3, Math.max(sp / rPx, cruise()))} : free || {x: 0, y: -1, w: cruise()};
+      const sp = performance.now() - drag.t > 120 ? 0 : Math.hypot(drag.vx, drag.vy), k = Math.min(1, 2000 / Math.max(1, sp));
+      hold = true; free = sp > 40 && !reduce ? {vx: drag.vx * k, vy: drag.vy * k} : null;
     }
     drag = null; need = 2; kick();
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('pointerleave', () => { if (on.hover && !pts.size) on.hover(null); });
   // wheel: a trackpad pinch arrives as ctrl+wheel; a plain wheel zooms only when the page asks for it (so it can still scroll)
-  cv.addEventListener('wheel', e => { if (!e.ctrlKey && WHEEL !== 'always') return; e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); need = 2; kick(); }, {passive: false});
+  // A wheel click reports about 100 px in most browsers, 3 lines in Firefox, and far more with some mice and settings: each
+  // event counts as at most one click (about 1.2x), a trackpad's small steps as themselves
+  cv.addEventListener('wheel', e => {
+    if (!e.ctrlKey && WHEEL !== 'always') return; e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1), lim = e.ctrlKey ? 25 : 100;
+    zoomSmooth(Math.exp(-Math.max(-lim, Math.min(lim, px)) * (e.ctrlKey ? 0.01 : 0.0018)));
+  }, {passive: false});
   if (o.keys !== false) cv.addEventListener('keydown', e => {
     const st = 0.09 / Math.max(1, zoom), K = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[e.key];
-    if (K) { e.preventDefault(); back = null; goFree(); hold = true; free = null; turn(K[0], K[1], st); need = 2; kick(); }
-    else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(zoom * 1.25); }
-    else if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(zoom / 1.25); }
+    if (K) { e.preventDefault(); back = null; goFree(); hold = true; free = null; turnUp(K[1] * st * rPx, K[0] * st * rPx); need = 2; kick(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomSmooth(1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomSmooth(1 / 1.25); }
   });
 
   // kick() from inside a frame (place() on a zoom step or a resolution step-down) must not start a second loop:
@@ -1075,7 +1111,8 @@ function mount(o) {
       if (back.u >= 1) { if (back.hold) { hold = true; } else { theta = back.th; mode = 'natural'; } back = null; }
     }
     else if (mode === 'natural') { if (run) theta -= cruise() * dt; natural(theta, Q); }
-    else if (run && free) { free.w += (cruise() - free.w) * (1 - Math.exp(-dt / 1.2)); turn(free.x, free.y, free.w * dt); }
+    else if (free && !drag) { turnUp(free.vx * dt, free.vy * dt); const k = Math.exp(-dt / 0.32); free.vx *= k; free.vy *= k; if (Math.hypot(free.vx, free.vy) < 6) free = null; }
+    if (zGoal != null && !back) { const r = zGoal / zoom; if (Math.abs(r - 1) < 0.002) { setZoom(zGoal); zGoal = null; } else setZoom(zoom * Math.pow(r, 1 - Math.exp(-dt / 0.09))); }
     spin.quaternion.copy(Q);
     if (frames === 3) cols.forEach(c => { const f = facing(c); c.wait = f > 0.22 ? 0.2 + (1 - f) * 1.6 : 0; });
     updateCols(dt, live || reduce);
@@ -1095,7 +1132,7 @@ function mount(o) {
     if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 34 && dpr > 1.5) { dpr = 1.5; resize(); } } }
     if (need > 0) need--;
     inFrame = false;
-    if (!raf && inView && !document.hidden && (!paused || drag || back || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
+    if (!raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
   }
   function project(v, lift) {
     v3.copy(v).multiplyScalar(lift || 1.012).applyMatrix4(spin.matrixWorld);
@@ -1134,7 +1171,7 @@ function mount(o) {
     get paused() { return paused; },
     get zoom() { return zoom; },
     get turning() { return mode !== 'natural' || !!back; },
-    resetTurning, flyTo, select, setZoom, zoomBy: f => setZoom(zoom * f), kick, relayout: place,
+    resetTurning, flyTo, select, setZoom, zoomBy: f => zoomSmooth(f), kick, relayout: place,
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
     repaint(fill) { curFill = fill; paintWater(); need = 2; kick(); },
     setLook,
