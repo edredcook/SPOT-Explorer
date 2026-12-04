@@ -4,6 +4,8 @@
    flame atlas, smoke styles, litter, quaternion drag / flick / Reset turning, two-finger turn, twist and pinch, render loop.
    Added for the layers page: wheel zoom option, wider zoom range, flyTo, land repaint (choropleth), marker layers with picking and hover,
    keyboard turning, sprite size easing when zoomed. Page-specific layout, copy and controls stay on each page.
+   Added 3 Dec 2026 (evening) for municipal areas: tile overlays (addTiles, pickTiles, on.tile, and the tile hit as on.hover's 4th argument):
+   Web Mercator squares draped on the globe, a level per square by its size on screen, coarse squares first while finer ones load.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -211,7 +213,8 @@ function idGrid(geo) {
    o.settings also takes fireI and litI (0-100, 50 = x1): the fire and litter intensity sliders, see mult()
    o.fireMin (40,000 t: at least one fire), o.fireUnit (75,000 t: one fire per this many tonnes burned), o.debMin (30,000 t)
    o.water: lakes and rivers, as water.json's url or its parsed contents (left out: none); settings.water false hides them, then refresh('water')
-   o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y), frame(t),
+   o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y, tileHit|null), frame(t),
+         tile({layer, hit, lon, lat}, ev) -> false to let the tap through to the country (a tap on a tile layer: see addTiles),
          escape(x, y, dx, dy, size, sprite, rot, vr) -> true if the page takes a litter piece flying off the globe (client px; litter above about x4)} */
 function mount(o) {
   const T = window.THREE, on = o.on || {}, S = o.settings || {}, cv = o.canvas, stage = o.stage, box = o.labels;
@@ -657,6 +660,186 @@ function mount(o) {
     return up || best;
   }
 
+  // tile overlays (municipal areas and the like): Web Mercator XYZ squares of 512 px draped on the globe, each a small
+  // curved mesh with its own texture, lit like the land, under the coast and border lines. For every square in view a layer
+  // picks the coarsest level whose texels are about one screen pixel (coarser near the rim), keeps the nearest loaded
+  // coarser square showing while finer ones load, and loads only inside its bounds, above its minZoom and once a pinch
+  // has settled. Few squares are kept (fewer on touch screens), and their pixels are dropped once on the graphics card.
+  // def: {id, bounds: [w, s, e, n], minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
+  //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
+  //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
+  //       visible, opacity}
+  // returns {id, show(b), redraw(filter(data) -> bool), remove(), stats()}; pickTiles(x, y) -> {layer, hit, lon, lat} | null
+  const TL = [], TREC = new Map(), TR = 1.0006, TLIM = 512 * (coarse ? 1.5 : 1.15);
+  const TCAP = coarse ? 36 : 64, TKEEP = coarse ? 56 : 100, TJOBS = coarse ? 4 : 6;
+  let tJobs = 0, tAt = -1e9, tView = '', tTimer = 0, tDirty = false, tZoom = -1, tZoomAt = -1e9, tSeq = 0;
+  const tRay = new T.Raycaster(), tNdc = new T.Vector2(), tInv = new T.Matrix4(), tP = new T.Vector3(), tC = new T.Vector3();
+  const tileLat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / D2R;
+  const mercY = la => Math.log(Math.tan(Math.PI / 4 + Math.max(-85.0511, Math.min(85.0511, la)) * D2R / 2));
+  // where canvas point (sx, sy) meets the globe: lon, lat and Mercator y (radians), or null off the globe
+  function hitLL(sx, sy) {
+    tNdc.set(sx / W * 2 - 1, 1 - sy / H * 2); tRay.setFromCamera(tNdc, camera);
+    const or = tRay.ray.origin, d = tRay.ray.direction, b = or.dot(d), disc = b * b - (or.lengthSq() - 1);
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc); if (t < 0) return null;
+    tP.copy(d).multiplyScalar(t).add(or).applyMatrix4(tInv.copy(spin.matrixWorld).invert());
+    const lat = Math.asin(Math.max(-1, Math.min(1, tP.y))) / D2R; let lon = Math.atan2(tP.z, -tP.x) / D2R - 180; if (lon < -180) lon += 360;
+    return {lon, lat, my: mercY(lat)};
+  }
+  // canvas px of a point on the globe, or null when it is on the far side
+  function projLL(lon, lat) {
+    tP.copy(ll(lon, lat)).applyMatrix4(spin.matrixWorld);
+    if (tC.subVectors(camera.position, tP).dot(tP) <= 0) return null;
+    tP.project(camera); return {x: (tP.x + 1) / 2 * W, y: (1 - tP.y) / 2 * H};
+  }
+  function tileMesh(Ly, z, x, y) {
+    const n = 2 ** z, seg = Math.max(3, Math.min(96, Math.ceil(360 / n / 1.5))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
+    const yN = Math.PI * (1 - 2 * y / n), yS = Math.PI * (1 - 2 * (y + 1) / n), m = seg + 1;
+    const P = new Float32Array(m * m * 3), N = new Float32Array(m * m * 3), UV = new Float32Array(m * m * 2), IX = [];
+    for (let j = 0, k = 0; j <= seg; j++) {
+      const la = Math.atan(Math.sinh(yN + (yS - yN) * j / seg)) / D2R;
+      for (let i = 0; i <= seg; i++, k++) { const v = ll(w + (e - w) * i / seg, la); P[k * 3] = v.x * TR; P[k * 3 + 1] = v.y * TR; P[k * 3 + 2] = v.z * TR; N[k * 3] = v.x; N[k * 3 + 1] = v.y; N[k * 3 + 2] = v.z; UV[k * 2] = i / seg; UV[k * 2 + 1] = j / seg; }
+    }
+    for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) { const a = j * m + i, c = a + m; IX.push(a, c, a + 1, a + 1, c, c + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(UV, 2)); g.setIndex(IX);
+    const mat = new T.MeshLambertMaterial({transparent: true, depthWrite: false, opacity: Ly.fade * Ly.opacity});
+    const mesh = new T.Mesh(g, mat); mesh.renderOrder = 1.5 + z * 0.001; mesh.visible = false; mesh.frustumCulled = false; spin.add(mesh);
+    return mesh;
+  }
+  // the page's painted pixels as a texture on the tile (its pixels are let go once they are on the graphics card)
+  function tileImage(rec, img) {
+    let tex = rec.mesh.material.map;
+    if (!tex) {
+      tex = img.data ? new T.DataTexture(img.data, img.width, img.height, T.RGBAFormat) : new T.Texture(img);
+      tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = tex.magFilter = T.LinearFilter;
+      tex.onUpdate = () => { if (tex.image && tex.image.data) tex.image = {data: null, width: tex.image.width, height: tex.image.height}; };
+      rec.mesh.material.map = tex; rec.mesh.material.needsUpdate = true;
+    }
+    else tex.image = img;
+    tex.needsUpdate = true;
+  }
+  function tileDrop(rec) {
+    if (rec.ctl) rec.ctl.abort();
+    if (rec.mesh) { spin.remove(rec.mesh); rec.mesh.geometry.dispose(); if (rec.mesh.material.map) rec.mesh.material.map.dispose(); rec.mesh.material.dispose(); }
+    TREC.delete(rec.key);
+  }
+  function tileLoad(Ly, rec) {
+    const ctl = new AbortController(), seq = rec.seq = ++tSeq; rec.state = 'loading'; rec.ctl = ctl; tJobs++;
+    Promise.resolve().then(() => Ly.def.load(rec.z, rec.x, rec.y, ctl.signal)).then(data => {
+      if (rec.seq !== seq || Ly.gone) return;
+      if (data == null) { rec.state = 'empty'; return; }
+      rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, Ly.def.paint(data)); rec.state = 'ready';
+    }).catch(e => { if (rec.seq !== seq) return; rec.state = ctl.signal.aborted || (e && e.name === 'AbortError') ? 'idle' : 'error'; rec.retry = performance.now() + 5000; })
+      .finally(() => { tJobs--; if (rec.ctl === ctl) rec.ctl = null; tDirty = true; need = Math.max(need, 2); kick(); });
+  }
+  // the squares a layer would like on screen now: walk down from the whole world, keeping squares in its bounds and in view,
+  // and stop at the first level whose square is no more than about 512 device px across on screen
+  function tileWant(Ly, hits, out) {
+    const b = Ly.box, m = 48, st = [[0, 0, 0]];
+    while (st.length) {
+      const [z, x, y] = st.pop(), n = 2 ** z, w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180, la1 = tileLat(y, n), la0 = tileLat(y + 1, n);
+      if (la0 > b[3] || la1 < b[1]) continue;
+      if (!(e > b[0] && w < b[2]) && !(e > b[0] - 360 && w < b[2] - 360)) continue;
+      let seen = false, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+        const p = projLL(w + (e - w) * i / 2, tileLat(y + j / 2, n)); if (!p) continue;
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+        if (p.x > -m && p.x < W + m && p.y > -m && p.y < H + m) seen = true;
+      }
+      if (!seen) { const my0 = mercY(la0), my1 = mercY(la1); seen = hits.some(h => h.lon >= w && h.lon <= e && h.my >= my0 && h.my <= my1); }
+      if (!seen) continue;
+      const size = x1 > x0 ? Math.max(x1 - x0, y1 - y0) * dpr : 0;
+      if (z >= Ly.maxLevel || (z >= 3 && size <= TLIM)) out.push({Ly, z, x, y, d: x1 > x0 ? Math.hypot((x0 + x1) / 2 - W / 2, (y0 + y1) / 2 - H / 2) : 1e6});
+      else for (let k = 0; k < 4; k++) st.push([z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)]);
+    }
+  }
+  function tilesRun(now) {
+    tileFade(); const live = TL.filter(Ly => Ly.fade > 0);
+    const hits = [];
+    if (live.length) { spin.updateMatrixWorld(true); camera.updateMatrixWorld(); for (let j = 0; j <= 5; j++) for (let i = 0; i <= 5; i++) { const h = hitLL(W * i / 5, H * j / 5); if (h) hits.push(h); } }
+    let want = []; live.forEach(Ly => tileWant(Ly, hits, want));
+    want.sort((a, b) => a.d - b.d); want = want.slice(0, TCAP);
+    const settling = now - tZoomAt < 220, show = new Set(), wanted = new Set(), base = [], queue = [];
+    const recAt = (Ly, z, x, y) => {
+      const key = Ly.id + '/' + z + '/' + x + '/' + y; let rec = TREC.get(key);
+      if (!rec) { rec = {key, Ly, z, x, y, state: 'idle', used: 0}; TREC.set(key, rec); }
+      rec.used = now; wanted.add(key); return rec;
+    };
+    for (const t of want) {
+      const rec = recAt(t.Ly, t.z, t.x, t.y);
+      if (rec.state === 'ready') { show.add(rec); continue; }
+      queue.push(rec);
+      // until it arrives: the nearest loaded coarser square, else the loaded finer ones inside it
+      let found = false, coming = false;
+      for (let dz = 1; dz <= Math.min(t.z, 8) && !found; dz++) {
+        const f = 2 ** dz, a = TREC.get(t.Ly.id + '/' + (t.z - dz) + '/' + Math.floor(t.x / f) + '/' + Math.floor(t.y / f));
+        if (a && (a.state === 'ready' || a.state === 'empty')) { found = true; a.used = now; if (a.state === 'ready') show.add(a); }
+        else if (a && a.state === 'loading' && dz <= 3) coming = true;
+      }
+      if (!found) for (let k = 0; k < 4; k++) { const c = TREC.get(t.Ly.id + '/' + (t.z + 1) + '/' + (t.x * 2 + (k & 1)) + '/' + (t.y * 2 + (k >> 1))); if (c && c.state === 'ready') { c.used = now; show.add(c); } }
+      // nothing to show here yet: first fetch a square three levels coarser (one for 64 of these), so the area fills in quickly, then sharpens
+      if (!found && !coming && t.z > 3) { const f = 8; base.push(recAt(t.Ly, t.z - 3, Math.floor(t.x / f), Math.floor(t.y / f))); }
+    }
+    if (!settling) for (const rec of [...new Set(base), ...queue]) {
+      if (tJobs >= TJOBS) break;
+      if (rec.state === 'idle' || (rec.state === 'error' && now > rec.retry)) tileLoad(rec.Ly, rec);
+    }
+    if (settling || want.some(t => { const r = TREC.get(t.Ly.id + '/' + t.z + '/' + t.x + '/' + t.y); return r.state === 'idle' || r.state === 'loading'; })) tDirty = true;
+    TL.forEach(Ly => { Ly.shown = []; });
+    for (const rec of TREC.values()) {
+      const on = show.has(rec);
+      if (rec.mesh) { rec.mesh.visible = on; if (on) { rec.mesh.material.opacity = rec.Ly.fade * rec.Ly.opacity; rec.Ly.shown.push(rec); } }
+      if (rec.state === 'loading' && !wanted.has(rec.key)) { rec.seq = 0; rec.ctl.abort(); rec.state = 'idle'; }
+    }
+    // let go of the squares unused for longest
+    if (TREC.size > TKEEP) [...TREC.values()].filter(r => !show.has(r) && r.state !== 'loading').sort((a, b) => a.used - b.used).slice(0, TREC.size - TKEEP).forEach(tileDrop);
+  }
+  function tileFade() { TL.forEach(Ly => { Ly.fade = Ly.visible ? (Ly.minZoom ? Math.min(1, Math.max(0, (zoom - Ly.minZoom) / (Ly.minZoom * 0.25))) : 1) : 0; Ly.shown.forEach(r => { r.mesh.material.opacity = Ly.fade * Ly.opacity; }); }); }
+  // squares follow the view at most four times a second (and again once loads land or a pinch settles)
+  function tilesTick(t) {
+    if (!TL.length) return;
+    if (zoom !== tZoom) { tZoom = zoom; tZoomAt = t; tileFade(); }
+    const key = Q.x.toFixed(5) + Q.y.toFixed(5) + Q.z.toFixed(5) + Q.w.toFixed(5) + '|' + zoom.toFixed(4) + '|' + W + 'x' + H + '@' + dpr;
+    if (key === tView && !tDirty) return;
+    if (t - tAt >= 250) { tAt = t; tView = key; tDirty = false; tilesRun(t); return; }
+    if (!tTimer) tTimer = setTimeout(() => { tTimer = 0; need = Math.max(need, 2); kick(); }, 255 - (t - tAt));
+  }
+  function addTiles(def) {
+    const bb = def.bounds || [-180, -85.0511, 180, 85.0511], box = [bb[0], bb[1], bb[2] < bb[0] ? bb[2] + 360 : bb[2], bb[3]];
+    const Ly = {id: 't' + (TL.length + 1) + ':' + (def.id || ''), def, box, minZoom: def.minZoom || 0, maxLevel: def.maxLevel != null ? def.maxLevel : 12, visible: def.visible !== false, opacity: def.opacity != null ? def.opacity : 1, fade: 0, shown: [], gone: false};
+    const recs = () => [...TREC.values()].filter(r => r.Ly === Ly);
+    Ly.api = {
+      id: def.id, def,
+      show(b) { Ly.visible = !!b; tDirty = true; need = 2; kick(); },
+      get visible() { return Ly.visible; },
+      opacity(a) { Ly.opacity = a; tDirty = true; need = 2; kick(); },
+      // repaint the loaded squares (all, or those filter(data) picks), for new colours or a new selection
+      redraw(filter) { recs().forEach(r => { if (r.state === 'ready' && (!filter || filter(r.data))) tileImage(r, def.paint(r.data)); }); need = 2; kick(); },
+      remove() { Ly.gone = true; recs().forEach(tileDrop); TL.splice(TL.indexOf(Ly), 1); need = 2; kick(); },
+      stats() { const s = {}; recs().forEach(r => { s[r.state] = (s[r.state] || 0) + 1; }); s.shown = Ly.shown.length; s.levels = [...new Set(Ly.shown.map(r => r.z))].sort((a, b) => a - b); return s; }
+    };
+    TL.push(Ly); tDirty = true; need = 2; kick();
+    return Ly.api;
+  }
+  // which tile layer (topmost first) has something under canvas client point (x, y)
+  function pickTiles(clientX, clientY) {
+    if (!TL.some(Ly => Ly.shown.length)) return null;
+    const rc = cv.getBoundingClientRect(); spin.updateMatrixWorld(true); camera.updateMatrixWorld();
+    const h = hitLL(clientX - rc.left, clientY - rc.top); if (!h) return null;
+    for (let li = TL.length - 1; li >= 0; li--) {
+      const Ly = TL[li]; if (!Ly.visible || Ly.fade < 0.3 || !Ly.def.pick) continue;
+      let best = null;
+      for (const r of Ly.shown) {
+        const n = 2 ** r.z, fx = (h.lon + 180) / 360 * n - r.x, fy = (1 - h.my / Math.PI) / 2 * n - r.y;
+        if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1 && (!best || r.z > best.r.z)) best = {r, fx, fy};
+      }
+      if (!best) continue;
+      const hit = Ly.def.pick(best.r.data, best.fx, best.fy);
+      if (hit) return {layer: Ly.api, hit, lon: h.lon, lat: h.lat};
+    }
+    return null;
+  }
+
   // labels for the biggest emitters, plus the selected one
   const TOP = box ? [...cols].sort((a, b) => b.em - a.em).slice(0, o.topLabels != null ? o.topLabels : 8) : [];
   TOP.forEach(c => { c.lab = document.createElement('span'); c.lab.className = 'glab'; c.lab.textContent = (o.name || (r => r.name))(c.r); box.appendChild(c.lab); });
@@ -751,6 +934,8 @@ function mount(o) {
     const hit = pickMarker(ev.clientX, ev.clientY);
     if (hit) { if (on.marker) on.marker(hit, ev); return; }
     if (on.marker) on.marker(null, ev);
+    const th = on.tile ? pickTiles(ev.clientX, ev.clientY) : null;
+    if (th && on.tile(th, ev) !== false) return;
     const c = pickCountry(ev); if (c) select(c);
   }
   const pts = new Map(); let gest = null;
@@ -769,7 +954,7 @@ function mount(o) {
     const q = pts.get(e.pointerId);
     if (!q) {
       // hover: only for a mouse or pen, not touch
-      if (on.hover && e.pointerType !== 'touch') { const now = performance.now(); if (now - hoverAt > 40) { hoverAt = now; const hit = pickMarker(e.clientX, e.clientY); cv.style.cursor = hit ? 'pointer' : ''; on.hover(hit, e.clientX, e.clientY); } }
+      if (on.hover && e.pointerType !== 'touch') { const now = performance.now(); if (now - hoverAt > 40) { hoverAt = now; const hit = pickMarker(e.clientX, e.clientY), th = hit || !on.tile ? null : pickTiles(e.clientX, e.clientY); cv.style.cursor = hit || th ? 'pointer' : ''; on.hover(hit, e.clientX, e.clientY, th); } }
       return;
     }
     q.x = e.clientX; q.y = e.clientY;
@@ -845,6 +1030,7 @@ function mount(o) {
     flush(); updFlames(dt);
     starMat.uniforms.uT.value = t / 1000; if (!paused) flameMat.uniforms.uT.value = t / 1000;
     scene.updateMatrixWorld();
+    tilesTick(t);
     sortUpright();
     renderer.render(scene, camera);
     // labels
@@ -899,7 +1085,8 @@ function mount(o) {
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
     repaint(fill) { curFill = fill; paintEarth(o.geo, TEXW, fill, paint, S.water !== false ? water : null, look); mapTex.needsUpdate = true; specTex.needsUpdate = true; need = 2; kick(); },
     setLook,
-    markerTexture, addMarkers, highlight, pickMarker, project
+    markerTexture, addMarkers, highlight, pickMarker, project,
+    addTiles, pickTiles
   };
 }
 

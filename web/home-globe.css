@@ -153,6 +153,9 @@ main,.notes{position:relative;z-index:1}
   .seg{flex-wrap:wrap}
 }
 
+/* zoom buttons beside Reset turning and Pause */
+.hint .zb{min-width:38px;padding:4px 0;font-size:19px;line-height:1}
+@media (max-width:760px){.hint{flex-wrap:wrap}.hint>span{flex:1 0 100%}}
 /* masthead first, then the trial note with its settings folded under it */
 .review{z-index:2}
 .opts>summary{display:block}

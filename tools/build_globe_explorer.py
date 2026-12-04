@@ -129,7 +129,10 @@ body = rep(body, '<small id="m-note">Loading 50,576 municipalities…</small>', 
 body = rep(body, '<div class="find"><label for="mfind">Find a municipality</label><input id="mfind" type="search" autocomplete="off" placeholder="Type a name, e.g. Lagos" aria-controls="mfind-list">',
            '<div class="find"><label for="mfind">Find a place</label><input id="mfind" type="search" autocomplete="off" placeholder="A country or municipality, e.g. Lagos" aria-controls="mfind-list">')
 note = cut(body, '<p class="note">Figures are SPOT\'s 2020 municipal results. Positions are approximate', '</p>')
-body = body.replace(note, '<p class="note">SPOT\'s 2020 municipal results (mean of model runs) for about 50,000 municipalities. Each dot sits at the middle of its municipality, the same point the <a href="/#maps">municipal maps</a> use. A country\'s dots load when you zoom in to it.</p>')
+body = body.replace(note, '<p class="note">SPOT\'s 2020 municipal results (mean of model runs) for about 50,000 municipalities. Areas are the <a href="/#maps">municipal maps\'</a> own boundaries, drawn as map pictures; each dot sits at the middle of its municipality. A country\'s municipalities load when you zoom in to it.</p>')
+# municipal areas (the municipal maps' own tiles, coloured in the page) or dots
+body = rep(body, '<div class="mramp"><span>Dots show from 2.4x. Colour: kg emitted per person a year. Size: tonnes emitted.</span>',
+           '<div class="seg inline" data-k="mshow" role="group" aria-label="Show municipalities as"><span>Show as</span><button type="button" data-v="areas">Areas</button><button type="button" data-v="dots">Dots</button></div>\n      <div class="mramp"><span>Colour: kg emitted per person a year. Areas show from 2.2x with their borders; dots, sized by tonnes emitted, from 2.4x.</span>')
 # credit captions beneath her drawings, as elsewhere on the site
 body = rep(body, '<p class="art-credit">Litter and facility illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>. Four facilities from Fig. 1 of Cottom, Cook &amp; Velis (2024), Nature, CC BY 4.0</p>',
            '<p class="art-credit" data-art-credit="Litter and facility illustrations"></p>\n    <p class="art-credit">Four facilities from Fig. 1 of <a href="https://doi.org/10.1038/s41586-024-07758-6">Cottom, Cook &amp; Velis (2024), <i>Nature</i></a>, CC BY 4.0</p>')
@@ -141,7 +144,7 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
       <ul>
         <li><b>Turn it and zoom in.</b> Drag the globe any way, flick it, twist it with two fingers, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. Arrow keys and + and &minus; work too.</li>
         <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
-        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear as dots, coloured by kg emitted per person and sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
+        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
@@ -156,7 +159,7 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
 foot = cut(body, '<footer class="foot gut">', '</footer>')
 body = body.replace(foot, '''<footer class="foot gut">
   <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
-  <span>Boundaries, lakes and rivers: Natural Earth; municipal points from GADM areas</span>
+  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>
   <span>Relief, sea floor, satellite and night images: NASA (Visible Earth, Blue Marble, Earth at Night)</span>
   <a href="/credits">Credits and sources</a>
 </footer>''')
@@ -173,6 +176,8 @@ html = '''<!doctype html>
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
+<script src="/static/municipal_tiles.js" defer></script>
+<script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe.js" defer></script>
 </head>
@@ -214,8 +219,15 @@ js = rep(js, "const isMuni = hit => !!hit && hit.layer === MUNI;", "const isMuni
 js = rep(js, "zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); },",
          "zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); muniSoon(); },")
 js = rep(js, "  loadMuni();\n", "  muniSoon(); setInterval(muniWatch, 900);\n")
+js = rep(js, "look: 'relief', muni: true};", "look: 'relief', muni: true, mshow: 'areas'};")
+js = rep(js, "  shade: () => shade()\n};", "  shade: () => shade(),\n  mshow: () => { if (isMuni(selSite)) closeCard(); muniShow(); }\n};")
+js = rep(js, "  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null;\n", "  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null; areaPick();\n")
+js = rep(js, "      marker: hit => { tip.hidden = true; if (!hit) {", "      marker: hit => { tip.hidden = true; areaPick(); if (!hit) {")
+js = rep(js, "      hover: (hit, x, y) => showTip(hit, x, y),\n",
+         "      hover: (hit, x, y, th) => showTip(hit || areaHit(th), x, y),\n"
+         "      tile: th => { const hit = areaHit(th); if (!hit) return false; tip.hidden = true; selSite = hit; api.highlight(null); areaPick(th.hit.country, th.hit.id); api.select(th.hit.country); return true; },\n")
 warn = cut(js, "<p class=\"warn\">Figures are SPOT's 2020 results (mean of model runs). The dot's position is approximate", '</p>')
-js = js.replace(warn, "<p class=\"real\">SPOT's 2020 results (mean of model runs)${s.lon == null ? '. Its map point is not available here.' : '. The dot marks the middle of the municipality.'}</p>")
+js = js.replace(warn, "<p class=\"real\">SPOT's 2020 results (mean of model runs)${hit.area ? '. Its area is outlined in orange on the globe.' : s.lon == null ? '. Its map point is not available here.' : '. The dot marks the middle of the municipality.'}</p>")
 muni = cut(js, "const nrm = t => String(t)", "document.addEventListener('click', e => { if (!e.target.closest('.find')) findList.hidden = true; });")
 js = js.replace(muni, r"""// one country's municipalities at a time, from the site's municipal results, placed at the municipal maps' label points
 const MNEED = new Set(), MFAIL = new Set();
@@ -231,13 +243,19 @@ function loadCountry(iso) {
   L.ready = getJSON('/api/municipal/globe?country=' + encodeURIComponent(iso)).then(d => {
     const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
     sites.sort((a, b) => (b.em || 0) - (a.em || 0));
-    L.sites = sites;
+    L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));
     const placed = sites.filter(s => Number.isFinite(s.lon) && Number.isFinite(s.lat));
     if (placed.length && api) {
-      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: S.muni});
+      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: false});
       L.m.pts.renderOrder = 7; L.shown = placed.length;
     }
-    muniNote();
+    // the municipal maps' own areas (map pictures of which unit owns each pixel, coloured here), where the country has them
+    if (api && window.SPOTGlobeMunicipal) {
+      L.areaPending = true;
+      L.areaReady = SPOTGlobeMunicipal.layer(api, {country: iso, colour: id => { const s = L.byId.get(id); return s ? mColour(s) : null; }, minZoom: 2.2, visible: S.muni && S.mshow === 'areas'}).ready
+        .then(a => { L.area = a; L.areaPending = false; if (a) L.shown = Math.max(L.shown, a.tileset.ids.length); muniShow(); muniNote(); return a; });
+    }
+    muniShow(); muniNote();
     return L;
   }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); throw e; });
   MLAY.set(iso, L);
@@ -264,7 +282,19 @@ function muniWatch() {
   }
 }
 const muniSoon = () => { clearTimeout(mTimer); mTimer = setTimeout(muniWatch, 250); };
-$('o-muni').onchange = e => { S.muni = e.target.checked; MLAY.forEach(L => L.m && L.m.show(S.muni)); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
+// areas where a country has them (dots otherwise), or dots everywhere
+function muniShow() {
+  MLAY.forEach(L => { const areas = S.mshow === 'areas' && !!(L.area || L.areaPending); if (L.m) L.m.show(S.muni && !areas); if (L.area) L.area.show(S.muni && S.mshow === 'areas'); });
+}
+// the chosen area, outlined in orange
+let areaSel = null;
+function areaPick(iso, id) {
+  if (areaSel && (areaSel.iso !== iso || areaSel.id !== id)) { const A = MLAY.get(areaSel.iso); if (A && A.area) A.area.select(null); }
+  areaSel = id ? {iso, id} : null;
+  if (id) { const A = MLAY.get(iso); if (A && A.area) A.area.select(id); }
+}
+const areaHit = th => { const h = th && th.hit, L = h && MLAY.get(h.country), s = L && L.byId && L.byId.get(h.id); return s ? {layer: {id: 'muni:' + h.country}, i: -1, site: s, area: true} : null; };
+$('o-muni').onchange = e => { S.muni = e.target.checked; muniShow(); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
 const findIn = $('mfind'), findList = $('mfind-list');
 let found = [], findSeq = 0, findTimer = 0;
 function goCountry(iso) {
@@ -275,11 +305,19 @@ function goCountry(iso) {
 }
 function goMuni(res) {
   findList.hidden = true; findIn.value = res.name;
-  if (!S.muni) { S.muni = true; $('o-muni').checked = true; MLAY.forEach(L => L.m && L.m.show(true)); }
-  loadCountry(res.country).then(L => {
+  if (!S.muni) { S.muni = true; $('o-muni').checked = true; muniShow(); }
+  loadCountry(res.country).then(L => (L.areaReady || Promise.resolve()).then(() => L)).then(L => {
     const s = L.sites.find(x => x.id === res.id);
     if (!s) { goCountry(res.country); return; }
     const i = L.m ? L.m.sites.indexOf(s) : -1, hit = {layer: L.m, i, site: s};
+    if (S.mshow === 'areas' && L.area && L.area.has(s.id)) {
+      const ah = {layer: {id: 'muni:' + res.country}, i: -1, site: s, area: true}, r = rowsById.get(res.country);
+      selSite = ah; api.highlight(null); areaPick(res.country, s.id);
+      if (s.lon != null) api.flyTo(s.lon, s.lat, 9); else if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4);
+      api.select(res.country); muniCard(ah); $('g-reset').hidden = false;
+      $('goto').value = [...$('goto').options].some(o => o.value === res.country) ? res.country : '';
+      return;
+    }
     if (i >= 0) { selSite = hit; api.highlight(hit); api.flyTo(s.lon, s.lat, 14); }
     else { selSite = null; api.highlight(null); const r = rowsById.get(res.country); if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4); }
     api.select(res.country); muniCard(hit); $('g-reset').hidden = false;

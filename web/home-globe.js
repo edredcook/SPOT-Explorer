@@ -59,10 +59,22 @@ function mountGlobe(geo, rows, ranks) {
   const fail = text => { msg.textContent = text; msg.hidden = false; cv.hidden = true; btn.hidden = true; resetBtn.hidden = true; };
   const head = r => `<b>${esc(nm(r))}</b>, ${esc(mt(r.em))} a year (${esc(ord(ranks.get(r.id)))} of ${rows.length})`;
   const link = r => `<a href="${esc(profile(r))}">Open profile</a>`;
-  let api = null;
+  let api = null, MUNI = null, muniNext = null;
+  const rowOf = new Map(rows.map(x => [x.id, x]));
+  const kgp = v => v == null ? 'no data' : (v < 10 ? v.toFixed(1) : Math.round(v)) + ' kg';
+  function muniReadout(h) {
+    const r = rowOf.get(h.country), show = html => { facingEl.innerHTML = '<span class="k">Selected municipality</span>' + html + '<button type="button" id="unpin">Keep turning</button>'; $('unpin').onclick = () => api.select(null); };
+    show('Loading its figures…');
+    MUNI.row(h).then(s => {
+      if (MUNI.current !== h) return;
+      if (!s) { show('No figures for this municipality.'); return; }
+      const where = [s.area && s.area !== s.name ? s.area : '', r ? nm(r) : ''].filter(Boolean).join(', ');
+      show(`<b>${esc(s.name)}</b>${where ? ', ' + esc(where) : ''}: ${esc(mt(s.plas_em || 0))} a year, ${esc(kgp(s.plas_em_per_cap))} per person. ${esc(mt(s.plas_burn_em || 0))} open burned, ${esc(mt(s.plas_debris_em || 0))} released as debris.${r ? `<a href="${esc(profile(r))}">Open ${esc(nm(r))}'s profile</a>` : ''}`);
+    }).catch(() => { if (MUNI.current === h) show('Its figures could not be loaded.'); });
+  }
   api = G.mount({
     canvas: cv, stage: $('gstage'), observe: sec, labels: $('glabels'), geo, rows, settings: S, reduce, name: nm, atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json',
-    zoom: {min: 0.6, max: 2.2, wheel: 'pinch'},
+    zoom: {min: 0.6, max: 10, wheel: 'pinch'}, spriteMax: 2.2,
     // wide: a huge globe looming in from the top right, clear of the copy; narrow: a big globe off to the right
     place(W, H) {
       if (sec.clientWidth >= 900) { const cw = Math.min(520, W * 0.42), r = H * 0.612; return {r, cx: Math.max(cw + r * 0.95, W - r * 0.38), cy: H * 0.22, labMin: cw + 24}; }
@@ -70,19 +82,24 @@ function mountGlobe(geo, rows, ranks) {
     },
     on: {
       fail,
-      facing: r => { facingEl.innerHTML = `<span class="k">Facing you</span>${head(r)}: ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} released as debris.${link(r)}`; },
+      facing: r => { if (MUNI && MUNI.current) return; facingEl.innerHTML = `<span class="k">Facing you</span>${head(r)}: ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} released as debris.${link(r)}`; },
       select: r => {
+        const m = muniNext; muniNext = null; if (MUNI) MUNI.pick(m);
+        if (m) { muniReadout(m); return; }
         if (!r) return;
         facingEl.innerHTML = `<span class="k">Selected</span>${head(r)}. 5–95%: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}. ${esc(mt(r.burn))} open burned, ${esc(mt(r.deb))} released as debris.${link(r)}<button type="button" id="unpin">Keep turning</button>`;
         $('unpin').onclick = () => api.select(null);
       },
       free: b => { resetBtn.hidden = !b; },
+      tile: th => { if (!MUNI) return false; muniNext = th.hit; api.select(api.byId.has(th.hit.country) ? th.hit.country : null); return true; },
       escape: BURST.add
     }
   });
   if (!api) return;
   msg.hidden = true;
   resetBtn.onclick = () => api.resetTurning();
+  $('g-zin').onclick = () => api.zoomBy(1.6); $('g-zout').onclick = () => api.zoomBy(1 / 1.6);
+  if (window.SPOTGlobeMunicipal) MUNI = SPOTGlobeMunicipal.auto(api, {countries: rows, minZoom: 2, mode: 'borders'});
   btn.onclick = () => { btn.textContent = api.pause() ? 'Play' : 'Pause'; };
   btn.textContent = api.paused ? 'Play' : 'Pause';
   hooks.push(k => api.refresh(k));
