@@ -392,6 +392,24 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>', home)
         self.assertIn('<a href="/globe">Globe</a>', client.get('/credits').get_data(as_text=True))
 
+    def test_both_globes_load_detailed_outlines_when_zoomed_in(self):
+        # Natural Earth 1:10m coasts and borders in 30-degree squares, so municipal areas line up
+        # with them once zoomed in; only the squares in view are loaded
+        client = APP.test_client()
+        index = client.get('/static/assets/globe/outline/index.json')
+        self.assertEqual(index.status_code, 200)
+        squares = index.get_json()['squares']
+        self.assertIn('6_4', squares)  # West Africa
+        square = client.get('/static/assets/globe/outline/6_4.json').get_json()
+        self.assertEqual(square['scale'], 1000)
+        self.assertTrue(square['fill'] and square['lines'])
+        for page in ('globe.js', 'home-globe.js'):
+            self.assertIn("outline: '/static/assets/globe/outline/'", (ROOT / 'web' / page).read_text(encoding='utf-8'), page)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function outlineTick(t)', 'inView(n)'):
+            self.assertIn(name, core)
+        self.assertIn('covers: coverOf(ts)', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
+
     def test_municipal_globe_gives_one_countrys_units(self):
         client = APP.test_client()
         response = client.get('/api/municipal/globe?country=NGA')

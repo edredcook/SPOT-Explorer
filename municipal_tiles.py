@@ -20,13 +20,16 @@ positions in a tile are pixels, as in the existing rendered maps.
 """
 from __future__ import annotations
 
+from base64 import b64encode
 from collections import OrderedDict
 from hashlib import sha256
 from io import BytesIO
 import json
+import logging
 import math
 from pathlib import Path
 import threading
+import time
 
 import numpy as np
 
@@ -45,7 +48,12 @@ OUTLINE = (((255, 255, 255, 255), 4.0), (SELECTION_ORANGE, 2.0))  # halo, stroke
 MARGIN = 8                      # device px: strokes near a tile edge appear on both sides
 MAX_UNITS = 65535               # unit positions fit a 16-bit tile pixel
 TILE_CACHE_BYTES = 48 * 1024 * 1024
-LEVEL_SLOTS = 4
+LEVEL_SLOTS = 16                # display levels kept (several countries, each at a fine and a coarse zoom)
+LEVEL_BYTES = 96 * 1024 * 1024  # ... within this many bytes of shapes
+COVER_ZOOM = 9                  # tile levels the tileset's coverage map describes (finer squares use their level-9 square)
+COVER_SLOTS = 64
+SLOW_TILE = 1.0                 # seconds: slower tiles are logged
+LOGGER = logging.getLogger(__name__)
 TWO_PI = 2 * math.pi
 KINDS = ('units', 'borders')
 
@@ -70,6 +78,46 @@ def validate_tile(z, x, y):
     if (any(type(value) is not int for value in (z, x, y)) or not 0 <= z <= MAX_ZOOM or
             not 0 <= x < 2 ** z or not 0 <= y < 2 ** z):
         raise ValueError('Use a map tile within the supported zoom range.')
+
+
+def coverage(level, slack):
+    """Which tiles at each level up to COVER_ZOOM could hold a unit: [x0, y0, columns, rows, bits] per level.
+
+    A tile is covered when a polygon's box, widened by the renderer's margin
+    and by slack (how far a finer display level's box can reach beyond this
+    level's), touches it, so every tile the renderer would draw is covered.
+    Bits run row by row from (x0, y0); columns wrap around the world. The
+    browser asks for no other tiles (they would come back empty).
+    """
+    out = []
+    if not len(level.bounds):
+        return out
+    x0, y0, x1, y1 = (level.bounds[:, i] for i in range(4))
+    # Mercator y stretches by cosh(y) (the secant of the latitude), so the slack does too.
+    sy = slack * np.cosh(np.minimum(np.maximum(np.abs(y0), np.abs(y1)), 3.2))
+    for z in range(COVER_ZOOM + 1):
+        n = 2 ** z
+        span = TWO_PI / n
+        margin = MARGIN * span / TILE
+        tx0 = np.floor((x0 - margin - slack + math.pi) / span).astype(np.int64)
+        tx1 = np.floor((x1 + margin + slack + math.pi) / span).astype(np.int64)
+        ty0 = np.clip(np.floor((y0 - margin - sy + math.pi) / span).astype(np.int64), 0, n - 1)
+        ty1 = np.clip(np.floor((y1 + margin + sy + math.pi) / span).astype(np.int64), 0, n - 1)
+        cx, cy = int(tx0.min()), int(ty0.min())
+        cols, rows = int(tx1.max()) - cx + 1, int(ty1.max()) - cy + 1
+        grid = np.zeros((rows + 1, cols + 1), dtype=np.int32)
+        np.add.at(grid, (ty0 - cy, tx0 - cx), 1)
+        np.add.at(grid, (ty0 - cy, tx1 - cx + 1), -1)
+        np.add.at(grid, (ty1 - cy + 1, tx0 - cx), -1)
+        np.add.at(grid, (ty1 - cy + 1, tx1 - cx + 1), 1)
+        covered = grid.cumsum(0).cumsum(1)[:rows, :cols] > 0
+        if cols >= n:
+            folded = np.zeros((rows, n), dtype=bool)
+            for column in range(cols):
+                folded[:, (cx + column) % n] |= covered[:, column]
+            covered, cx, cols = folded, 0, n
+        out.append([cx % n, cy, cols, rows, b64encode(np.packbits(covered.ravel()).tobytes()).decode('ascii')])
+    return out
 
 
 def png(image):
@@ -199,8 +247,11 @@ class TileStore:
         self.lock = threading.Lock()
         self.load_lock = threading.Lock()
         self.levels = OrderedDict()
+        self.level_bytes = 0
         self.tiles = OrderedDict()
         self.tile_bytes = 0
+        self.covers = OrderedDict()
+        self.rendering = {}
         manifest = geometry.manifest
         self.token = None
         if manifest is not None:
@@ -220,8 +271,23 @@ class TileStore:
                 'path': f'/api/municipal/tiles/{self.token}/{country}',
                 'tile_size': CSS_TILE, 'pixel_ratio': TILE // CSS_TILE, 'max_zoom': MAX_ZOOM,
                 'encoding': {'units': 'png-grey16-unit-position', 'borders': 'png-grey8-coverage',
-                             'outline': 'png-rgba'},
-                'bounds': metadata.get('bounds'), 'ids': ids}
+                             'outline': 'png-rgba', 'coverage': 'per level from 0: [x0, y0, columns, rows, base64 bits]'},
+                'bounds': metadata.get('bounds'), 'ids': ids, 'coverage': self._coverage(country)}
+
+    def _coverage(self, country):
+        with self.lock:
+            if country in self.covers:
+                self.covers.move_to_end(country)
+                return self.covers[country]
+        # The coarsest display level is small and quick to load; its boxes are
+        # widened by its own simplification, the most a finer level's can reach beyond them.
+        tolerance = LODS[-1]
+        value = coverage(self._level(country, tolerance), math.radians(tolerance))
+        with self.lock:
+            self.covers[country] = value
+            while len(self.covers) > COVER_SLOTS:
+                self.covers.popitem(last=False)
+        return value
 
     def _tolerance(self, country, z):
         west, south, east, north = self.geometry.metadata(country)['bounds']
@@ -250,8 +316,10 @@ class TileStore:
             level = _Level(arrays)
             with self.lock:
                 self.levels[key] = level
-                while len(self.levels) > LEVEL_SLOTS:
-                    self.levels.popitem(last=False)
+                self.level_bytes += level.nbytes
+                while len(self.levels) > 1 and (len(self.levels) > LEVEL_SLOTS or self.level_bytes > LEVEL_BYTES):
+                    _, expired = self.levels.popitem(last=False)
+                    self.level_bytes -= expired.nbytes
             return level
 
     def _cached(self, key):
@@ -285,14 +353,40 @@ class TileStore:
         hit, body = self._cached(key)
         if hit:
             return body
+        # One render per square at a time: units and borders come from the same
+        # render, and the browser often asks for both at once.
+        job = (country, 'outline' if kind == 'outline' else 'units', z, x, y, unit)
+        with self.lock:
+            gate = self.rendering.setdefault(job, [threading.Lock(), 0])
+            gate[1] += 1
+        try:
+            with gate[0]:
+                hit, body = self._cached(key)
+                if hit:
+                    return body
+                return self._render(key, country, kind, z, x, y, unit)
+        finally:
+            with self.lock:
+                gate[1] -= 1
+                if not gate[1]:
+                    self.rendering.pop(job, None)
+
+    def _render(self, key, country, kind, z, x, y, unit):
+        start = time.perf_counter()
         level = self._level(country, self._tolerance(country, z))
+        loaded = time.perf_counter()
         if kind == 'outline':
             if type(unit) is not int or not 1 <= unit < len(level.features):
                 raise ValueError('Select a native municipality from the chosen country.')
             body = render_outline(level, unit, z, x, y)
             self._store(key, body)
-            return body
-        units, borders = render_units_and_borders(level, z, x, y)
-        self._store((country, 'units', z, x, y, None), units)
-        self._store((country, 'borders', z, x, y, None), borders)
-        return units if kind == 'units' else borders
+        else:
+            units, borders = render_units_and_borders(level, z, x, y)
+            self._store((country, 'units', z, x, y, None), units)
+            self._store((country, 'borders', z, x, y, None), borders)
+            body = units if kind == 'units' else borders
+        done = time.perf_counter()
+        if done - start > SLOW_TILE:
+            LOGGER.warning('Slow municipal tile %s %s %d/%d/%d: %.0f ms (shapes %.0f ms)',
+                           country, kind, z, x, y, (done - start) * 1000, (loaded - start) * 1000)
+        return body

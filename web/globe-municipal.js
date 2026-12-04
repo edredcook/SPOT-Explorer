@@ -1,8 +1,10 @@
 'use strict';
 // Municipal areas on the SPOT globe. Uses the Maps tab's own municipal tiles
-// (which native unit owns each pixel, plus antialiased borders), coloured here
-// from values already in the page and draped on the globe through globe-core's
-// addTiles. Like the flat map, no municipal vectors are fetched.
+// (which native unit owns each pixel), coloured here from values already in the
+// page and draped on the globe through globe-core's addTiles. Like the flat map,
+// no municipal vectors are fetched. The unit borders are found from the same
+// tile (one request per square, and the lines sit exactly on the areas' edges),
+// and the tile set's coverage map means no square outside the country is asked for.
 // Needs municipal_tiles.js (SPOTMunicipalTiles) and globe-core.js.
 //
 // SPOTGlobeMunicipal.layer(api, {country, colour(id) -> css colour | [r, g, b] | null (no data: grey),
@@ -13,6 +15,9 @@
 // pick hits (from api.pickTiles or on.tile) are {id, unit, country}.
 (function () {
   const TILE = 512, N = TILE * TILE, MISSING = [205, 206, 205], SEL = [233, 137, 54], SEL_TINT = 0.35;
+  // unit borders, as the Maps tab draws them: 70% white, 0.75 CSS px (here two texels at 3/4 strength), fading to a quarter for
+  // units only a few texels across (BORDER_FADE in municipal_tiles.py), so crowded areas keep their colour
+  const B_ALPHA = 178 * 0.75, B_FADE = [0.25, 6, 26];
   const pack = (r, g, b, a) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
   // CSS colour to [r, g, b], through a canvas so any CSS colour works; cached
   const rgbOf = (() => {
@@ -27,6 +32,46 @@
       cache.set(c, v); return v;
     };
   })();
+
+  // the tile set's coverage map (municipal_tiles.coverage) as covers(z, x, y); squares finer than its last level use their ancestor
+  function coverOf(t) {
+    if (!Array.isArray(t.coverage) || !t.coverage.length || typeof atob !== 'function') return null;
+    const L = t.coverage.map(([x0, y0, cols, rows, b64]) => { const s = atob(b64), bits = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) bits[i] = s.charCodeAt(i); return {x0, y0, cols, rows, bits}; });
+    const top = L.length - 1;
+    return (z, x, y) => {
+      if (z > top) { const d = z - top; x = Math.floor(x / 2 ** d); y = Math.floor(y / 2 ** d); z = top; }
+      const c = L[z], n = 2 ** z, i = ((x - c.x0) % n + n) % n, j = y - c.y0;
+      if (i >= c.cols || j < 0 || j >= c.rows) return false;
+      const k = j * c.cols + i; return !!(c.bits[k >> 3] & (128 >> (k & 7)));
+    };
+  }
+  // borders from the unit tile: a texel beside another unit (or none) is on a border; the stronger of the two units' strengths
+  function edges(idx, units) {
+    const x0 = new Uint16Array(units + 1).fill(TILE), x1 = new Uint16Array(units + 1), y0 = new Uint16Array(units + 1).fill(TILE), y1 = new Uint16Array(units + 1);
+    for (let y = 0, i = 0; y < TILE; y++) for (let x = 0; x < TILE; x++, i++) {
+      const u = idx[i]; if (!u) continue;
+      if (x < x0[u]) x0[u] = x; if (x > x1[u]) x1[u] = x; if (y < y0[u]) y0[u] = y; if (y > y1[u]) y1[u] = y;
+    }
+    // a unit's size across, in texels; one reaching the square's edge may be bigger than it looks here, so it counts as big
+    const f = new Float32Array(units + 1);
+    for (let u = 1; u <= units; u++) {
+      if (x0[u] > x1[u]) continue;
+      const big = !x0[u] || !y0[u] || x1[u] === TILE - 1 || y1[u] === TILE - 1, size = Math.max(x1[u] - x0[u], y1[u] - y0[u]) + 1;
+      f[u] = big ? 1 : Math.min(1, Math.max(B_FADE[0], (size - B_FADE[1]) / B_FADE[2]));
+    }
+    const out = new Uint8Array(N);
+    let any = false;
+    for (let y = 0, i = 0; y < TILE; y++) for (let x = 0; x < TILE; x++, i++) {
+      const u = idx[i]; if (!u) continue;
+      let k = 0, v;
+      if (x > 0 && (v = idx[i - 1]) !== u) k = Math.max(k, f[u], f[v]);
+      if (x < TILE - 1 && (v = idx[i + 1]) !== u) k = Math.max(k, f[u], f[v]);
+      if (y > 0 && (v = idx[i - TILE]) !== u) k = Math.max(k, f[u], f[v]);
+      if (y < TILE - 1 && (v = idx[i + TILE]) !== u) k = Math.max(k, f[u], f[v]);
+      if (k) { out[i] = B_ALPHA * k + 0.5 | 0; any = true; }
+    }
+    return any ? out : null;
+  }
 
   function layer(api, o) {
     const MT = o.tiles || window.SPOTMunicipalTiles, base = o.base || '';
@@ -48,13 +93,13 @@
       return MT.decodePNG(await r.arrayBuffer());
     }
     async function load(z, x, y, signal) {
-      const [u, b] = await Promise.all([get('units', z, x, y, signal), get('borders', z, x, y, signal)]);
+      const u = await get('units', z, x, y, signal);
       if (!u) return null;
-      if (u.depth !== 16 || (b && b.depth !== 8)) throw Error('Unexpected map tile format.');
+      if (u.depth !== 16) throw Error('Unexpected map tile format.');
       const index = MT.decodeIndex(u.data, ts.ids.length), has = new Uint8Array(ts.ids.length + 1);
       for (let i = 0; i < N; i++) has[index[i]] = 1;
       has[0] = 0;
-      return {index, border: b ? b.data : null, has};
+      return {index, border: edges(index, ts.ids.length), has};
     }
     // the selected unit, as on the flat map: an orange edge (3 texels) with a white halo outside it (2 texels), and a light orange tint
     const NB2 = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -106,7 +151,7 @@
     }
     function add() {
       pal = palette();
-      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), visible: o.visible !== false, load, paint, pick});
+      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), visible: o.visible !== false, covers: coverOf(ts), load, paint, pick});
     }
     async function tileset() {
       const r = await fetch(`${base}/api/municipal/tileset?country=${encodeURIComponent(C.country)}`, {cache: 'no-cache'});
@@ -155,7 +200,7 @@
   // to o.minZoom, two loading at a time and only once the view has held still for a moment; the nearest o.keep (6) stay.
   // o.countries: [{id, lon, lat}]; the other options go to layer(). Returns {pick(hit | null), current, row(hit), layers, stop()}.
   function auto(api, o) {
-    const layers = new Map(), none = new Set(), keep = o.keep || 6;
+    const layers = new Map(), none = new Set(), keep = o.keep || 6, known = new Set(o.countries.map(r => r.id));
     let busy = 0, last = '', cur = null;
     function tick() {
       if (document.hidden || api.zoom < o.minZoom * 0.9) return;
@@ -166,6 +211,8 @@
         if (!p.front || p.x < -w * 0.35 || p.x > w * 1.35 || p.y < -h * 0.35 || p.y > h * 1.35) continue;
         want.push([Math.hypot(p.x - w / 2, p.y - h / 2), r.id]);
       }
+      // and big countries whose middle is off screen but whose land is in view
+      if (api.inView) for (const v of api.inView(7)) if (known.has(v.id) && !none.has(v.id) && !want.some(x => x[1] === v.id)) want.push([v.d, v.id]);
       want.sort((a, b) => a[0] - b[0]);
       const key = want.slice(0, 3).map(x => x[1]).join() + '@' + Math.round(api.zoom * 4);
       if (key !== last) { last = key; return; }
@@ -196,7 +243,7 @@
     };
   }
 
-  const api = {layer, auto, rows, rgbOf};
+  const api = {layer, auto, rows, rgbOf, coverOf, edges};
   if (typeof window !== 'undefined') window.SPOTGlobeMunicipal = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

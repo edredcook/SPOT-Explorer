@@ -137,11 +137,25 @@ const ringsOf = gm => gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates;
 // water (decodeWater) adds the lakes, in the sea's blue and as shiny as the sea
 // look (optional): {image (satellite or night picture, equirectangular), overlay (0-1: shading fills over the image), relief (grey
 // hillshade, 128 = flat, laid over the land with soft-light), reliefK, sea (grey sea-floor map, 128 = neutral), seaK}
-function paintEarth(geo, w, fill, into, water, look) {
+// detail (optional): squares of detailed land (see the outline below), each {box: [w, s, e, n], parts: [[id, polygon rings], ...]},
+// painted over the coarse land inside their square; partial: paint only those squares onto the existing canvases
+function paintEarth(geo, w, fill, into, water, look, detail, partial) {
   look = look || {};
   const h = w / 2, map = into && into.map || document.createElement('canvas'), spec = into && into.spec || document.createElement('canvas');
-  map.width = spec.width = w; map.height = spec.height = h;
-  const g = map.getContext('2d'), sg = spec.getContext('2d'), img = look.image || null;
+  if (!partial) { map.width = spec.width = w; map.height = spec.height = h; }
+  const P = {g: map.getContext('2d'), sg: spec.getContext('2d'), w, h, fill, look, water, img: look.image || null};
+  if (!partial) paintLand(P, geo.features.map(f => [f.properties.id, ringsOf(f.geometry)]), null);
+  if (detail) detail.forEach(d => paintLand(P, d.parts.map(([id, rings]) => [id, [rings]]), d.box));
+  return {map, spec};
+}
+// one pass of paintEarth: sea, coastal shallows, land, relief and lakes, for feats [[id, polygons[rings[]]], ...], within box if given
+function paintLand(P, feats, box) {
+  const {g, sg, w, h, fill, look, water, img} = P;
+  const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
+  if (box) {
+    const x0 = Math.floor(X(box[0])), y0 = Math.floor(Y(box[3])), x1 = Math.ceil(X(box[2])), y1 = Math.ceil(Y(box[1]));
+    for (const c of [g, sg]) { c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip(); }
+  }
   if (img) g.drawImage(img, 0, 0, w, h);
   else {
     const sea = g.createLinearGradient(0, 0, 0, h);
@@ -150,17 +164,16 @@ function paintEarth(geo, w, fill, into, water, look) {
     if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; g.drawImage(look.sea, 0, 0, w, h); g.restore(); }
   }
   sg.fillStyle = '#fff'; sg.fillRect(0, 0, w, h);
-  const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
   const all = new Path2D(), per = [];
-  for (const f of geo.features) {
+  for (const [id, polys] of feats) {
     const p = new Path2D();
-    for (const poly of ringsOf(f.geometry)) for (const ring of poly) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
-    all.addPath(p); per.push([f.properties.id, p]);
+    for (const poly of polys) for (const ring of poly) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
+    all.addPath(p); per.push([id, p]);
   }
   if (!img) { g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(70,156,224,.4)'; g.lineWidth = w / 420; g.stroke(all); g.restore(); }
   for (const [id, p] of per) {
-    if (img) { const c = fill && fill(id); if (c) { g.globalAlpha = look.overlay != null ? look.overlay : 0.72; g.fillStyle = c; g.fill(p, 'evenodd'); g.globalAlpha = 1; } }
-    else { g.fillStyle = (fill && fill(id)) || landGreen(id); g.fill(p, 'evenodd'); }
+    if (img) { const c = fill && id && fill(id); if (c) { g.globalAlpha = look.overlay != null ? look.overlay : 0.72; g.fillStyle = c; g.fill(p, 'evenodd'); g.globalAlpha = 1; } }
+    else { g.fillStyle = (fill && id && fill(id)) || landGreen(id || '_'); g.fill(p, 'evenodd'); }
     sg.fillStyle = '#000'; sg.fill(p, 'evenodd');
   }
   if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; g.drawImage(look.relief, 0, 0, w, h); g.restore(); }
@@ -169,7 +182,7 @@ function paintEarth(geo, w, fill, into, water, look) {
     for (const lake of water.lakes) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
     g.fillStyle = '#1f6cbd'; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
   }
-  return {map, spec};
+  if (box) { g.restore(); sg.restore(); }
 }
 
 /* ---------- lakes and rivers: Natural Earth (public domain), the SPOT site's web/assets/map_water.json (tools/prepare_water.py) ----------
@@ -213,6 +226,7 @@ function idGrid(geo) {
    o.settings also takes fireI and litI (0-100, 50 = x1): the fire and litter intensity sliders, see mult()
    o.fireMin (40,000 t: at least one fire), o.fireUnit (75,000 t: one fire per this many tonnes burned), o.debMin (30,000 t)
    o.water: lakes and rivers, as water.json's url or its parsed contents (left out: none); settings.water false hides them, then refresh('water')
+   o.outline: folder of the detailed coasts and borders (web/assets/globe/outline/), loaded square by square once zoomed in (left out: coarse only)
    o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y, tileHit|null), frame(t),
          tile({layer, hit, lon, lat}, ev) -> false to let the tap through to the country (a tap on a tile layer: see addTiles),
          escape(x, y, dx, dy, size, sprite, rot, vr) -> true if the page takes a litter piece flying off the globe (client px; litter above about x4)} */
@@ -248,7 +262,7 @@ function mount(o) {
   const paint = paintEarth(o.geo, TEXW, o.fill, null, null, look);
   const mapTex = new T.CanvasTexture(paint.map), specTex = new T.CanvasTexture(paint.spec);
   mapTex.anisotropy = Math.min(8, caps.getMaxAnisotropy());
-  const earth = new T.Mesh(new T.SphereGeometry(1, coarse ? 72 : 96, coarse ? 48 : 64), new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22}));
+  const earth = new T.Mesh(new T.SphereGeometry(1, 256, 128), new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22}));
   spin.add(earth);
   const VS = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
   const glowC = {value: new T.Vector3(0.32, 0.6, 1.0)}, rimC = {value: new T.Vector3(0.5, 0.75, 1.0)};
@@ -282,9 +296,9 @@ function mount(o) {
   const byId = new Map(cols.map(c => [c.r.id, c]));
   const v3 = new T.Vector3(), v4 = new T.Vector3();
   // every 0.25 degree cell of each country's land, and the cells on its coast with the direction out to sea
-  const GW = 1440, GH = 720;
+  const GW = 1440, GH = 720, MG = idGrid(o.geo);
   {
-    const M = idGrid(o.geo), want = new Map(), d = M.d, v = k => d[k * 4] + d[k * 4 + 1] * 256, N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const M = MG, want = new Map(), d = M.d, v = k => d[k * 4] + d[k * 4 + 1] * 256, N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     cols.forEach(c => { c.land = []; c.coast = []; const own = M.idx.get(c.r.id); if ((c.r.deb >= DEB_MIN || c.r.burn >= FIRE_MIN) && own) want.set(own, c); });
     for (let y = 2; y < GH - 2; y++) for (let x = 0; x < GW; x++) {
       const k = y * GW + x, id = v(k), c = want.get(id); if (!c) continue;
@@ -315,33 +329,65 @@ function mount(o) {
   const olMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}, uInk: inkU}, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec3 aSide; uniform float uHW; varying float vF; void main(){ vec4 mv = modelViewMatrix * vec4(position + aSide * uHW, 1.0); vF = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform vec4 uInk; varying float vF; void main(){ gl_FragColor = vec4(uInk.rgb, uInk.a * smoothstep(0.0, 0.22, vF)); }'});
+  // The lines are cut into the 30 degree squares of the detailed outline (o.outline, below), so each square can swap to its own
+  // detail. Lines lie just above the sphere (RR), as close as the depth test allows, so they do not drift off the land when seen
+  // at an angle.
+  const RR = 1.0003, OCELL = 30, OUT = new Map();
+  const cellKey = (lo, la) => Math.max(0, Math.min(360 / OCELL - 1, Math.floor((lo + 180) / OCELL))) + '_' + Math.max(0, Math.min(180 / OCELL - 1, Math.floor((la + 90) / OCELL)));
+  const outSq = k => {
+    let q = OUT.get(k);
+    if (!q) { const [c, r] = k.split('_').map(Number); q = {key: k, coarse: null, detail: null, state: 'idle', box: [-180 + c * OCELL, -90 + r * OCELL, -180 + (c + 1) * OCELL, -90 + (r + 1) * OCELL], parts: null}; OUT.set(k, q); }
+    return q;
+  };
   {
-    const P = [], SD = [], IX = [], RR = 1.0012, tg = new T.Vector3(), sd = new T.Vector3();
-    const add = pts => {
-      if (pts.length < 2) return;
-      const b = P.length / 3;
-      pts.forEach((v, i) => {
-        tg.subVectors(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize(); sd.crossVectors(v, tg).normalize();
-        P.push(v.x * RR, v.y * RR, v.z * RR, v.x * RR, v.y * RR, v.z * RR); SD.push(sd.x, sd.y, sd.z, -sd.x, -sd.y, -sd.z);
-        if (i) { const k = b + (i - 1) * 2; IX.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    const lists = new Map(), push = (k, run) => { if (run.length < 2) return; if (!lists.has(k)) lists.set(k, []); lists.get(k).push({pts: run, w: 1}); };
+    for (const f of o.geo.features) for (const poly of ringsOf(f.geometry)) for (const ring of poly) {
+      let run = [], key = null;
+      ring.forEach(([lo, la], i) => {
+        const k = cellKey(lo, la);
+        if (i) {
+          const [lo0, la0] = ring[i - 1];
+          if ((Math.abs(lo) > 179.9 && Math.abs(lo0) > 179.9) || (la < -89.9 && la0 < -89.9) || Math.abs(lo - lo0) > 180) { push(key, run); run = []; }
+          else if (k !== key) { run.push([lo, la]); push(key, run); run = [[lo0, la0]]; } // the step across the edge goes in both squares
+        }
+        key = k; run.push([lo, la]);
       });
-    };
-    for (const f of o.geo.features) {
-      for (const poly of ringsOf(f.geometry)) for (const ring of poly) {
-        let run = [];
-        ring.forEach(([lo, la], i) => {
-          if (i) {
-            const [lo0, la0] = ring[i - 1];
-            if ((Math.abs(lo) > 179.9 && Math.abs(lo0) > 179.9) || (la < -89.9 && la0 < -89.9) || Math.abs(lo - lo0) > 180) { add(run); run = []; }
-            else { const n = Math.ceil(Math.max(Math.abs(lo - lo0), Math.abs(la - la0)) / 0.6); for (let j = 1; j < n; j++) run.push(ll(lo0 + (lo - lo0) * j / n, la0 + (la - la0) * j / n)); }
-          }
-          run.push(ll(lo, la));
-        });
-        add(run);
-      }
+      push(key, run);
     }
-    const og = new T.BufferGeometry(); og.setAttribute('position', new T.Float32BufferAttribute(P, 3)); og.setAttribute('aSide', new T.Float32BufferAttribute(SD, 3)); og.setIndex(IX);
-    const ol = new T.Mesh(og, olMat); ol.renderOrder = 3; ol.frustumCulled = false; spin.add(ol);
+    lists.forEach((list, k) => { const m = new T.Mesh(ribbons(list, RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); outSq(k).coarse = m; });
+  }
+  // detailed coasts and borders: o.outline is the folder of tools/prepare_globe_outline.py's squares (Natural Earth 1:10m, about
+  // 0.5 km; the coarse outline is simplified by about 13 km). From zoom OUT_Z the squares in view load, two at a time; each then draws
+  // its own lines instead of the coarse ones, and repaints its part of the texture, so coasts and borders meet the municipal areas
+  const OUT_Z = 1.5, outBase = o.outline ? o.outline.replace(/\/?$/, '/') : null;
+  let outIndex = null, outJobs = 0, outAt = -1e9;
+  const outDetail = () => [...OUT.values()].filter(q => q.state === 'ready');
+  function outlineTick(t) {
+    if (!outBase || zoom < OUT_Z || t - outAt < 300 || outIndex === false) return;
+    outAt = t;
+    if (!outIndex) { outIndex = fetch(outBase + 'index.json').then(r => r.ok ? r.json() : null).then(d => { outIndex = d && d.squares ? d : false; need = Math.max(need, 2); kick(); }).catch(() => { outIndex = false; }); return; }
+    if (!outIndex.squares) return; // still loading
+    spin.updateMatrixWorld(true); camera.updateMatrixWorld();
+    const want = new Map();
+    for (let j = 0; j <= 6; j++) for (let i = 0; i <= 6; i++) {
+      const h = hitLL(W * i / 6, H * j / 6); if (!h) continue;
+      const k = cellKey(h.lon, h.lat), d = Math.hypot(i - 3, j - 3); if (!want.has(k) || want.get(k) > d) want.set(k, d);
+    }
+    for (const [k] of [...want].sort((a, b) => a[1] - b[1])) {
+      if (outJobs >= 2) break;
+      const q = outSq(k); if (q.state !== 'idle' || !(k in outIndex.squares)) continue;
+      q.state = 'loading'; outJobs++;
+      fetch(outBase + k + '.json').then(r => { if (!r.ok) throw Error('outline'); return r.json(); }).then(d => outReady(q, d))
+        .catch(() => { q.state = 'failed'; setTimeout(() => { q.state = 'idle'; }, 15000); })
+        .finally(() => { outJobs--; need = Math.max(need, 2); kick(); });
+    }
+  }
+  function outReady(q, d) {
+    const sc = d.scale, dec = flat => { const out = []; let x = 0, y = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / sc, y / sc]); } return out; };
+    q.parts = d.fill.map(([id, rings]) => [id, rings.map(dec)]);
+    const m = new T.Mesh(ribbons(d.lines.map(l => ({pts: dec(l), w: 1})), RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m);
+    q.detail = m; q.state = 'ready'; if (q.coarse) q.coarse.visible = false;
+    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); mapTex.needsUpdate = true; specTex.needsUpdate = true;
   }
   // lakes and rivers (o.water): lakes painted into the texture with crisp shores like the coasts, rivers as thin light-blue
   // ribbons, wider for the big ones and thicker as you zoom in (riverK). Below 0.8 px a ribbon keeps 0.8 px and fades
@@ -376,7 +422,7 @@ function mount(o) {
     return geo;
   }
   function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom; }); }
-  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
+  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, outDetail()); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
   // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
   function setLook(lk) {
     look = lk || null; const L = look || {};
@@ -394,9 +440,9 @@ function mount(o) {
       const lo = i ? WATER_TIERS[i - 1].min : -Infinity, inTier = x => x.min > lo && x.min <= t.min;
       const rivers = water.rivers.filter(inTier).flatMap(r => r.lines.map(pts => ({pts, w: r.rank <= 2 ? 1.25 : r.rank <= 4 ? 1 : 0.8})));
       const shores = water.lakes.filter(inTier).flatMap(l => l.polys.flatMap(rings => rings.map(pts => ({pts, w: 1}))));
-      for (const [list, mat, RR] of [[rivers, rvMat, 1.0011], [shores, olMat, 1.0012]]) {
+      for (const [list, mat, R] of [[rivers, rvMat, RR - 0.00005], [shores, olMat, RR]]) {
         if (!list.length) continue;
-        const m = new T.Mesh(ribbons(list, RR), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: t.zoom});
+        const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: t.zoom});
       }
     });
     paintWater(); showWater(); need = 2; kick();
@@ -668,10 +714,10 @@ function mount(o) {
   // def: {id, bounds: [w, s, e, n], minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
   //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
   //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
-  //       visible, opacity}
+  //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity}
   // returns {id, show(b), redraw(filter(data) -> bool), remove(), stats()}; pickTiles(x, y) -> {layer, hit, lon, lat} | null
-  const TL = [], TREC = new Map(), TR = 1.0006, TLIM = 512 * (coarse ? 1.5 : 1.15);
-  const TCAP = coarse ? 36 : 64, TKEEP = coarse ? 56 : 100, TJOBS = coarse ? 4 : 6;
+  const TL = [], TREC = new Map(), TR = RR - 0.0001, TLIM = 512 * (coarse ? 1.5 : 1.15);
+  const TCAP = coarse ? 48 : 80, TKEEP = coarse ? 64 : 110, TJOBS = 6;
   let tJobs = 0, tAt = -1e9, tView = '', tTimer = 0, tDirty = false, tZoom = -1, tZoomAt = -1e9, tSeq = 0;
   const tRay = new T.Raycaster(), tNdc = new T.Vector2(), tInv = new T.Matrix4(), tP = new T.Vector3(), tC = new T.Vector3();
   const tileLat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / D2R;
@@ -693,7 +739,7 @@ function mount(o) {
     tP.project(camera); return {x: (tP.x + 1) / 2 * W, y: (1 - tP.y) / 2 * H};
   }
   function tileMesh(Ly, z, x, y) {
-    const n = 2 ** z, seg = Math.max(3, Math.min(96, Math.ceil(360 / n / 1.5))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
+    const n = 2 ** z, seg = Math.max(4, Math.min(96, Math.ceil(360 / n / 0.75))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
     const yN = Math.PI * (1 - 2 * y / n), yS = Math.PI * (1 - 2 * (y + 1) / n), m = seg + 1;
     const P = new Float32Array(m * m * 3), N = new Float32Array(m * m * 3), UV = new Float32Array(m * m * 2), IX = [];
     for (let j = 0, k = 0; j <= seg; j++) {
@@ -740,6 +786,7 @@ function mount(o) {
       const [z, x, y] = st.pop(), n = 2 ** z, w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180, la1 = tileLat(y, n), la0 = tileLat(y + 1, n);
       if (la0 > b[3] || la1 < b[1]) continue;
       if (!(e > b[0] && w < b[2]) && !(e > b[0] - 360 && w < b[2] - 360)) continue;
+      if (Ly.def.covers && !Ly.def.covers(z, x, y)) continue;
       let seen = false, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
         const p = projLL(w + (e - w) * i / 2, tileLat(y + j / 2, n)); if (!p) continue;
@@ -768,6 +815,7 @@ function mount(o) {
     for (const t of want) {
       const rec = recAt(t.Ly, t.z, t.x, t.y);
       if (rec.state === 'ready') { show.add(rec); continue; }
+      if (rec.state === 'empty') continue; // nothing here: a coarser square must not stand in for it
       queue.push(rec);
       // until it arrives: the nearest loaded coarser square, else the loaded finer ones inside it
       let found = false, coming = false;
@@ -864,7 +912,12 @@ function mount(o) {
     camera.fov = 2 * Math.atan(tanC) * 180 / Math.PI; camera.position.set(0, 0, 1 / Math.sin(alpha)); camera.aspect = W / H;
     camera.near = Math.max(0.0002, (1 / Math.sin(alpha) - 1) * 0.5); // deep zoom puts the camera very close to the surface
     camera.setViewOffset(W, H, W / 2 - pl.cx, H / 2 - pl.cy, W, H); camera.updateProjectionMatrix();
-    olMat.uniforms.uHW.value = 0.55 / rPx; { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / rPx; rvMat.uniforms.uA.value = 0.9 * Math.min(1, k / 0.8); } showWater();
+    // line widths: px per globe unit where the view meets the globe. Zoomed in, the camera is close and that is far more than rPx
+    // (the globe's radius on screen: 4.6 times at 8x), so lines sized by rPx grew thick; sized by this they keep their width
+    const lineK = Math.max(rPx, 0.8 * H / (2 * tanC) / (camera.position.z - 1));
+    // country lines widen from about 1.1 to 2.6 px as you zoom in, so they stand out from municipal borders
+    olMat.uniforms.uHW.value = (0.55 + 0.75 * Math.max(0, Math.min(1, (zoom - 1.5) / 2.5))) / lineK;
+    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = 0.9 * Math.min(1, k / 0.8); } showWater();
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
@@ -1030,7 +1083,7 @@ function mount(o) {
     flush(); updFlames(dt);
     starMat.uniforms.uT.value = t / 1000; if (!paused) flameMat.uniforms.uT.value = t / 1000;
     scene.updateMatrixWorld();
-    tilesTick(t);
+    tilesTick(t); outlineTick(t);
     sortUpright();
     renderer.render(scene, camera);
     // labels
@@ -1083,10 +1136,23 @@ function mount(o) {
     get turning() { return mode !== 'natural' || !!back; },
     resetTurning, flyTo, select, setZoom, zoomBy: f => setZoom(zoom * f), kick, relayout: place,
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
-    repaint(fill) { curFill = fill; paintEarth(o.geo, TEXW, fill, paint, S.water !== false ? water : null, look); mapTex.needsUpdate = true; specTex.needsUpdate = true; need = 2; kick(); },
+    repaint(fill) { curFill = fill; paintWater(); need = 2; kick(); },
     setLook,
     markerTexture, addMarkers, highlight, pickMarker, project,
-    addTiles, pickTiles
+    addTiles, pickTiles,
+    // countries under the view, by the coarse outline: an n x n grid of screen points (default 7) -> [{id, n (points), d (px from the
+    // middle)}], nearest the middle first. Unlike a country's label point, this finds big countries whose middle is off screen
+    inView(n) {
+      n = n || 7; spin.updateMatrixWorld(true); camera.updateMatrixWorld();
+      const out = new Map();
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = W * (i + 0.5) / n, y = H * (j + 0.5) / n, h = hitLL(x, y); if (!h) continue;
+        const k = MG.at(h.lon, h.lat), f = k && o.geo.features[k - 1], id = f && f.properties.id; if (!id) continue;
+        const d = Math.hypot(x - W / 2, y - H / 2), e = out.get(id);
+        if (e) { e.n++; e.d = Math.min(e.d, d); } else out.set(id, {id, n: 1, d});
+      }
+      return [...out.values()].sort((a, b) => a.d - b.d);
+    }
   };
 }
 
