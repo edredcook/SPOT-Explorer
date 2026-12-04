@@ -73,6 +73,19 @@
     return any ? out : null;
   }
 
+  // squares' units and borders are worked out one per frame, across every layer, so a burst of arriving squares never stalls
+  // the globe's turning (the PNG itself is inflated by the browser, off the main thread)
+  const nextFrame = typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(() => f()) : f => setTimeout(f, 0);
+  let turnQ = Promise.resolve();
+  function inTurn(signal, fn) {
+    const p = turnQ.then(() => new Promise(r => nextFrame(r))).then(() => {
+      if (signal && signal.aborted) { const e = Error('Aborted'); e.name = 'AbortError'; throw e; }
+      return fn();
+    });
+    turnQ = p.catch(() => {});
+    return p;
+  }
+
   function layer(api, o) {
     const MT = o.tiles || window.SPOTMunicipalTiles, base = o.base || '';
     let ts = null, L = null, pal = null, mode = o.mode || 'fill', sel = 0, colour = o.colour || null, gone = false, staleOnce = false;
@@ -90,16 +103,19 @@
       if (r.status === 204) return null;
       if (r.status === 404) { stale(); throw Error('Map tiles changed on the server.'); }
       if (!r.ok) throw Error('Municipal areas could not be loaded.');
-      return MT.decodePNG(await r.arrayBuffer());
+      return r.arrayBuffer();
     }
     async function load(z, x, y, signal) {
-      const u = await get('units', z, x, y, signal);
-      if (!u) return null;
+      const buf = await get('units', z, x, y, signal);
+      if (!buf) return null;
+      const u = await MT.decodePNG(buf);
       if (u.depth !== 16) throw Error('Unexpected map tile format.');
-      const index = MT.decodeIndex(u.data, ts.ids.length), has = new Uint8Array(ts.ids.length + 1);
-      for (let i = 0; i < N; i++) has[index[i]] = 1;
-      has[0] = 0;
-      return {index, border: edges(index, ts.ids.length), has};
+      return inTurn(signal, () => {
+        const index = MT.decodeIndex(u.data, ts.ids.length), has = new Uint8Array(ts.ids.length + 1);
+        for (let i = 0; i < N; i++) has[index[i]] = 1;
+        has[0] = 0;
+        return {index, border: edges(index, ts.ids.length), has};
+      });
     }
     // the selected unit, as on the flat map: an orange edge (3 texels) with a white halo outside it (2 texels), and a light orange tint
     const NB2 = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]];
