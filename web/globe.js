@@ -309,7 +309,7 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
   const areas = AREAS; geo.features.forEach(f => areas.set(f.properties.id, (areas.get(f.properties.id) || 0) + f.properties.a));
   const msg = $('globe-msg');
   api = G.mount({
-    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: '/static/assets/map_water.json', atlas: '/static/assets/globe/litter-atlas.png',
+    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
     zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5, spriteMax: 6, topLabels: 8, name: nm,
     on: {
       fail: t => { msg.textContent = t; msg.hidden = false; $('globe-cv').hidden = true; },
@@ -330,7 +330,7 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
   FAC = api.addMarkers({id: 'fac', sites: ALL, size: 40, zoomPow: 0.55, zoomMax: 8, visible: false, upright: {grid: DRAW_GRID, cellOf: s => [LAYERS[s.li].art, 1], anchor: ANCHOR, lean: 0.85, hit: [0.14, 0.3, 0.86, 0.86]}});
   styleMarkers(); api.relayout();
   if (S.look !== 'painted') applyLook();
-  muniSoon(); setInterval(muniWatch, 900);
+  muniSoon(); setInterval(muniWatch, 600);
   const art = () => { buildAtlas(); api.markerTexture(atlasCv); };
   if (artReady()) art(); else ART.addEventListener('load', art, {once: true});
   if (S.shade !== 'off') shade();
@@ -359,6 +359,14 @@ function muniNote() {
 function loadCountry(iso) {
   if (MLAY.has(iso)) return MLAY.get(iso).ready;
   const L = {shown: 0, sites: [], m: null};
+  // the municipal maps' own areas (map pictures of which unit owns each pixel, coloured here), where the country has them.
+  // Their tile set loads alongside the figures; they show once the figures are in
+  let area = null;
+  if (api && window.SPOTGlobeMunicipal) {
+    L.areaPending = true;
+    area = SPOTGlobeMunicipal.layer(api, {country: iso, colour: id => { const s = L.byId && L.byId.get(id); return s ? mColour(s) : null; }, minZoom: 2.2, visible: false});
+    L.areaReady = area.ready.then(a => { L.area = a; L.areaPending = false; if (a && L.byId) L.shown = Math.max(L.shown, a.tileset.ids.length); muniShow(); muniNote(); return a; });
+  }
   L.ready = getJSON('/api/municipal/globe?country=' + encodeURIComponent(iso)).then(d => {
     const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
     sites.sort((a, b) => (b.em || 0) - (a.em || 0));
@@ -368,15 +376,11 @@ function loadCountry(iso) {
       L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: false});
       L.m.pts.renderOrder = 7; L.shown = placed.length;
     }
-    // the municipal maps' own areas (map pictures of which unit owns each pixel, coloured here), where the country has them
-    if (api && window.SPOTGlobeMunicipal) {
-      L.areaPending = true;
-      L.areaReady = SPOTGlobeMunicipal.layer(api, {country: iso, colour: id => { const s = L.byId.get(id); return s ? mColour(s) : null; }, minZoom: 2.2, visible: S.muni && S.mshow === 'areas'}).ready
-        .then(a => { L.area = a; L.areaPending = false; if (a) L.shown = Math.max(L.shown, a.tileset.ids.length); muniShow(); muniNote(); return a; });
-    }
+    if (area) area.recolour();
+    if (L.area) L.shown = Math.max(L.shown, L.area.tileset.ids.length);
     muniShow(); muniNote();
     return L;
-  }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); throw e; });
+  }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); if (area) area.remove(); throw e; });
   MLAY.set(iso, L);
   return L.ready;
 }
@@ -391,6 +395,8 @@ function muniWatch() {
     if (!p.front || p.x < -w * 0.35 || p.x > w * 1.35 || p.y < -h * 0.35 || p.y > h * 1.35) return;
     want.push([Math.hypot(p.x - cx, p.y - cy), r.id]);
   });
+  // and big countries whose middle is off screen but whose land is in view
+  if (api.inView) api.inView(7).forEach(v => { const r = rowsById.get(v.id); if (r && !MLAY.has(r.id) && !MFAIL.has(r.id) && r.pop >= 1000 && !want.some(x => x[1] === r.id)) want.push([v.d, r.id]); });
   want.sort((a, b) => a[0] - b[0]);
   // only once the view has held still for a moment, so flying across the world loads nothing on the way
   const key = want.slice(0, 3).map(x => x[1]).join() + '@' + Math.round(curZoom * 4);
@@ -403,7 +409,7 @@ function muniWatch() {
 const muniSoon = () => { clearTimeout(mTimer); mTimer = setTimeout(muniWatch, 250); };
 // areas where a country has them (dots otherwise), or dots everywhere
 function muniShow() {
-  MLAY.forEach(L => { const areas = S.mshow === 'areas' && !!(L.area || L.areaPending); if (L.m) L.m.show(S.muni && !areas); if (L.area) L.area.show(S.muni && S.mshow === 'areas'); });
+  MLAY.forEach(L => { const areas = S.mshow === 'areas' && !!(L.area || L.areaPending); if (L.m) L.m.show(S.muni && !areas); if (L.area) L.area.show(S.muni && S.mshow === 'areas' && !!L.byId); });
 }
 // the chosen area, outlined in orange
 let areaSel = null;

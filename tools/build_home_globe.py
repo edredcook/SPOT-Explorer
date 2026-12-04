@@ -117,7 +117,7 @@ js = between(src, '<script src="globe-core.js"></script>\n<script>\n', '</script
 js = rep(js, "const LIVE = 'https://spot-explorer.onrender.com/';\n", '')
 js = rep(js, "const profile = r => LIVE + '?entity=' + encodeURIComponent(r.id) + '#country';", "const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';")
 js = rep(js, "ATLAS.src = 'litter-atlas.png';", "ATLAS.src = '/static/assets/globe/litter-atlas.png';")
-js = rep(js, "atlas: 'litter-atlas.png', water: 'water.json',", "atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json',")
+js = rep(js, "atlas: 'litter-atlas.png', water: 'water.json',", "atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/',")
 old_load = js[js.index("Promise.all([fetch('countries.json')"):js.index('}).catch(err =>')]
 js = js.replace(old_load, """// the site's own release values and world outline (the same Natural Earth outline as the 3D skyline)
 const api = path => fetch(path, {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(r.status + ' for ' + path); return r.json(); });

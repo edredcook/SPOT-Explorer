@@ -73,7 +73,7 @@ function mountGlobe(geo, rows, ranks) {
     }).catch(() => { if (MUNI.current === h) show('Its figures could not be loaded.'); });
   }
   api = G.mount({
-    canvas: cv, stage: $('gstage'), observe: sec, labels: $('glabels'), geo, rows, settings: S, reduce, name: nm, atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json',
+    canvas: cv, stage: $('gstage'), observe: sec, labels: $('glabels'), geo, rows, settings: S, reduce, name: nm, atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/',
     zoom: {min: 0.6, max: 10, wheel: 'pinch'}, spriteMax: 2.2,
     // wide: a huge globe looming in from the top right, clear of the copy; narrow: a big globe off to the right
     place(W, H) {

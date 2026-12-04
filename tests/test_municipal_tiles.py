@@ -1,9 +1,12 @@
 """Map tiles from synthetic polygons only; no released vectors in fixtures."""
+import base64
 from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 import math
 from pathlib import Path
 import sys
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -139,6 +142,51 @@ class TileRendering(unittest.TestCase):
         self.assertEqual(result['bounds'], self.fixture.store.metadata('TST')['bounds'])
         self.assertFalse(self.store.tileset('XXX')['available'])
         self.assertFalse(tiles.TileStore(geometry.GeoStore(self.fixture.base / 'absent')).tileset('TST')['available'])
+
+    def test_coverage_holds_every_tile_with_something_drawn(self):
+        coverage = self.store.tileset('TST')['coverage']
+        self.assertEqual(len(coverage), tiles.COVER_ZOOM + 1)
+
+        def covered(z, x, y, country_coverage=None):
+            x0, y0, cols, rows, bits = (country_coverage or coverage)[z]
+            i, j = (x - x0) % 2 ** z, y - y0
+            if i >= cols or not 0 <= j < rows:
+                return False
+            k = j * cols + i
+            return bool(base64.b64decode(bits)[k >> 3] >> (7 - (k & 7)) & 1)
+
+        for z in range(6):
+            drawn = empty = 0
+            for x in range(2 ** z):
+                for y in range(2 ** z):
+                    if self.tile('TST', 'units', z, x, y) or self.tile('TST', 'borders', z, x, y):
+                        self.assertTrue(covered(z, x, y), (z, x, y))
+                        drawn += 1
+                    elif not covered(z, x, y):
+                        empty += 1
+            self.assertGreater(drawn, 0, z)
+            if z >= 3:
+                self.assertGreater(empty, 2 ** (2 * z) // 2, 'most of the world is never asked for')
+        # a unit across 180 degrees is covered in both edge columns (the columns wrap round the world)
+        dateline = self.store.tileset('DAT')['coverage']
+        self.assertTrue(covered(4, 2 ** 4 - 1, 2 ** 3 - 1, dateline) and covered(4, 0, 2 ** 3 - 1, dateline))
+        self.assertFalse(covered(4, 2 ** 3, 2 ** 3 - 1, dateline))
+
+    def test_one_render_per_square_when_units_and_borders_are_asked_together(self):
+        calls, real = [], tiles.render_units_and_borders
+
+        def slow(*args):
+            calls.append(args[1:])
+            time.sleep(0.05)
+            return real(*args)
+        with patch('municipal_tiles.render_units_and_borders', side_effect=slow):
+            threads = [threading.Thread(target=self.tile, args=('TST', kind, 4, 7, 7)) for kind in ('units', 'borders', 'units')]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(calls, [(4, 7, 7)])
+        self.assertEqual(self.store.rendering, {})
 
     def test_display_level_follows_zoom_like_the_png_renderer(self):
         self.assertEqual(tiles.tile_tolerance(20, 0), paint.LODS[0])

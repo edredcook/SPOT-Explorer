@@ -1,5 +1,5 @@
 'use strict';
-// Municipal areas on the globe: the Maps tab's unit and border tiles, coloured and outlined in the page.
+// Municipal areas on the globe: the Maps tab's unit tiles, coloured, bordered and outlined in the page.
 const test = require('node:test'), assert = require('node:assert/strict'), zlib = require('node:zlib');
 const tiles = require('../web/municipal_tiles.js'), muni = require('../web/globe-municipal.js');
 const TILE = 512;
@@ -15,7 +15,10 @@ function png(depth, value) {
 }
 // unit A (1) on the left, B (2) on the right, nothing in the bottom quarter; a border down the middle
 const UNITS = png(16, (x, y) => y >= 384 ? 0 : x < 256 ? 1 : 2), BORDERS = png(8, x => x === 255 || x === 256 ? 200 : 0);
-const TILESET = {available: true, country: 'TST', token: 'abc', path: '/api/municipal/tiles/abc/TST', max_zoom: 20, bounds: [-10, -5, 10, 15], ids: ['TST.1_1', 'TST.2_1']};
+// coverage: level 0 has its one tile; level 1 only tile (1, 0); levels from 2 on: x 4-5 (wrapping past the last column) by y 3
+const bits = list => Buffer.from(list).toString('base64');
+const COVERAGE = [[0, 0, 1, 1, bits([128])], [1, 0, 1, 1, bits([128])], [3, 1, 2, 1, bits([192])]];
+const TILESET = {available: true, country: 'TST', token: 'abc', path: '/api/municipal/tiles/abc/TST', max_zoom: 20, bounds: [-10, -5, 10, 15], ids: ['TST.1_1', 'TST.2_1'], coverage: COVERAGE};
 
 function fakeGlobe() {
   const g = {defs: [], redraws: []};
@@ -34,7 +37,7 @@ function serve(requests) {
 }
 const at = (img, x, y) => [...img.data.subarray((y * TILE + x) * 4, (y * TILE + x) * 4 + 4)];
 
-test('areas use the tile set, colour each unit, keep white borders and pick the unit under a point', async () => {
+test('areas use the tile set, colour each unit, find white borders and pick the unit under a point', async () => {
   const requests = []; global.fetch = serve(requests);
   const g = fakeGlobe(), colour = id => id === 'TST.1_1' ? [10, 20, 30] : null;
   const C = muni.layer(g, {country: 'TST', colour, minZoom: 2.2, tiles});
@@ -43,13 +46,15 @@ test('areas use the tile set, colour each unit, keep white borders and pick the 
   assert.equal(def.id, 'muni:TST'); assert.deepEqual(def.bounds, TILESET.bounds); assert.equal(def.minZoom, 2.2); assert.equal(def.maxLevel, 12);
   assert.equal(await def.load(5, 0, 0, new AbortController().signal), null, 'an empty tile draws nothing');
   const data = await def.load(5, 16, 15, new AbortController().signal);
-  assert.ok(requests.includes(TILESET.path + '/units/5/16/15.png') && requests.includes(TILESET.path + '/borders/5/16/15.png'));
+  assert.ok(requests.includes(TILESET.path + '/units/5/16/15.png'));
+  assert.ok(!requests.some(u => u.includes('/borders/')), 'one request per square: borders come from the unit tile');
   const img = def.paint(data);
   assert.deepEqual(at(img, 100, 100), [10, 20, 30, 255]);
   assert.deepEqual(at(img, 400, 100), [205, 206, 205, 255], 'no value: grey');
-  const edge = at(img, 255, 100); assert.ok(edge[0] > 150 && edge[3] === 255, 'borders blend to white');
+  const edge = at(img, 255, 100); assert.ok(edge[0] > 100 && edge[3] === 255, 'borders blend to white');
+  assert.deepEqual(at(img, 254, 100), [10, 20, 30, 255], 'borders are two texels wide, on the units\' edge');
   assert.equal(at(img, 100, 450)[3], 0, 'outside the units stays clear');
-  assert.deepEqual(at(img, 100, 384).slice(0, 3), [10, 20, 30], 'clear pixels beside a unit take its colour');
+  assert.deepEqual(at(img, 100, 384), [...at(img, 100, 383).slice(0, 3), 0], 'clear pixels beside a unit take its colour');
   assert.deepEqual(def.pick(data, 0.1, 0.1), {id: 'TST.1_1', unit: 1, country: 'TST'});
   assert.deepEqual(def.pick(data, 0.9, 0.1), {id: 'TST.2_1', unit: 2, country: 'TST'});
   assert.equal(def.pick(data, 0.5, 0.9), null);
@@ -80,7 +85,38 @@ test('borders mode draws only white lines, and a country without areas gives non
   await C.ready;
   const def = g.defs[0], img = def.paint(await def.load(5, 16, 15, new AbortController().signal));
   assert.deepEqual(at(img, 100, 100), [255, 255, 255, 0]);
-  assert.deepEqual(at(img, 256, 100), [255, 255, 255, 100]);
+  assert.deepEqual(at(img, 256, 100), [255, 255, 255, Math.round(178 * 0.75) * 0.5 | 0]);
   const none = muni.layer(fakeGlobe(), {country: 'XXX', tiles});
   assert.equal(await none.ready, null);
+});
+
+test('the tile set\'s coverage map keeps the globe from asking for squares with nothing in them', async () => {
+  global.fetch = serve([]);
+  const g = fakeGlobe(), C = muni.layer(g, {country: 'TST', tiles});
+  await C.ready;
+  const covers = g.defs[0].covers;
+  assert.equal(covers(0, 0, 0), true);
+  assert.equal(covers(1, 1, 0), true); assert.equal(covers(1, 0, 0), false); assert.equal(covers(1, 1, 1), false);
+  assert.equal(covers(2, 3, 1), true); assert.equal(covers(2, 0, 1), true, 'columns wrap round the world');
+  assert.equal(covers(2, 1, 1), false); assert.equal(covers(2, 3, 2), false);
+  assert.equal(covers(4, 13, 5), true, 'finer squares use their ancestor on the last level');
+  assert.equal(covers(4, 9, 5), false);
+  assert.equal(muni.coverOf({}), null, 'no coverage map: every square in the bounds may be asked for');
+});
+
+test('borders found from the unit tile are fainter around tiny units and take the stronger side where units meet', () => {
+  // unit 1 fills the tile except a 10 x 10 island of unit 2 and a 6 x 6 hole (no unit)
+  const idx = new Uint16Array(TILE * TILE).fill(1);
+  for (let y = 100; y < 110; y++) for (let x = 100; x < 110; x++) idx[y * TILE + x] = 2;
+  for (let y = 300; y < 306; y++) for (let x = 300; x < 306; x++) idx[y * TILE + x] = 0;
+  const b = muni.edges(idx, 2), full = Math.round(178 * 0.75);
+  assert.equal(b[50 * TILE + 50], 0, 'inside a unit');
+  assert.equal(b[100 * TILE + 105], full, 'the small unit\'s edge takes the big unit\'s full strength');
+  assert.equal(b[99 * TILE + 105], full);
+  assert.equal(b[299 * TILE + 302], full, 'the big unit\'s edge beside a gap');
+  assert.equal(b[300 * TILE + 302], 0, 'nothing drawn in the gap');
+  const tiny = new Uint16Array(TILE * TILE);
+  for (let y = 200; y < 208; y++) for (let x = 200; x < 208; x++) tiny[y * TILE + x] = 1;
+  assert.equal(muni.edges(tiny, 1)[200 * TILE + 203], 178 * 0.75 * 0.25 + 0.5 | 0, 'a unit 8 texels across: a quarter');
+  assert.equal(muni.edges(new Uint16Array(TILE * TILE).fill(1), 1), null, 'one unit everywhere: no borders');
 });
