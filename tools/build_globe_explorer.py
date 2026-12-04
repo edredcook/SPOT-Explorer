@@ -8,7 +8,9 @@ shared globe core are served from /static; fonts are the site's own Poppins.
 Country figures come from the site's /api/values (the release itself), the world
 outline is the site's home_world.json, and municipalities load one country at a
 time from /api/municipal/globe, placed at the same label points the municipal
-maps use. Facility sites stay illustrative samples (web/assets/globe/sample-sites.json).
+maps use. Facility symbols come from SPOT's results (web/globe-facilities.js): each stands for
+the waste a place sends to one kind of facility, by country, first-level area or municipality as
+you zoom in. They are symbols, not real facility sites.
 """
 import sys
 from pathlib import Path
@@ -120,10 +122,11 @@ body = rep(body, '<div class="ramp" id="ramp" hidden><div class="bar" id="ramp-b
 ''')
 body = rep(body, '<div id="fac"></div>\n',
            '<div id="fac"></div>\n      <div class="seg inline" data-k="mstyle" role="group" aria-label="Show facilities as"><span>Show as</span><button type="button" data-v="draw">Drawings</button><button type="button" data-v="art">Badges</button><button type="button" data-v="pins">Pins</button></div>\n')
-# facilities: illustrative samples
-body = rep(body, '<h2>Waste facilities <span class="tag">Sample positions</span></h2>', '<h2>Waste facilities <span class="tag">Illustrative samples</span></h2>')
+# facilities: symbols from SPOT's results, not real sites
+body = rep(body, 'and drawings mark sample waste facilities.', 'and drawings show where each place\'s waste goes.')
+body = rep(body, '<h2>Waste facilities <span class="tag">Sample positions</span></h2>', '<h2>Waste facilities <span class="tag">Symbols, not real sites</span></h2>')
 body = rep(body, '<p class="note">Not real sites. Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how real data would look.</p>',
-           '<p class="note"><b>Illustrative only: these are not real facilities.</b> Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how a real facility map would look.</p>')
+           '<p class="note">Each drawing stands for the waste a place sends to that kind of facility in SPOT\'s 2020 results, sized by tonnes a year. Zoomed out they add up by country; zoom in and nearby municipalities add up into groups, which split until each municipality stands alone. <b>They stand at the middle of each place: where the real facilities are is not shown.</b> Incineration appears only in China, the one country where SPOT\'s results give it separately.</p>')
 # municipalities: real figures at the municipal maps' own label points, loaded per country
 body = rep(body, '<small id="m-note">Loading 50,576 municipalities…</small>', '<small id="m-note">Appear as you zoom in to a country</small>')
 body = rep(body, '<div class="find"><label for="mfind">Find a municipality</label><input id="mfind" type="search" autocomplete="off" placeholder="Type a name, e.g. Lagos" aria-controls="mfind-list">',
@@ -144,13 +147,15 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
       <ul>
         <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Reset view. Arrow keys and + and &minus; work too.</li>
         <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
+        <li><b>Where waste goes.</b> Facility drawings show the waste each country, group of nearby municipalities or single municipality sends to disposal, incineration, composting or AD, and recycling. Tap one for the figures.</li>
         <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
     <div>
-      <h3>The waste facilities are illustrative</h3>
-      <p>The incinerators, landfills, dumpsites, recycling and composting sites on this globe are <b>samples, not real facilities</b>. They show how a facility layer would look. Each country gets a rough number from its population, income group and SPOT emissions, and each site sits 5 to 40 km from one of its towns. There is no single open map of the world's waste facilities yet; possible sources include Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
+      <h3>Where waste goes: symbols, not real facilities</h3>
+      <p>The facility drawings show where SPOT's 2020 results send each place's waste: controlled disposal, uncontrolled disposal (dumpsites), incineration, composting or anaerobic digestion (AD), and collection for recycling. Each drawing is sized by the tonnes a year it stands for. Zoomed out, a country's drawings stand together below its name with national totals. Zoom in to a country and its municipalities take over, where its municipal results allow: nearby municipalities add up into one group, named after the biggest, a few drawings apart on screen, so every tonne is still shown, and the groups split as you zoom in until each municipality stands alone. Where drawings would still pile up, the bigger places show first and the rest appear as you zoom in.</p>
+      <p><b>They are not real facilities.</b> SPOT models how much waste goes where, not where facilities are, so each drawing stands at the middle of its place. Municipal tonnes are waste generated times the share sent there, so they are approximate. SPOT's 2020 results give incineration separately only for China; for other countries it is not split out from controlled disposal. A map of real sites would need facility data, such as Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
       <h3>Drawings</h3>
       <p>Litter and facilities are drawn by Dr Angeliki Savvantoglou of Bear Bones Science. The incinerator, recycling shed, composting and anaerobic digestion plant and dumpsite come from Fig. 1 of Cottom, Cook &amp; Velis (2024), <i>Nature</i> (CC BY 4.0); the landfill is her "Landfill with water" scene.</p>
     </div>
@@ -171,13 +176,14 @@ html = '''<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Globe · SPOT Explorer</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and illustrative waste facility layers.">
+<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and where each place's waste goes.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
+<script src="/static/globe-facilities.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe-aliens.js" defer></script>
 <script src="/static/globe.js" defer></script>
@@ -354,6 +360,125 @@ document.addEventListener('click', e => { if (!e.target.closest('.find')) findLi
 # Go to a country uses the summed outline areas
 js = rep(js, "  const areas = new Map(); geo.features.forEach(", "  const areas = AREAS; geo.features.forEach(")
 js = rep(js, "let FAC = null, ALL = [], curZoom = 1;\n", "let FAC = null, ALL = [], curZoom = 1;\nconst AREAS = new Map(), areaOf = id => AREAS.get(id);\n")
+# ---------- facilities from SPOT's results (web/globe-facilities.js) in place of the illustrative sample sites ----------
+# Each symbol stands for the waste a place sends to one kind of facility, sized by tonnes: by country zoomed out, then by
+# first-level area and municipality as a country's municipal results load. Not real facility sites.
+js = rep(js, cut(js, '// facility layers: colours validated', '];\n'), """// facility kinds: where SPOT's 2020 results send each place's waste (colours validated for colour-blind separation on the
+// dark panel; each pin also has its own glyph). col: the municipal share of waste generated; proc: the national tonnes.
+const LAYERS = [
+  {k: 'inc', name: 'Incineration', one: 'Incineration', low: 'incineration', col: 'incin_pct_gen', proc: 'P12ii', c: '#C2549E', art: 0, fig1: true},
+  {k: 'lf', name: 'Controlled disposal', one: 'Controlled disposal', low: 'controlled disposal', col: 'cont_disp_pct_gen', proc: 'P11', c: '#2E9E78', art: 1},
+  {k: 'dump', name: 'Uncontrolled disposal', one: 'Uncontrolled disposal', low: 'uncontrolled disposal', col: 'uncont_disp_pct_gen', proc: 'P10', c: '#B8742C', art: 2, fig1: true},
+  {k: 'rec', name: 'Collected for recycling', one: 'Collected for recycling', low: 'collection for recycling', col: 'recy_pct_gen', proc: 'P13', c: '#3D8FC6', art: 3, fig1: true},
+  {k: 'comp', name: 'Composting or AD', one: 'Composting or AD', low: 'composting or AD', col: 'compost_pct_gen', proc: 'P12i', c: '#8AA62E', art: 4, fig1: true}
+];
+""")
+js = rep(js, 'let FAC = null, ALL = [], curZoom = 1;\n', 'let FX = null, curZoom = 1;\n')
+js = rep(js, cut(js, '// drawings are thinned where they would pile up:', '(s.dm >= gap || s === keep)); }\n'), """// facility symbols (globe-facilities.js): drawings, badges or pins, a little smaller on small globes
+const FXSTYLE = {
+  draw: {size: 38, grid: DRAW_GRID, cellOf: li => [LAYERS[li].art, 1], anchor: ANCHOR, lean: 0.85, hit: [0.14, 0.3, 0.86, 0.86], width: 0.45},
+  art: {size: 28, grid: [16, 4], cellOf: li => [8 + li, 0], anchor: [0.5, 0.5], lean: 0, hit: [0.04, 0.04, 0.96, 0.96], width: 0.8},
+  pins: {size: 20, grid: [16, 4], cellOf: li => [li, 0], anchor: [0.5, 0.5], lean: 0, hit: [0.04, 0.04, 0.96, 0.96], width: 0.85}
+};
+let facK = 1, fxAt = 0, fxTimer = 0;
+const fxStyle = () => { const st = FXSTYLE[S.mstyle] || FXSTYLE.draw; return Object.assign({}, st, {size: Math.round(st.size * facK)}); };
+const isFac = hit => !!FX && FX.isFac(hit);
+const fxKeep = () => isFac(selSite) ? selSite.site : null;
+// which places show at this zoom (the chosen symbol always does, picked out again if its country's layer changed)
+function facFilter() {
+  if (!FX) return;
+  const keep = fxKeep(); FX.update(keep);
+  if (keep && !selSite.layer.visible) { const h = FX.find(keep); if (h) { selSite = h; api.highlight(h); } }
+}
+function facZoom() { if (!FX) return; clearTimeout(fxTimer); const now = performance.now(); if (now - fxAt > 120) { fxAt = now; facFilter(); } else fxTimer = setTimeout(() => { fxAt = performance.now(); facFilter(); }, 130); }
+""")
+js = rep(js, cut(js, 'function applyLayers() {\n', '\n}\n'), """function applyLayers() {
+  if (!FX) return;
+  const keep = fxKeep(); FX.rebuild();
+  if (keep) { const h = FX.find(keep); if (h) { selSite = h; api.highlight(h); facFilter(); } else closeCard(); }
+}""")
+js = rep(js, cut(js, 'function styleMarkers() {\n', '\n}\n'), 'function styleMarkers() { applyLayers(); panelIcons(); }')
+js = rep(js, cut(js, '// drawings shrink a little on small globes, and thin out more so a phone isn\'t covered\nlet facK = 1;\nfunction facSize(r) {', '\n}\n'),
+         "// facility symbols shrink a little on small globes\nfunction facSize(r) { const k = Math.max(0.62, Math.min(1.1, r / 380)); if (Math.abs(k - facK) > 0.04) { facK = k; applyLayers(); } }")
+# readout and cards: where each place's waste goes
+js = rep(js, cut(js, 'function siteCounts(id) {\n', '\n}\n'), """const pct = v => v >= 10 ? Math.round(v) + '%' : v >= 0.1 ? v.toFixed(1) + '%' : v > 0 ? '<0.1%' : '0%';
+// the switched-on kind that takes most of a country's waste
+function siteCounts(id) {
+  const r = rowsById && rowsById.get(id); if (!r || !r.wg || !r.t) return '';
+  let bi = -1; LAYERS.forEach((L, i) => { if (L.on && r.t[i] > 0 && (bi < 0 || r.t[i] > r.t[bi])) bi = i; });
+  return bi < 0 ? '' : 'Biggest share of its waste: ' + LAYERS[bi].low + ', ' + pct(100 * r.t[bi] / r.wg);
+}
+// a facility symbol's place: a country, several nearby municipalities added up, or one municipality
+const munis = n => n.toLocaleString('en-GB') + (n === 1 ? ' municipality' : ' municipalities');
+function placeName(p) {
+  const r = rowsById.get(p.iso), cn = r ? nm(r) : p.iso;
+  if (p.level === 0) return cn;
+  if (p.level === 1) return p.whole ? p.a1 + ', ' + cn : p.name + ' and ' + (p.n - 1) + ' nearby, ' + cn;
+  return p.name + ', ' + cn;
+}
+const placeScope = p => p.level === 0 ? 'whole country' : p.level === 1 ? (p.whole ? 'all ' + munis(p.n) + ' of ' + p.a1 : munis(p.n) + (p.a1 ? ' in ' + p.a1 : '')) : 'one municipality' + (p.a1 ? ' in ' + p.a1 : '');
+// tonnes and share of waste generated sent to each kind of facility (tonnes and shares: SPOT's 2020 means); SPOT's
+// 2020 results split incineration out for China only, so elsewhere it reads 'not split out', not 0 t
+const flowAmount = (p, K, v) => !v && K.proc === 'P12ii' && p.iso !== 'CHN' ? 'Not split out <small></small>' : esc(tn(v)) + ' <small>' + esc(pct(p.wg ? 100 * v / p.wg : 0)) + '</small>';
+const flowList = (p, li) => `<dl class="stats flows">${LAYERS.map((K, i) => `<dt><i style="background:${K.c}"></i>${i === li ? '<b>' + esc(K.name) + '</b>' : esc(K.name)}</dt><dd>${flowAmount(p, K, p.t[i])}</dd>`).join('')}</dl>`;
+""")
+js = rep(js, "${sc ? '. Sample sites: ' + esc(sc) : ''}", "${sc ? '. ' + esc(sc) : ''}")
+js = rep(js, "    <p class=\"real\">${sc ? 'Sample sites shown here: ' + esc(sc) + '.' : 'No sample sites shown here.'} 5–95% range of emissions: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}.</p>",
+         "    ${r.t ? '<p class=\"flows-h\">Where its waste goes, a year</p>' + flowList(r, -1) : ''}\n    <p class=\"real\">5–95% range of emissions: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}.</p>")
+js = rep(js, "  const sc = siteCounts(r.id);\n  openCard(`<p class=\"kind\">Country,", "  openCard(`<p class=\"kind\">Country,")
+js = rep(js, cut(js, 'function siteCard(hit) {\n', '\n}\n'), """function siteCard(hit) {
+  const L = layerOf(hit), s = hit.site, p = s.p, r = rowsById.get(p.iso), li = LAYERS.indexOf(L);
+  const cap = CREDIT + (L.fig1 ? FIG1 : '');
+  const what = p.level === 0 ? 'the country generates' : p.level === 1 ? 'its ' + munis(p.n) + ' generate' : 'the municipality generates';
+  openCard(`<figure><img src="${artURL[L.k]}" alt=""><figcaption>${cap}</figcaption></figure>
+    <p class="kind"><i style="background:${L.c}"></i>${esc(L.one)} · ${esc(placeScope(p))}</p>
+    <h2>${esc(placeName(p))}</h2>
+    <p class="lead">About <b>${esc(tn(s.t))}</b> of waste a year, ${esc(pct(s.share))} of all the waste ${esc(what)}.</p>
+    <p class="flows-h">Where its waste goes, a year</p>
+    ${flowList(p, li)}
+    <p class="warn">A symbol, not a real facility. It stands at the middle of ${p.level === 0 ? 'the country' : p.level === 1 ? 'these municipalities' : 'the municipality'} and is sized by tonnes; SPOT models where waste goes, not where the facilities are.${p.level === 1 ? ' Zoom in to split them up.' : ''}</p>
+    <p class="real">SPOT's 2020 results, mean of model runs${p.level ? '; municipal tonnes are waste generated times the share sent there, so they are approximate' : ''}.</p>
+    ${r ? `<a class="go" href="${esc(profile(r))}">Open ${esc(nm(r))}'s profile</a>` : ''}`);
+}""")
+js = rep(js, """  tip.innerHTML = `<b>Sample ${esc(L.low)}</b><span>near ${esc(s.near || '')}${s.near ? ', ' : ''}${esc(r ? nm(r) : s.iso)}. Not a real site.</span>`; }""",
+         """  tip.innerHTML = `<b>${esc(L.one)}</b><span>${esc(placeName(s.p))}. About ${esc(tn(s.t))} a year, ${esc(pct(s.share))} of its waste.</span>`; }""")
+js = rep(js, "  else { const L = layerOf(hit), s = hit.site, r = rowsById.get(s.iso);\n  tip.innerHTML", "  else { const L = layerOf(hit), s = hit.site;\n  tip.innerHTML")
+# national tonnes for each kind (the release's own process values), in place of the sample sites
+js = rep(js, "const values = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));\n",
+         "const values = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));\nconst processes = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'processes', metric}));\n")
+js = rep(js, "getJSON('" + A + "sample-sites.json'), ", "Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ")
+js = rep(js, ".then(([geo, sites, em, burned, debris, perCap, uncol, noCol]) => {", ".then(([geo, flows, em, burned, debris, perCap, uncol, noCol]) => {")
+js = rep(js, cut(js, '  SITES = sites;\n', " sample sites';\n  });\n"), """  // waste generated and the tonnes sent to each kind of facility, and the world totals for the panel
+  const WG = of(flows[0]), FL = flows.slice(1).map(of);
+  rows.forEach(r => { r.wg = mean(WG, r.id); r.t = FL.map(m => mean(m, r.id)); });
+  const big = t => t >= 1e9 ? (t / 1e9).toFixed(2) + ' Gt' : mt(t);
+  LAYERS.forEach((L, li) => {
+    const has = rows.filter(r => r.t[li] >= 1), tot = has.reduce((a, r) => a + r.t[li], 0);
+    $('n-' + L.k).textContent = !has.length ? 'None in SPOT\\'s results' : big(tot) + ' a year, ' + (has.length === 1 ? nm(has[0]) + ' only' : 'in ' + has.length + ' countries');
+  });
+""")
+js = rep(js, "let SITES = null, api = null, ranks = null, rowsById = null, counts = {};", "let api = null, ranks = null, rowsById = null;")
+js = rep(js, "// the site's own release values and world outline; facility sites are illustrative samples\n", "// the site's own release values and world outline, and the tonnes each country sends to each kind of facility\n")
+js = rep(js, "const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter();", "curZoom = z; facZoom();")
+js = rep(js, "} selSite = hit; api.highlight(hit); api.select(hit.site.iso); if (!selRow", "} selSite = hit; api.highlight(hit); facFilter(); api.select(hit.site.iso); if (!selRow")
+js = rep(js, cut(js, '  LAYERS.forEach((L, i) => { L.m = api.addMarkers({id: L.k, sites: L.sites, cell: PIN(i)', '  styleMarkers(); api.relayout();\n'),
+         "  FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});\n  facFilter(); panelIcons(); api.relayout();\n")
+# municipal results carry where each unit's waste goes; facility symbols need them even with municipalities switched off
+js = rep(js, "    L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));\n",
+         "    L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));\n    if (FX) FX.addCountry(iso, d.rows.map(q => { const u = {}; d.columns.forEach((c, i) => { u[c] = q[i]; }); u.a1 = u.area; return u; }));\n")
+js = rep(js, "if (!api || !S.muni || curZoom < 2.2", "if (!api || !(S.muni || LAYERS.some(K => K.on)) || curZoom < 2.2")
+js = rep(js, "LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); }; });",
+         "LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); if (L.on) muniSoon(); }; });")
+css += """/* facility cards: where a place's waste goes */
+.card .lead{font-size:14px;line-height:1.45}
+.card .flows-h{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:-4px}
+.stats.flows dt{display:flex;align-items:center;gap:7px}
+.stats.flows dt i{width:10px;height:10px;border-radius:50%;flex:none}
+.stats.flows dd small{font-weight:500;color:var(--muted);margin-left:4px;display:inline-block;min-width:4.2em;text-align:right}
+"""
+for gone in ('FAC', 'facGap', 'facSpacing', 'sample-sites', 'SITES', 'counts[', 'Sample', 'sites.layers', 'PIN(i), size'):
+    assert gone not in js, gone
+
 js = "'use strict';\n// Globe explorer. Built from the globe-layers preview by tools/build_globe_explorer.py; the globe itself is the shared core (globe-core.js).\n" + js.strip('\n') + '\n'
 for gone in ('onrender.com', "'countries.json'", "'national.json'", "'municipal.json'", 'MUNI.', 'MSITES'):
     assert gone not in js, gone
