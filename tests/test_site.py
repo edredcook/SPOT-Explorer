@@ -401,6 +401,16 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>', home)
         self.assertIn('<a href="/globe">Globe</a>', client.get('/credits').get_data(as_text=True))
 
+    def test_lakes_and_rivers_show_over_municipal_areas(self):
+        # Ed (4 Dec 2026): municipal areas hid lakes such as Lake Volta, and nobody lives there, so water goes on top
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function lakeMask(z, x, y, size)', 'function lakeCut(rec, img)', 'function lakesChanged()', 'function lakeRGB()',
+                     'tileImage(rec, lakeCut(rec, Ly.def.paint(data)))', 'tileImage(r, lakeCut(r, def.paint(r.data)))'):
+            self.assertIn(name, core)
+        self.assertIn('def.water === false', core)  # a layer can still keep its lakes
+        self.assertIn('const m = best.r.lake;', core)  # a click on a lake picks no municipality
+        self.assertIn('(z - 3.5) / 4', core)  # rivers widen at deep zoom so they read over the areas
+
     def test_both_globes_load_detailed_outlines_when_zoomed_in(self):
         # Natural Earth 1:10m coasts and borders in 30-degree squares, so municipal areas line up
         # with them once zoomed in; only the squares in view are loaded

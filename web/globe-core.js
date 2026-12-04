@@ -8,6 +8,8 @@
    Web Mercator squares draped on the globe, a level per square by its size on screen, coarse squares first while finer ones load.
    Changed 4 Dec 2026: drags keep north up (turnUp; no twist), a flick glides to a stop and the globe then holds still until
    Reset view; the wheel and zoom buttons ease (zoomSmooth); detailed outline squares send only their own patch of the texture.
+   Later on 4 Dec 2026: lakes stay on top of tile layers (lakeCut paints them over municipal areas; a click there picks nothing),
+   and rivers widen at deep zoom.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -193,8 +195,9 @@ function paintLand(P, feats, box) {
    zoom in. Rivers are hairlines at zoom 1 and thicken as you zoom in (riverK). Coordinates arrive as
    whole-number steps: x0, y0, then the change to each next point, in 1/scale degrees. */
 const WATER_TIERS = [{min: 2, zoom: 0}, {min: 2.1, zoom: 1.3}, {min: 3, zoom: 1.8}, {min: 4.7, zoom: 2.8}];
-// river width (x the rank widths below, in px) by globe zoom: about half a pixel at zoom 1, full width from zoom 3.5
-const riverK = z => Math.max(0.5, Math.min(1, 0.5 + (z - 1) * 0.2));
+// river width (x the rank widths below, in px) by globe zoom: about half a pixel at zoom 1, full width from zoom 3.5, and up to
+// 1.7 times that by 7.5x, so they still read over municipal areas
+const riverK = z => Math.max(0.5, Math.min(1, 0.5 + (z - 1) * 0.2)) * (1 + 0.7 * Math.max(0, Math.min(1, (z - 3.5) / 4)));
 function decodeWater(p) {
   const sc = p.scale, top = WATER_TIERS[WATER_TIERS.length - 1].min;
   const line = flat => { const out = []; let x = 0, y = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / sc, y / sc]); } return out; };
@@ -446,7 +449,7 @@ function mount(o) {
   // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
   function setLook(lk) {
     look = lk || null; const L = look || {};
-    paintWater();
+    paintWater(); TL.forEach(Ly => Ly.api.redraw()); // lakes in the tile layers follow the look
     amb.intensity = L.ambient != null ? L.ambient : 0.5; sun.intensity = L.sun != null ? L.sun : 0.62;
     earth.material.shininess = L.shine != null ? L.shine : 22; earth.material.specular.setHex(L.shine === 0 ? 0x000000 : 0x41607e);
     const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkU.value.set(ink[0], ink[1], ink[2], ink[3]);
@@ -465,7 +468,7 @@ function mount(o) {
         const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: t.zoom});
       }
     });
-    paintWater(); showWater(); need = 2; kick();
+    paintWater(); showWater(); lakesChanged(); need = 2; kick();
   }
 
   // flames: one crisp animated flame sprite per fire site. Every style is pre-drawn as a 16-frame loop in one atlas (rows = styles)
@@ -736,7 +739,7 @@ function mount(o) {
   // picks the coarsest level whose texels are about one screen pixel (coarser near the rim), keeps the nearest loaded
   // coarser square showing while finer ones load, and loads only inside its bounds, above its minZoom and once a pinch
   // has settled. Few squares are kept (fewer on touch screens), and their pixels are dropped once on the graphics card.
-  // def: {id, bounds: [w, s, e, n], minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
+  // def: {id, bounds: [w, s, e, n], water (false keeps the layer over lakes), minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
   //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
   //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
   //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity}
@@ -777,6 +780,57 @@ function mount(o) {
     const mesh = new T.Mesh(g, mat); mesh.renderOrder = 1.5 + z * 0.001; mesh.visible = false; mesh.frustumCulled = false; spin.add(mesh);
     return mesh;
   }
+  // lakes stay on top: municipal areas often run across lakes (nobody lives there), so each square's lakes (the same Natural
+  // Earth lakes as the globe's texture and shores) take the place of its painted pixels there, in the lake colour (lakeRGB),
+  // mostly solid so the shore stays crisp when the globe's own picture is blurred by zooming in.
+  // A layer can keep its lakes with def.water: false. The mask is drawn once per square and kept with it.
+  const lakeCv = document.createElement('canvas'); lakeCv.width = lakeCv.height = 512;
+  const LAKE_RGB = [0x1f, 0x6c, 0xbd], LAKE_A = 0.8; // paintLand's lake blue
+  // the lake colour: look.lake ([r, g, b]) if given, the open sea's colour in a satellite or night picture (a little bluer),
+  // else paintLand's blue
+  function lakeRGB() {
+    if (!look) return LAKE_RGB;
+    if (look.lake) return look.lake;
+    if (!look.image) return LAKE_RGB;
+    try { // mid-Pacific, 160-150 W and 5 S-5 N, averaged
+      const im = look.image, iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, c = document.createElement('canvas');
+      c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(im, iw * 20 / 360, ih * 85 / 180, iw * 10 / 360, ih * 10 / 180, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data, sum = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+      look.lake = sum.map((v, k) => v / 64 * 0.65 + LAKE_RGB[k] * 0.35 | 0); // a little bluer, so a lake reads as water
+    } catch (e) { look.lake = LAKE_RGB; }
+    return look.lake;
+  }
+  let lakeBoxes = null;
+  function lakeMask(z, x, y, size) {
+    if (!water || S.water === false || !water.lakes.length) return null;
+    if (!lakeBoxes) lakeBoxes = water.lakes.flatMap(l => l.polys.map(rings => { let w = 180, e = -180, s = 90, n = -90; rings[0].forEach(([lo, la]) => { if (lo < w) w = lo; if (lo > e) e = lo; if (la < s) s = la; if (la > n) n = la; }); return {box: [w, s, e, n], rings}; }));
+    const k = 2 ** z, w = x / k * 360 - 180, e = (x + 1) / k * 360 - 180, la1 = tileLat(y, k), la0 = tileLat(y + 1, k);
+    const hit = lakeBoxes.filter(l => l.box[0] < e && l.box[2] > w && l.box[1] < la1 && l.box[3] > la0);
+    if (!hit.length) return null;
+    const yN = Math.PI * (1 - 2 * y / k), yS = Math.PI * (1 - 2 * (y + 1) / k);
+    if (lakeCv.width !== size) lakeCv.width = lakeCv.height = size;
+    const g = lakeCv.getContext('2d'), p = new Path2D(), X = lo => (lo - w) / (e - w) * size, Y = la => (yN - mercY(la)) / (yN - yS) * size;
+    g.clearRect(0, 0, size, size);
+    for (const l of hit) for (const ring of l.rings) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
+    g.fillStyle = '#000'; g.fill(p, 'evenodd');
+    const d = g.getImageData(0, 0, size, size).data, m = new Uint8Array(size * size);
+    let any = false; for (let i = 0; i < m.length; i++) if ((m[i] = d[i * 4 + 3])) any = true;
+    return any ? m : null;
+  }
+  function lakeCut(rec, img) {
+    if (rec.Ly.def.water === false || !img || !img.data || img.width !== img.height) return img;
+    if (rec.lake === undefined) rec.lake = lakeMask(rec.z, rec.x, rec.y, img.width);
+    const m = rec.lake; if (!m) return img;
+    const px = img.data, rgb = lakeRGB();
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) {
+      if (!m[i]) continue;
+      const k = m[i] / 255, a = px[j + 3] / 255 * (1 - k), b = LAKE_A * k, t = a + b;
+      for (let c = 0; c < 3; c++) px[j + c] = (px[j + c] * a + rgb[c] * b) / t + 0.5 | 0;
+      px[j + 3] = t * 255 + 0.5 | 0;
+    }
+    return img;
+  }
+  function lakesChanged() { lakeBoxes = null; TREC.forEach(r => { r.lake = undefined; }); TL.forEach(Ly => Ly.api.redraw()); }
   // the page's painted pixels as a texture on the tile (its pixels are let go once they are on the graphics card)
   function tileImage(rec, img) {
     let tex = rec.mesh.material.map;
@@ -799,7 +853,7 @@ function mount(o) {
     Promise.resolve().then(() => Ly.def.load(rec.z, rec.x, rec.y, ctl.signal)).then(data => {
       if (rec.seq !== seq || Ly.gone) return;
       if (data == null) { rec.state = 'empty'; return; }
-      rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, Ly.def.paint(data)); rec.state = 'ready';
+      rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, lakeCut(rec, Ly.def.paint(data))); rec.state = 'ready';
     }).catch(e => { if (rec.seq !== seq) return; rec.state = ctl.signal.aborted || (e && e.name === 'AbortError') ? 'idle' : 'error'; rec.retry = performance.now() + 5000; })
       .finally(() => { tJobs--; if (rec.ctl === ctl) rec.ctl = null; tDirty = true; need = Math.max(need, 2); kick(); });
   }
@@ -887,7 +941,7 @@ function mount(o) {
       get visible() { return Ly.visible; },
       opacity(a) { Ly.opacity = a; tDirty = true; need = 2; kick(); },
       // repaint the loaded squares (all, or those filter(data) picks), for new colours or a new selection
-      redraw(filter) { recs().forEach(r => { if (r.state === 'ready' && (!filter || filter(r.data))) tileImage(r, def.paint(r.data)); }); need = 2; kick(); },
+      redraw(filter) { recs().forEach(r => { if (r.state === 'ready' && (!filter || filter(r.data))) tileImage(r, lakeCut(r, def.paint(r.data))); }); need = 2; kick(); },
       remove() { Ly.gone = true; recs().forEach(tileDrop); TL.splice(TL.indexOf(Ly), 1); need = 2; kick(); },
       stats() { const s = {}; recs().forEach(r => { s[r.state] = (s[r.state] || 0) + 1; }); s.shown = Ly.shown.length; s.levels = [...new Set(Ly.shown.map(r => r.z))].sort((a, b) => a - b); return s; }
     };
@@ -907,6 +961,8 @@ function mount(o) {
         if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1 && (!best || r.z > best.r.z)) best = {r, fx, fy};
       }
       if (!best) continue;
+      const m = best.r.lake; // a lake cut out of the square picks nothing there
+      if (m) { const s = Math.sqrt(m.length) | 0; if (m[Math.min(s - 1, best.fy * s | 0) * s + Math.min(s - 1, best.fx * s | 0)] > 127) continue; }
       const hit = Ly.def.pick(best.r.data, best.fx, best.fy);
       if (hit) return {layer: Ly.api, hit, lon: h.lon, lat: h.lat};
     }
@@ -942,7 +998,7 @@ function mount(o) {
     const lineK = Math.max(rPx, 0.8 * H / (2 * tanC) / (camera.position.z - 1));
     // country lines widen from about 1.1 to 2.6 px as you zoom in, so they stand out from municipal borders
     olMat.uniforms.uHW.value = (0.55 + 0.75 * Math.max(0, Math.min(1, (zoom - 1.5) / 2.5))) / lineK;
-    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = 0.9 * Math.min(1, k / 0.8); } showWater();
+    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = Math.min(1, 0.9 * k / 0.8); } showWater();
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
@@ -1165,7 +1221,7 @@ function mount(o) {
     T, scene, spin, camera, renderer, ll, cols, byId,
     // call after changing o.settings: 'fire', 'fstyle', 'smoke', 'litter', 'amount' or 'water'
     refresh(k) {
-      if (k === 'water') { paintWater(); showWater(); }
+      if (k === 'water') { paintWater(); showWater(); lakesChanged(); }
       if (k === 'fire' && !S.fire) SMOKE.list.length = 0;
       if (k === 'fstyle') setFireStyle();
       if (k === 'smoke') { SMOKE.list.length = 0; setSmokeStyle(); }
