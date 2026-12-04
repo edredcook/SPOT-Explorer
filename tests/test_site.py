@@ -410,6 +410,20 @@ class HomeTests(unittest.TestCase):
             self.assertIn(name, core)
         self.assertIn('covers: coverOf(ts)', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
 
+    def test_globes_keep_north_up_hold_still_and_zoom_smoothly(self):
+        # Ed (4 Dec 2026): the globe ended up at an angle, kept turning, and one wheel click zoomed far too far
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function turnUp(dx, dy)', 'const zoomSmooth = f =>', 'function texPatch(box)', 'copyTextureToTexture'):
+            self.assertIn(name, core)
+        self.assertNotIn('setFromAxisAngle(AZ', core)  # no twist about the view
+        self.assertIn("e.deltaMode === 1", core)  # wheel lines and pages count as pixels, each event capped at one click
+        self.assertIn('inTurn(signal', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            self.assertNotIn('twist', html, path)
+        self.assertIn('stays where you leave it', client.get('/home-globe').get_data(as_text=True))
+
     def test_municipal_globe_gives_one_countrys_units(self):
         client = APP.test_client()
         response = client.get('/api/municipal/globe?country=NGA')
