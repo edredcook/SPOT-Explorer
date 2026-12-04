@@ -446,6 +446,23 @@ class HomeTests(unittest.TestCase):
         self.assertIn('prefers-reduced-motion', js)
         self.assertNotRegex(js, r'https?://')  # drawn in the page, nothing fetched
 
+    def test_both_globes_have_the_standoff(self):
+        # Ed's second treat (4 Dec 2026): a battle station comes to destroy the planet, until the overlord's son points out the
+        # plastic. Our own characters and drawings; it loads before the page script so it can see where the globe sits
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            tags = '<script src="/static/globe-aliens.js" defer></script>\n<script src="/static/globe-standoff.js" defer></script>\n'
+            self.assertIn(tags, html, path)
+            self.assertLess(html.index('globe-standoff.js'), html.index('globe.js"' if path == '/globe' else 'home-globe.js"'), path)
+        self.assertEqual(client.get('/static/globe-standoff.js').status_code, 200)
+        js = (ROOT / 'web' / 'globe-standoff.js').read_text(encoding='utf-8')
+        for text in ('Daft Vader', 'It’s not worth it, Dad. They’ve already destroyed the place.', 'prefers-reduced-motion', "e.key === 'Escape'"):
+            self.assertIn(text, js)
+        self.assertNotRegex(js, r'https?://')  # drawn in the page, nothing fetched
+        # one treat at a time
+        self.assertIn('stage.dataset.egg', (ROOT / 'web' / 'globe-aliens.js').read_text(encoding='utf-8'))
+
     def test_municipal_globe_gives_one_countrys_units(self):
         client = APP.test_client()
         response = client.get('/api/municipal/globe?country=NGA')

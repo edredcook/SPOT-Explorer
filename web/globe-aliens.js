@@ -77,7 +77,7 @@
   const run = (el, frames, opt) => el.animate(frames, {fill: 'forwards', ...opt}).finished.catch(() => {});
 
   async function visit() {
-    btn.disabled = true;
+    btn.disabled = true; stage.dataset.egg = 'visitors'; // one treat at a time (globe-standoff.js hides its button too)
     const W = stage.clientWidth, H = stage.clientHeight;
     const sky = document.createElement('div'); sky.className = 'ga-sky';
     sky.innerHTML = `<div class="ga-planet">${PLANET}</div><div class="ga-ship"><div class="ga-bob">${SHIP}<p class="ga-bub a"></p><p class="ga-bub b"></p></div></div><p class="ga-sr" aria-live="polite"></p>`;
@@ -128,8 +128,8 @@
         await run(planet, [{opacity: 1}, {opacity: 0, transform: 'scale(.6)'}], {duration: 500, easing: 'ease-in'});
       }
     } finally {
-      sky.remove(); btn.disabled = false;
+      sky.remove(); delete stage.dataset.egg; btn.disabled = false;
     }
   }
-  btn.addEventListener('click', () => { if (!btn.disabled) visit(); });
+  btn.addEventListener('click', () => { if (!btn.disabled && !stage.dataset.egg) visit(); });
 })();
