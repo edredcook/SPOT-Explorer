@@ -76,7 +76,7 @@
     const year = String(o.meta.release?.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: o.water !== false,
-      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: 1, legendOpen: true};
+      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: 1, legendOpen: true, near: new Map(), nearCount: 0};
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
     let cmp = null, muni = null, base = null, hovered = null, hoverToken = 0, picks = [];
 
@@ -133,14 +133,15 @@
     function municipalValues(country, metric) {
       const key = country + '|' + metric;
       if (!municipalCache.has(key)) {
-        if (municipalCache.size > 9) municipalCache.delete(municipalCache.keys().next().value);
+        // The chosen country and up to NEAR_MAX neighbours, two or three outputs each.
+        if (municipalCache.size > 39) municipalCache.delete(municipalCache.keys().next().value);
         municipalCache.set(key, json('/api/municipal/values?' + new URLSearchParams({country, metric, statistic: 'Mean'})).catch(error => { municipalCache.delete(key); throw error; }));
       }
       return municipalCache.get(key);
     }
     function anchorsFor(country) {
       if (!anchorSets.has(country)) {
-        if (anchorSets.size > 3) anchorSets.delete(anchorSets.keys().next().value);
+        if (anchorSets.size > 9) anchorSets.delete(anchorSets.keys().next().value);
         anchorSets.set(country, json('/api/municipal/anchors?' + new URLSearchParams({country})).catch(() => { anchorSets.delete(country); return {available: false}; }));
       }
       return anchorSets.get(country);
@@ -165,24 +166,27 @@
         s.extra.xBounds = M.thirds(s.rows.map(r => r.extra.coverage)); s.extra.yBounds = M.thirds(s.rows.map(r => r.extra.perPerson));
       }
     }
-    async function municipalExtras(country, spec, rows) {
+    // A country's extra outputs for the style (pies, the two-variable map) on
+    // its rows, and its circles; returns {anchors, marks}.
+    async function attachExtras(country, spec, rows) {
       const jobs = {};
       if (s.style === 'composition') { const pp = spec.unit === 'per_person'; jobs.debris = municipalValues(country, pp ? 'plas_debris_em_per_cap' : 'plas_debris_em'); jobs.burned = municipalValues(country, pp ? 'plas_burn_em_per_cap' : 'plas_burn_em'); }
       if (s.style === 'bivariate') { jobs.coverage = municipalValues(country, 'col_cov_pct_gen_exc_lit'); jobs.perPerson = municipalValues(country, 'plas_em_per_cap'); }
       jobs.anchors = anchorsFor(country);
       const x = Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([k, job]) => [k, await job])));
       const means = payload => new Map((payload?.rows || []).map(r => [r.id, Object.values(r.values || {})[0]?.mean]));
-      s.extra = {};
       if (x.debris && x.burned) { const dm = means(x.debris), bm = means(x.burned); for (const row of rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)}; }
-      if (x.coverage && x.perPerson) {
-        const cm = means(x.coverage), pm = means(x.perPerson);
-        for (const row of rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
-        s.extra.xBounds = M.thirds(rows.map(r => r.extra.coverage)); s.extra.yBounds = M.thirds(rows.map(r => r.extra.perPerson));
-      }
-      s.anchorsOf = x.anchors?.available ? x.anchors.anchors : null;
-      s.marks = [];
-      if (s.anchorsOf) for (const row of rows) { const p = s.anchorsOf[row.id]; if (Array.isArray(p) && p.every(finite)) s.marks.push({id: row.id, row, value: row.stats?.mean, lon: p[0], lat: p[1]}); }
-      s.marks.sort((a, b) => (finite(b.value) ? b.value : -1) - (finite(a.value) ? a.value : -1));
+      if (x.coverage && x.perPerson) { const cm = means(x.coverage), pm = means(x.perPerson); for (const row of rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)}; }
+      const anchors = x.anchors?.available ? x.anchors.anchors : null, marks = [];
+      if (anchors) for (const row of rows) { const p = anchors[row.id]; if (Array.isArray(p) && p.every(finite)) marks.push({id: row.id, row, value: row.stats?.mean, lon: p[0], lat: p[1], country}); }
+      marks.sort((a, b) => (finite(b.value) ? b.value : -1) - (finite(a.value) ? a.value : -1));
+      return {anchors, marks};
+    }
+    async function municipalExtras(country, spec, rows) {
+      const {anchors, marks} = await attachExtras(country, spec, rows);
+      s.extra = {};
+      if (s.style === 'bivariate') { s.extra.xBounds = M.thirds(rows.map(r => r.extra?.coverage)); s.extra.yBounds = M.thirds(rows.map(r => r.extra?.perPerson)); }
+      s.anchorsOf = anchors; s.marks = marks;
       s.marksMax = Math.max(0, ...s.marks.map(m => m.value).filter(finite));
     }
 
@@ -229,8 +233,9 @@
     }
 
     // ---------- municipal areas (globe-municipal.js), for the chosen country at Municipalities ----------
-    function muniColour(id) {
-      const row = s.municipalRows?.get(id); if (!row) return null;
+    function muniColour(id) { return unitColour(s.municipalRows?.get(id)); }
+    function unitColour(row) {
+      if (!row) return null;
       if (s.style === 'bivariate') { const x = M.classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = M.classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); return x == null || y == null ? M.MUNICIPAL_MISSING : M.BIVARIATE[y][x]; }
       if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
       return M.valueColour(row.stats.mean, s.scale, ramp) || M.MUNICIPAL_MISSING;
@@ -243,7 +248,74 @@
         muni = window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour, minZoom: 0, visible: true, onError: () => status('Some municipal areas could not be loaded. They will retry.', true)});
         muni.ready.then(c => { if (c !== muni) return; if (s.selected?.kind === 'municipality') muni.select(s.selected.id); else if (!c) status('Municipal map shapes are unavailable for ' + (entities.get(want)?.name || want) + '. Use Search to look up a municipality’s values.'); });
       } else muni.recolour(muniColour);
+      recolourNear();
     }
+
+    // ---------- neighbouring countries at Municipalities (the Maps tab's rule) ----------
+    // The countries around the chosen one show their municipalities too, on the
+    // chosen country's scale (Ed, 5 Dec 2026): the nearest NEAR_MAX countries
+    // with land facing you, once the view has held for a moment. s.near:
+    // country -> {key, rows, marks, layer}; an entry whose key is not the
+    // current output, unit and style is hidden until it is reloaded.
+    const NEAR_MAX = 6, noMunicipal = new Set();
+    let nearLast = '', nearRun = 0;
+    const nearKey = () => s.output + '|' + s.unit + '|' + s.style;
+    const nearShown = id => s.level === 'municipal' && Boolean(s.country) && id !== s.country && s.near.get(id)?.key === nearKey() && Boolean(s.near.get(id)?.rows);
+    function dropNear(id) { s.near.get(id)?.layer?.remove(); s.near.delete(id); }
+    function clearNear() { nearRun++; nearLast = ''; for (const id of [...s.near.keys()]) dropNear(id); s.nearCount = 0; }
+    // Repaints a neighbour's squares only when its values or the chosen country's scale change.
+    function recolourNear() {
+      for (const [id, n] of s.near) {
+        if (id === s.country) { dropNear(id); continue; }
+        const shown = nearShown(id), painted = s.revision + '|' + n.key;
+        if (shown && n.painted !== painted) { n.painted = painted; n.layer?.recolour(unit => unitColour(n.rows.get(unit))); }
+        if (n.visible !== shown) { n.visible = shown; n.layer?.show(shown); }
+      }
+      const count = [...s.near.keys()].filter(nearShown).length;
+      if (count !== s.nearCount) { s.nearCount = count; legend(); relayout(); }
+    }
+    async function loadNear(id, spec, run) {
+      const metric = C.source(spec), payload = await municipalValues(id, metric.id);
+      const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
+      const {marks} = await attachExtras(id, spec, rows);
+      if (run !== nearRun || !s.near.has(id)) return;
+      const n = s.near.get(id);
+      n.key = nearKey(); n.rows = new Map(rows.map(r => [r.id, r])); n.marks = marks;
+      recolourNear(); api.kick();
+    }
+    // The countries under a 7 x 7 grid over the globe's canvas, nearest the middle first.
+    function countriesFacing() {
+      const rc = cv.getBoundingClientRect(), found = new Map();
+      for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
+        const x = rc.left + rc.width * (i + .5) / 7, y = rc.top + rc.height * (j + .5) / 7, ll = api.lonLatAt(x, y); if (!ll) continue;
+        const id = countryAt(ll.lon, ll.lat, api.countryAt?.(x, y)?.id); if (!id) continue;
+        const d = Math.hypot(x - rc.left - rc.width / 2, y - rc.top - rc.height / 2);
+        if (!found.has(id) || d < found.get(id)) found.set(id, d);
+      }
+      return [...found].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    }
+    // Checked every second while at Municipalities; acts once the countries in
+    // view are the same twice running, so a spin does not load what it passes.
+    function tickNear(now) {
+      if (s.level !== 'municipal' || !s.country || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(s.output, 'municipal')) { if (s.near.size && (s.level !== 'municipal' || !s.country)) clearNear(); return; }
+      const want = countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX);
+      const key = want.join() + '|' + s.country + '|' + nearKey();
+      if (key !== nearLast && !now) { nearLast = key; return; }
+      nearLast = key;
+      const run = nearRun;
+      for (const id of [...s.near.keys()]) if (!want.includes(id)) dropNear(id);
+      for (const id of want) {
+        let n = s.near.get(id);
+        if (!n) {
+          const layer = window.SPOTGlobeMunicipal.layer(api, {country: id, colour: () => null, minZoom: 0, visible: false});
+          n = {key: null, rows: null, marks: [], layer, visible: false, painted: ''}; s.near.set(id, n);
+          layer.ready.then(c => { if (!c && s.near.get(id)?.layer === layer) { noMunicipal.add(id); dropNear(id); } });
+        }
+        if (n.key !== nearKey() && !n.loading) { n.loading = true; loadNear(id, s.spec, run).catch(() => {}).finally(() => { n.loading = false; }); }
+      }
+      recolourNear();
+    }
+    setInterval(tickNear, 900);
 
     // ---------- outlines: hover, the chosen place, the group in focus, the country whose municipalities show ----------
     const INK = [0.09, 0.15, 0.23, 1];
@@ -349,13 +421,15 @@
       const pies = s.style === 'composition', fill = d3.color(C.BRAND.magenta).copy({opacity: .62}).toString(), b = box(), width = b.right - b.left;
       g.lineJoin = 'round';
       if (s.level === 'municipal') {
-        if (!s.marks?.length) return;
+        // Neighbours' circles first, sized on the chosen country's scale; its own on top.
+        const all = [...[...s.near.keys()].filter(nearShown).flatMap(id => s.near.get(id).marks), ...(s.marks || [])];
+        if (!all.length) return;
         const fit = s.fitZoom || 3, grow = Math.max(.5, Math.min(2.5, .7 * Math.sqrt(api.zoom / fit))), selId = s.selected?.kind === 'municipality' ? s.selected.id : null;
         let sel = null;
-        for (const m of s.marks) {
+        for (const m of all) {
           const r = M.symbolRadius(m.value, s.marksMax, s.size, width) * grow; if (!(r >= .4)) continue;
           const p = at(m.lon, m.lat); if (!p || p.x + r < 0 || p.y + r < 0 || p.x - r > W || p.y - r > H) continue;
-          drawnMarks.push({x: p.x, y: p.y, r, row: m.row, kind: 'municipality'});
+          drawnMarks.push({x: p.x, y: p.y, r, row: m.row, kind: 'municipality', country: m.country});
           if (m.id === selId) sel = {x: p.x, y: p.y, r};
           if (pies) wedge(g, p.x, p.y, r, m.row.extra?.debris, m.row.extra?.burned);
           else { g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fillStyle = fill; g.fill(); }
@@ -558,8 +632,13 @@
       const mark = M.markAt(drawnMarks, x, y);
       if (s.level === 'municipal') {
         let row = mark?.row || null, position = 0;
-        if (!row && muni && s.municipalRows) { const th = api.pickTiles(cx, cy); if (th?.hit?.country === s.country) { row = s.municipalRows.get(th.hit.id) || null; position = th.hit.unit; } }
-        if (row) return {kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, position, x, y, location: ll ? [ll.lon, ll.lat] : null};
+        let country = mark?.country || s.country;
+        if (!row && s.municipalRows) {
+          const th = api.pickTiles(cx, cy), hit = th?.hit;
+          if (hit?.country === s.country) { row = s.municipalRows.get(hit.id) || null; position = hit.unit; }
+          else if (hit && nearShown(hit.country)) { row = s.near.get(hit.country).rows.get(hit.id) || null; position = hit.unit; country = hit.country; }
+        }
+        if (row) return {kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country, row, stats: row.stats, position, x, y, location: ll ? [ll.lon, ll.lat] : null};
       }
       if (mark && mark.kind !== 'municipality') {
         if (mark.kind === 'group') return {kind: 'group', id: mark.id, name: mark.row.name, row: mark.row, stats: mark.row.stats, x, y, location: ll ? [ll.lon, ll.lat] : null};
@@ -596,7 +675,7 @@
       const target = targetAt(ev.clientX, ev.clientY);
       if (cmp?.click(ev, target)) return true;
       if (target.kind === 'none') { unpin(); return true; }
-      if (target.kind === 'municipality') { selectMunicipality(target); return true; }
+      if (target.kind === 'municipality') { if (target.country === s.country) selectMunicipality(target); else selectNeighbourMunicipality(target); return true; }
       if (target.kind === 'group') { goToGroup(target.id, 'click'); return true; }
       if (target.kind === 'country' && !(s.level === 'municipal' && target.id === s.country)) goToCountry(target.id, 'click');
       return true;
@@ -620,6 +699,20 @@
       s.selected = p || null;
       s.focus = group && group.scheme !== 'World' ? {id: group.id, name: C.groupName(group), members: membersOf(group)} : null;
       s.country = p?.kind === 'country' ? p.id : p?.kind === 'municipality' ? p.country : null;
+    }
+    // A municipality across the border: its country becomes the chosen one, so
+    // the scale moves to it; the globe holds still.
+    async function selectNeighbourMunicipality(target) {
+      push(); unpin();
+      const country = target.country;
+      setPlace({kind: 'municipality', id: target.id, name: target.name, country, location: target.location});
+      syncControls();
+      await refresh();
+      if (s.country !== country || !s.municipalRows) return;
+      const row = s.municipalRows.get(target.id) || target.row;
+      muni?.ready.then(c => { if (c && s.selected?.id === target.id) c.select(target.id); });
+      pin({...target, row, stats: row.stats});
+      crumbs(); outlines(); updateButtons();
     }
     function selectMunicipality(target) {
       push();
@@ -735,7 +828,7 @@
         const metric = C.source(spec);
         if (s.level === 'municipal') {
           s.rows = []; s.byId = new Map(); s.memberOf = null;
-          if (!s.country) { s.municipal = null; s.municipalRows = null; s.marks = []; s.scale = null; status(''); }
+          if (!s.country) { s.municipal = null; s.municipalRows = null; s.marks = []; s.scale = null; clearNear(); status(''); }
           else {
             const payload = await municipalValues(s.country, metric.id);
             if (revision !== s.revision) return;
@@ -748,7 +841,7 @@
             status(symbolStyle() && !s.marks.length ? 'Circle positions are unavailable for ' + (payload.country?.name || s.country) + '. Hover the globe to read values.' : '');
           }
         } else {
-          s.municipal = null; s.municipalRows = null; s.marks = [];
+          s.municipal = null; s.municipalRows = null; s.marks = []; clearNear();
           const payload = await load(s.level, metric);
           if (revision !== s.revision) return;
           s.rows = payload.rows.map(row => ({...row, name: s.level === 'regional' ? C.groupName(row) : row.name, stats: C.statistics(row.v, spec, row.population)}));
@@ -763,6 +856,7 @@
         titles(); legend(); attribution(); repaint(); municipalLayer(); crumbs(); outlines(); updateButtons(); relayout();
         cmp?.refreshed();
         api.kick();
+        if (s.level === 'municipal' && s.country) tickNear(true);
       } catch (error) {
         if (revision !== s.revision) return;
         s.loading = false; status(error.message, true);
