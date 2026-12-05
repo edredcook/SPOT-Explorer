@@ -6,6 +6,14 @@
    keyboard turning, sprite size easing when zoomed. Page-specific layout, copy and controls stay on each page.
    Added 3 Dec 2026 (evening) for municipal areas: tile overlays (addTiles, pickTiles, on.tile, and the tile hit as on.hover's 4th argument):
    Web Mercator squares draped on the globe, a level per square by its size on screen, coarse squares first while finer ones load.
+   Changed 4 Dec 2026: drags keep north up (turnUp; no twist), a flick glides to a stop and the globe then holds still until
+   Reset view; the wheel and zoom buttons ease (zoomSmooth); detailed outline squares send only their own patch of the texture.
+   Later on 4 Dec 2026: lakes stay on top of tile layers (lakeCut paints them over municipal areas; a click there picks nothing),
+   and rivers widen at deep zoom.
+   5 Dec 2026: rivers stay hidden on the world and country views and fade in from 3x (riverA), as hairlines that thicken only
+   close up; the first picture is painted once with its lakes and look (o.water and o.look given as loaded data), not three times;
+   the glow and rim are skipped once the globe fills the view; the sea's shine fades out from 2x to 3x and the land is then lit
+   more cheaply (Lambert); repaints of a detailed square draw only that part of the pictures and lakes.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -152,16 +160,19 @@ function paintEarth(geo, w, fill, into, water, look, detail, partial) {
 function paintLand(P, feats, box) {
   const {g, sg, w, h, fill, look, water, img} = P;
   const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
+  // a whole-earth picture laid over the canvas; within a box only that part of it is drawn (far less work when a square repaints)
+  let blit = im => g.drawImage(im, 0, 0, w, h);
   if (box) {
     const x0 = Math.floor(X(box[0])), y0 = Math.floor(Y(box[3])), x1 = Math.ceil(X(box[2])), y1 = Math.ceil(Y(box[1]));
     for (const c of [g, sg]) { c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip(); }
+    blit = im => { const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, kx = iw / w, ky = ih / h; g.drawImage(im, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0); };
   }
-  if (img) g.drawImage(img, 0, 0, w, h);
+  if (img) blit(img);
   else {
     const sea = g.createLinearGradient(0, 0, 0, h);
     [[0, '#0c3262'], [0.28, '#1556a1'], [0.5, '#1b66b8'], [0.72, '#1556a1'], [1, '#0c3262']].forEach(([o, c]) => sea.addColorStop(o, c));
     g.fillStyle = sea; g.fillRect(0, 0, w, h);
-    if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; g.drawImage(look.sea, 0, 0, w, h); g.restore(); }
+    if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; blit(look.sea); g.restore(); }
   }
   sg.fillStyle = '#fff'; sg.fillRect(0, 0, w, h);
   const all = new Path2D(), per = [];
@@ -176,10 +187,10 @@ function paintLand(P, feats, box) {
     else { g.fillStyle = (fill && id && fill(id)) || landGreen(id || '_'); g.fill(p, 'evenodd'); }
     sg.fillStyle = '#000'; sg.fill(p, 'evenodd');
   }
-  if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; g.drawImage(look.relief, 0, 0, w, h); g.restore(); }
+  if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; blit(look.relief); g.restore(); }
   if (water && water.lakes.length && !img) {
     const lp = new Path2D();
-    for (const lake of water.lakes) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
+    for (const lake of water.lakes) if (!box || (lake.box[0] < box[2] && lake.box[2] > box[0] && lake.box[1] < box[3] && lake.box[3] > box[1])) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
     g.fillStyle = '#1f6cbd'; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
   }
   if (box) { g.restore(); sg.restore(); }
@@ -188,15 +199,21 @@ function paintLand(P, feats, box) {
 /* ---------- lakes and rivers: Natural Earth (public domain), the SPOT site's web/assets/map_water.json (tools/prepare_water.py) ----------
    Each lake and river keeps Natural Earth's suggested zoom (min). The globe shows only the largest (min 2) at zoom 1, those
    up to 2.1 from zoom 1.3, up to 3 from zoom 1.8 and up to 4.7 from zoom 2.8 (WATER_TIERS), so smaller ones join as you
-   zoom in. Rivers are hairlines at zoom 1 and thicken as you zoom in (riverK). Coordinates arrive as
+   zoom in. Rivers wait for closer views (riverA, WATER_TIERS river) and thicken as you zoom in (riverK). Coordinates arrive as
    whole-number steps: x0, y0, then the change to each next point, in 1/scale degrees. */
-const WATER_TIERS = [{min: 2, zoom: 0}, {min: 2.1, zoom: 1.3}, {min: 3, zoom: 1.8}, {min: 4.7, zoom: 2.8}];
-// river width (x the rank widths below, in px) by globe zoom: about half a pixel at zoom 1, full width from zoom 3.5
-const riverK = z => Math.max(0.5, Math.min(1, 0.5 + (z - 1) * 0.2));
+// river: the zoom from which that tier's rivers show. Rivers are left off the world and country views (riverA): they fade in
+// from 3x and the smaller ones join later
+const WATER_TIERS = [{min: 2, zoom: 0, river: 3}, {min: 2.1, zoom: 1.3, river: 3.4}, {min: 3, zoom: 1.8, river: 3.9}, {min: 4.7, zoom: 2.8, river: 4.6}];
+// river width (x the rank widths below, in px) by globe zoom: hairlines (about half a pixel) as they fade in at 3x, full width by
+// 6x and up to 1.6 times that by 10x, so they still read over municipal areas close up
+const riverK = z => 0.55 + 0.45 * Math.max(0, Math.min(1, (z - 3) / 3)) + 0.6 * Math.max(0, Math.min(1, (z - 6) / 4));
+// how much rivers show: none below 3x (world and country views), fading in to full by 4.5x
+const riverA = z => { const u = Math.max(0, Math.min(1, (z - 3) / 1.5)); return u * u * (3 - 2 * u); };
 function decodeWater(p) {
   const sc = p.scale, top = WATER_TIERS[WATER_TIERS.length - 1].min;
   const line = flat => { const out = []; let x = 0, y = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / sc, y / sc]); } return out; };
-  return {lakes: p.lakes.filter(r => r[0] <= top).map(([min, name, parts]) => ({min, name, polys: parts.map(rings => rings.map(line))})),
+  const boxOf = polys => { let w = 180, e = -180, s = 90, n = -90; for (const rings of polys) for (const [lo, la] of rings[0]) { if (lo < w) w = lo; if (lo > e) e = lo; if (la < s) s = la; if (la > n) n = la; } return [w, s, e, n]; };
+  return {lakes: p.lakes.filter(r => r[0] <= top).map(([min, name, parts]) => { const polys = parts.map(rings => rings.map(line)); return {min, name, polys, box: boxOf(polys)}; }),
     rivers: p.rivers.filter(r => r[0] <= top).map(([min, rank, name, parts]) => ({min, rank, name, lines: parts.map(line)}))};
 }
 
@@ -258,12 +275,25 @@ function mount(o) {
   // flames, smoke and litter stop growing on screen beyond o.spriteMax (deep zoom)
   const SPRMAX = o.spriteMax || Infinity;
   const caps = renderer.capabilities, TEXW = caps.maxTextureSize >= 4096 && Math.max(innerWidth, innerHeight) >= 700 ? 4096 : 2048;
-  let curFill = o.fill, water = null;
-  const paint = paintEarth(o.geo, TEXW, o.fill, null, null, look);
+  // lakes given as data (o.water) and the look (o.look) go into the first picture, so it is painted and sent to the graphics card
+  // once (each full repaint of the 4096 px picture and its upload stalled the globe for a moment as it started)
+  let curFill = o.fill, water = o.water && typeof o.water === 'object' && o.water.lakes && o.water.rivers ? decodeWater(o.water) : null;
+  const paint = paintEarth(o.geo, TEXW, o.fill, null, water, look);
   const mapTex = new T.CanvasTexture(paint.map), specTex = new T.CanvasTexture(paint.spec);
   mapTex.anisotropy = Math.min(8, caps.getMaxAnisotropy());
-  const earth = new T.Mesh(new T.SphereGeometry(1, 256, 128), new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22}));
+  const phongMat = new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22});
+  const earth = new T.Mesh(new T.SphereGeometry(1, 256, 128), phongMat);
   spin.add(earth);
+  // the sea's shine is a highlight on the whole globe; zoomed in it is barely seen, so it fades out from 2x to 3x and the land
+  // is then lit per vertex (Lambert), which costs far less on every pixel of a screen-filling globe
+  const lambMat = new T.MeshLambertMaterial({map: mapTex});
+  let specBase = 0x41607e;
+  function earthShine() {
+    const k = 1 - Math.max(0, Math.min(1, (zoom - 2) / 1));
+    phongMat.specular.setHex(specBase).multiplyScalar(k);
+    const m = k > 0 && specBase ? phongMat : lambMat;
+    if (earth.material !== m) { earth.material = m; need = Math.max(need, 2); }
+  }
   const VS = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
   const glowC = {value: new T.Vector3(0.32, 0.6, 1.0)}, rimC = {value: new T.Vector3(0.5, 0.75, 1.0)};
   const glow = new T.Mesh(new T.SphereGeometry(1.16, 64, 48), new T.ShaderMaterial({uniforms: {uC: glowC}, side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
@@ -357,9 +387,10 @@ function mount(o) {
     lists.forEach((list, k) => { const m = new T.Mesh(ribbons(list, RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); outSq(k).coarse = m; });
   }
   // detailed coasts and borders: o.outline is the folder of tools/prepare_globe_outline.py's squares (Natural Earth 1:10m, about
-  // 0.5 km; the coarse outline is simplified by about 13 km). From zoom OUT_Z the squares in view load, two at a time; each then draws
-  // its own lines instead of the coarse ones, and repaints its part of the texture, so coasts and borders meet the municipal areas
-  const OUT_Z = 1.5, outBase = o.outline ? o.outline.replace(/\/?$/, '/') : null;
+  // 0.5 km; the coarse outline is simplified by about 13 km, about a pixel below 2x). From zoom OUT_Z the squares in view load, two
+  // at a time; each then draws its own lines instead of the coarse ones, and repaints its part of the texture, so coasts and
+  // borders meet the municipal areas. Only that part goes to the graphics card (texPatch), not the whole 30 MB picture
+  const OUT_Z = 2, outBase = o.outline ? o.outline.replace(/\/?$/, '/') : null;
   let outIndex = null, outJobs = 0, outAt = -1e9;
   const outDetail = () => [...OUT.values()].filter(q => q.state === 'ready');
   function outlineTick(t) {
@@ -387,7 +418,24 @@ function mount(o) {
     q.parts = d.fill.map(([id, rings]) => [id, rings.map(dec)]);
     const m = new T.Mesh(ribbons(d.lines.map(l => ({pts: dec(l), w: 1})), RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m);
     q.detail = m; q.state = 'ready'; if (q.coarse) q.coarse.visible = false;
-    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); mapTex.needsUpdate = true; specTex.needsUpdate = true;
+    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); texPatch(q.box);
+  }
+  // send the part of the globe's picture inside box [w, s, e, n] to the graphics card (colour and shine), or the whole picture
+  // while it has not been sent yet. A whole 4096 px picture is 32 MB, and sending it stalled the globe each time a square landed
+  const patchCv = document.createElement('canvas'), patchTex = new T.Texture(patchCv), patchAt = new T.Vector2();
+  function texPatch(box) {
+    const w = TEXW, h = w / 2, X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
+    const x0 = Math.max(0, Math.floor(X(box[0]))), y0 = Math.max(0, Math.floor(Y(box[3]))), x1 = Math.min(w, Math.ceil(X(box[2]))), y1 = Math.min(h, Math.ceil(Y(box[1])));
+    if (x1 <= x0 || y1 <= y0) return;
+    for (const [tex, src] of [[mapTex, paint.map], [specTex, paint.spec]]) {
+      const pr = renderer.properties.get(tex);
+      if (!pr.__webglInit || pr.__version !== tex.version) { tex.needsUpdate = true; continue; }
+      patchCv.width = x1 - x0; patchCv.height = y1 - y0;
+      patchCv.getContext('2d').drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+      // the picture is sent upside down (flipY), so rows count from its bottom
+      renderer.copyTextureToTexture(patchAt.set(x0, tex.flipY ? h - y1 : y0), patchTex, tex);
+    }
+    need = Math.max(need, 2); kick();
   }
   // lakes and rivers (o.water): lakes painted into the texture with crisp shores like the coasts, rivers as thin light-blue
   // ribbons, wider for the big ones and thicker as you zoom in (riverK). Below 0.8 px a ribbon keeps 0.8 px and fades
@@ -421,31 +469,34 @@ function mount(o) {
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('aSide', new T.Float32BufferAttribute(SD, 3)); geo.setIndex(IX);
     return geo;
   }
-  function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom; }); }
+  function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom && (!w.river || riverA(zoom) > 0); }); }
   function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, outDetail()); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
   // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
-  function setLook(lk) {
+  // painted: the picture already has this look (mount's o.look), so only the lights, lines and glow follow it
+  function setLook(lk, painted) {
     look = lk || null; const L = look || {};
-    paintWater();
+    if (!painted) { paintWater(); TL.forEach(Ly => Ly.api.redraw()); } // lakes in the tile layers follow the look
     amb.intensity = L.ambient != null ? L.ambient : 0.5; sun.intensity = L.sun != null ? L.sun : 0.62;
-    earth.material.shininess = L.shine != null ? L.shine : 22; earth.material.specular.setHex(L.shine === 0 ? 0x000000 : 0x41607e);
+    phongMat.shininess = L.shine != null ? L.shine : 22; specBase = L.shine === 0 ? 0x000000 : 0x41607e; earthShine();
     const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkU.value.set(ink[0], ink[1], ink[2], ink[3]);
     const gc = L.glow || [0.32, 0.6, 1.0]; glowC.value.set(gc[0], gc[1], gc[2]); rimC.value.set(Math.min(1, gc[0] + 0.18), Math.min(1, gc[1] + 0.15), 1.0);
     need = 2; kick();
   }
-  function addWater(payload) {
-    if (water || !payload || !payload.lakes || !payload.rivers) return;
-    water = decodeWater(payload);
+  // payload: water.json's contents. Given to mount as data, its lakes were painted in with the first picture (painted)
+  function addWater(payload, painted) {
+    if (WM.length || !payload || !payload.lakes || !payload.rivers) return;
+    water = water || decodeWater(payload);
     WATER_TIERS.forEach((t, i) => {
       const lo = i ? WATER_TIERS[i - 1].min : -Infinity, inTier = x => x.min > lo && x.min <= t.min;
       const rivers = water.rivers.filter(inTier).flatMap(r => r.lines.map(pts => ({pts, w: r.rank <= 2 ? 1.25 : r.rank <= 4 ? 1 : 0.8})));
       const shores = water.lakes.filter(inTier).flatMap(l => l.polys.flatMap(rings => rings.map(pts => ({pts, w: 1}))));
-      for (const [list, mat, R] of [[rivers, rvMat, RR - 0.00005], [shores, olMat, RR]]) {
+      for (const [list, mat, R, river] of [[rivers, rvMat, RR - 0.00005, true], [shores, olMat, RR, false]]) {
         if (!list.length) continue;
-        const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: t.zoom});
+        const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: river ? t.river : t.zoom, river});
       }
     });
-    paintWater(); showWater(); need = 2; kick();
+    if (!painted) paintWater();
+    showWater(); lakesChanged(); need = 2; kick();
   }
 
   // flames: one crisp animated flame sprite per fire site. Every style is pre-drawn as a 16-frame loop in one atlas (rows = styles)
@@ -593,8 +644,9 @@ function mount(o) {
   // marker layers (facilities and the like): screen-sized sprites from a page-supplied atlas, faded at the limb, hidden on the far side
   const MVS = 'attribute float aOn; uniform float uSize; uniform float uDpr; uniform float uZk; uniform vec2 uOff; uniform vec2 uVP; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.2, f) * aOn; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk : 0.0; gl_Position = projectionMatrix * mv; gl_Position.xy += vec2(uOff.x, -uOff.y) / uVP * 2.0 * gl_Position.w; }';
   // upright drawings (facilities and the like): each stands on its site with its base at uAnc (cell units, y down), leans outward near the rim
-  // like the flames, and is drawn back to front so nearer drawings overlap farther ones; the point is big enough for the drawing turned about its base
-  const UVS = 'attribute float aOn; attribute vec2 aCell; uniform float uSize; uniform float uDpr; uniform float uZk; uniform float uQ; uniform float uAsp; uniform float uR; uniform float uLean; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.12, f) * aOn; vec4 c0 = projectionMatrix * mv; vec4 o = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)); vec2 d = c0.xy / c0.w - o.xy / o.w; d.x *= uAsp; float k = length(d) / uR; vAng = length(d) > 1e-5 ? clamp(atan(d.x, d.y), -1.1, 1.1) * smoothstep(0.45, 1.0, k) * uLean : 0.0; vCell = aCell; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk * 2.0 * uQ : 0.0; gl_Position = c0; }';
+  // like the flames, and is drawn back to front so nearer drawings overlap farther ones; the point is big enough for the drawing turned about its base.
+  // Each drawing may have its own scale (aSc) and screen offset (aOff, in the layer's sizes, y down, turned with the lean), so several can stand in a row.
+  const UVS = 'attribute float aOn; attribute vec2 aCell; attribute float aSc; attribute vec2 aOff; uniform float uSize; uniform float uDpr; uniform float uZk; uniform float uQ; uniform float uAsp; uniform float uR; uniform float uLean; uniform vec2 uVP; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.12, f) * aOn; vec4 c0 = projectionMatrix * mv; vec4 o = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)); vec2 d = c0.xy / c0.w - o.xy / o.w; d.x *= uAsp; float k = length(d) / uR; vAng = length(d) > 1e-5 ? clamp(atan(d.x, d.y), -1.1, 1.1) * smoothstep(0.45, 1.0, k) * uLean : 0.0; vCell = aCell; gl_PointSize = f > 0.0 && aOn > 0.0 ? uSize * uDpr * uZk * 2.0 * uQ * aSc : 0.0; float cs = cos(vAng), sn = sin(vAng); vec2 off = vec2(aOff.x * cs - aOff.y * sn, -aOff.x * sn - aOff.y * cs); gl_Position = c0; gl_Position.xy += off * uSize * uZk / uVP * 2.0 * c0.w; }';
   const DVS = 'attribute float aOn; attribute vec3 aCol; attribute float aSz; uniform float uDpr; uniform float uZk; uniform float uFade; varying float vA; varying vec3 vCol; varying float vPx; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float f = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); vA = smoothstep(0.0, 0.15, f) * aOn * uFade; vCol = aCol; vPx = aSz * uDpr * uZk + 2.0 * uDpr; gl_PointSize = f > 0.0 && aOn > 0.0 && uFade > 0.0 ? vPx : 0.0; gl_Position = projectionMatrix * mv; }';
   const DFS = 'uniform vec3 uEdge; uniform float uAl; uniform float uEs; varying float vA; varying vec3 vCol; varying float vPx; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float aa = 2.0 / vPx; if (d > 1.0) discard; float e = smoothstep(1.0 - 2.6 / vPx * 1.4 - aa, 1.0 - 2.6 / vPx * 1.4, d); gl_FragColor = vec4(mix(vCol, mix(uEdge, vCol * 0.42, uEs), e), (1.0 - smoothstep(1.0 - aa, 1.0, d)) * vA * mix(uAl, 1.0, e)); }';
   const UFS = 'uniform sampler2D uTex; uniform vec2 uGrid; uniform vec2 uAnc; uniform float uQ; varying float vA; varying float vAng; varying vec2 vCell; void main(){ vec2 q = (gl_PointCoord - 0.5) * 2.0 * uQ; float cs = cos(vAng), sn = sin(vAng); vec2 r = vec2(q.x * cs + q.y * sn, q.y * cs - q.x * sn) + uAnc; if (r.x < 0.0 || r.x > 1.0 || r.y < 0.0 || r.y > 1.0) discard; vec4 t = texture2D(uTex, vec2((vCell.x + r.x) / uGrid.x, 1.0 - (vCell.y + r.y) / uGrid.y)); if (t.a < 0.03) discard; gl_FragColor = vec4(t.rgb, t.a * vA); }';
@@ -604,6 +656,7 @@ function mount(o) {
   function markerTexture(canvas) { if (markTex) { markTex.image = canvas; markTex.needsUpdate = true; } else { markTex = new T.CanvasTexture(canvas); markTex.anisotropy = Math.min(4, caps.getMaxAnisotropy()); } MK.forEach(m => { m.mat.uniforms.uTex.value = markTex; }); need = 2; kick(); return markTex; }
   // def: {id, sites: [{lon, lat}], cell: [col, row, cols, rows], size, visible, zoomPow}; upright drawings add
   // upright: {grid: [cols, rows], cellOf(site, i) -> [col, row], anchor: [x, y], lean: 0-1, hit: [x0, y0, x1, y1]} (cell units, y down)
+  //   and optionally scale(site, i) -> size multiplier, offset(site, i) -> [x, y] screen offset in sizes (y down). Layers have remove().
   function addMarkers(def) {
     const n = def.sites.length, pos = new Float32Array(n * 3), onA = new Float32Array(n).fill(1), U = def.upright || null;
     const vs = def.sites.map((s, i) => { const v = ll(s.lon, s.lat); pos.set([v.x * 1.003, v.y * 1.003, v.z * 1.003], i * 3); return v; });
@@ -617,11 +670,13 @@ function mount(o) {
     }
     else if (U) {
       const anc = U.anchor || [0.5, 0.9], qd = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot(x - anc[0], y - anc[1])));
-      const cellA = new Float32Array(n * 2); def.sites.forEach((s, i) => { const c = U.cellOf ? U.cellOf(s, i) : [def.cell[0], def.cell[1]]; cellA[i * 2] = c[0]; cellA[i * 2 + 1] = c[1]; });
-      g.setAttribute('aCell', new T.BufferAttribute(cellA, 2));
+      const cellA = new Float32Array(n * 2), scA = new Float32Array(n).fill(1), offA = new Float32Array(n * 2);
+      def.sites.forEach((s, i) => { const c = U.cellOf ? U.cellOf(s, i) : [def.cell[0], def.cell[1]]; cellA[i * 2] = c[0]; cellA[i * 2 + 1] = c[1]; if (U.scale) scA[i] = U.scale(s, i); if (U.offset) { const f = U.offset(s, i); offA[i * 2] = f[0]; offA[i * 2 + 1] = f[1]; } });
+      g.setAttribute('aCell', new T.BufferAttribute(cellA, 2)); g.setAttribute('aSc', new T.BufferAttribute(scA, 1)); g.setAttribute('aOff', new T.BufferAttribute(offA, 2));
+      U.sc = scA; U.off = offA;
       order = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) order[i] = i; keys = new Float32Array(n);
       g.setIndex(new T.BufferAttribute(order, 1));
-      mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uGrid: {value: new T.Vector2(U.grid[0], U.grid[1])}, uAnc: {value: new T.Vector2(anc[0], anc[1])}, uQ: {value: qd}, uLean: {value: U.lean != null ? U.lean : 1}, uAsp: {value: W && H ? W / H : 1}, uR: {value: H ? rPx / (H / 2) : 1}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: UVS, fragmentShader: UFS});
+      mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uGrid: {value: new T.Vector2(U.grid[0], U.grid[1])}, uAnc: {value: new T.Vector2(anc[0], anc[1])}, uQ: {value: qd}, uLean: {value: U.lean != null ? U.lean : 1}, uAsp: {value: W && H ? W / H : 1}, uR: {value: H ? rPx / (H / 2) : 1}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}, uVP: {value: new T.Vector2(W || 1, H || 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: UVS, fragmentShader: UFS});
       U.anc = anc; U.hit = U.hit || [0.12, 0.15, 0.88, anc[1]]; U.lean = mat.uniforms.uLean.value;
     }
     else mat = new T.ShaderMaterial({uniforms: {uTex: {value: markTex}, uCell: {value: new T.Vector4(def.cell[0], def.cell[1], def.cell[2], def.cell[3])}, uSize: {value: def.size || 16}, uDpr: {value: dpr}, uZk: {value: mzk}, uOff: {value: new T.Vector2()}, uVP: {value: new T.Vector2(1, 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: MVS, fragmentShader: MFS});
@@ -641,6 +696,7 @@ function mount(o) {
     m.show = b => { m.visible = pts.visible = !!b; if (m.fade) m.fade(); if (!b && ring.visible && ringHit && ringHit.layer === m) highlight(null); need = 2; kick(); };
     m.style = (cell, size) => { if (cell && !U && !D) m.mat.uniforms.uCell.value.set(cell[0], cell[1], cell[2], cell[3]); if (size) { m.size = size; m.mat.uniforms.uSize.value = size; } if (ringHit && ringHit.layer === m) highlight(ringHit); need = 2; kick(); };
     m.filter = fn => { m.sites.forEach((s, i) => { onA[i] = fn(s, i) ? 1 : 0; }); oa.needsUpdate = true; need = 2; kick(); };
+    m.remove = () => { const k = MK.indexOf(m); if (k < 0) return; MK.splice(k, 1); if (ringHit && ringHit.layer === m) highlight(null); spin.remove(pts); g.dispose(); mat.dispose(); need = 2; kick(); };
     MK.push(m); need = 2; kick();
     return m;
   }
@@ -655,7 +711,7 @@ function mount(o) {
     ringHit = hit || null;
     if (!hit) { ring.visible = false; need = 2; kick(); return; }
     const v = hit.layer.vs[hit.i]; ringG.attributes.position.array.set([v.x * 1.003, v.y * 1.003, v.z * 1.003]); ringG.attributes.position.needsUpdate = true;
-    ringMat.uniforms.uSize.value = hit.layer.D ? hit.layer.pts.geometry.attributes.aSz.array[hit.i] * 1.25 + 10 : hit.layer.size * (hit.layer.U ? 1.08 : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
+    ringMat.uniforms.uSize.value = hit.layer.D ? hit.layer.pts.geometry.attributes.aSz.array[hit.i] * 1.25 + 10 : hit.layer.size * (hit.layer.U ? 1.08 * hit.layer.U.sc[hit.i] : 1.45); ringMat.uniforms.uZk.value = hit.layer.zk; ringMat.uniforms.uOff.value.set(0, 0); ring.visible = true; need = 2; kick();
   }
   // lean of an upright drawing at screen point (px, py): the same rule as the shader
   const leanAt = (m, px, py, c) => { const dx = px - c.x, dy = c.y - py, k = Math.hypot(dx, dy) / rPx; if (k < 1e-4) return 0; const s = Math.min(1, Math.max(0, (k - 0.45) / 0.55)); return Math.max(-1.1, Math.min(1.1, Math.atan2(dx, dy))) * s * s * (3 - 2 * s) * m.U.lean; };
@@ -673,7 +729,7 @@ function mount(o) {
     }
     if (ring.visible && ringHit && ringHit.layer.U) {
       const m = ringHit.layer, c = centre(); v3.copy(m.vs[ringHit.i]).multiplyScalar(1.003).applyMatrix4(spin.matrixWorld).project(camera);
-      const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H, a = leanAt(m, px, py, c), s = m.size * m.zk, ox = (0.5 - m.U.anc[0]) * s, oy = (0.5 - m.U.anc[1]) * s;
+      const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H, a = leanAt(m, px, py, c), S0 = m.size * m.zk, s = S0 * m.U.sc[ringHit.i], ox = (0.5 - m.U.anc[0]) * s + m.U.off[ringHit.i * 2] * S0, oy = (0.5 - m.U.anc[1]) * s + m.U.off[ringHit.i * 2 + 1] * S0;
       ringMat.uniforms.uOff.value.set(ox * Math.cos(a) - oy * Math.sin(a), ox * Math.sin(a) + oy * Math.cos(a));
     }
   }
@@ -694,9 +750,9 @@ function mount(o) {
         v3.project(camera);
         const px = (v3.x + 1) / 2 * W, py = (1 - v3.y) / 2 * H;
         if (m.U) {
-          const a = leanAt(m, px, py, c), cs = Math.cos(a), sn = Math.sin(a), dx = mx - px, dy = my - py;
-          const rx = (dx * cs + dy * sn) / s + m.U.anc[0], ry = (dy * cs - dx * sn) / s + m.U.anc[1], h = m.U.hit;
-          if (rx >= h[0] && rx <= h[2] && ry >= h[1] && ry <= h[3] + 0.04 && py > upY) { upY = py; up = {layer: m, i, site: m.sites[i], x: px, y: py}; }
+          const a = leanAt(m, px, py, c), cs = Math.cos(a), sn = Math.sin(a), ox = m.U.off[i * 2] * s, oy = m.U.off[i * 2 + 1] * s, bx = px + ox * cs - oy * sn, by = py + ox * sn + oy * cs, si = s * m.U.sc[i], dx = mx - bx, dy = my - by;
+          const rx = (dx * cs + dy * sn) / si + m.U.anc[0], ry = (dy * cs - dx * sn) / si + m.U.anc[1], h = m.U.hit;
+          if (rx >= h[0] && rx <= h[2] && ry >= h[1] && ry <= h[3] + 0.04 && by > upY) { upY = by; up = {layer: m, i, site: m.sites[i], x: bx, y: by}; }
           continue;
         }
         const d = Math.hypot(px - mx, py - my), r = dsz ? Math.max(7, dsz[i] * m.zk / 2 + 3) : rad;
@@ -711,7 +767,7 @@ function mount(o) {
   // picks the coarsest level whose texels are about one screen pixel (coarser near the rim), keeps the nearest loaded
   // coarser square showing while finer ones load, and loads only inside its bounds, above its minZoom and once a pinch
   // has settled. Few squares are kept (fewer on touch screens), and their pixels are dropped once on the graphics card.
-  // def: {id, bounds: [w, s, e, n], minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
+  // def: {id, bounds: [w, s, e, n], water (false keeps the layer over lakes), minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
   //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
   //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
   //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity}
@@ -739,7 +795,7 @@ function mount(o) {
     tP.project(camera); return {x: (tP.x + 1) / 2 * W, y: (1 - tP.y) / 2 * H};
   }
   function tileMesh(Ly, z, x, y) {
-    const n = 2 ** z, seg = Math.max(4, Math.min(96, Math.ceil(360 / n / 0.75))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
+    const n = 2 ** z, seg = Math.max(4, Math.min(64, Math.ceil(360 / n / 1.5))), w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180;
     const yN = Math.PI * (1 - 2 * y / n), yS = Math.PI * (1 - 2 * (y + 1) / n), m = seg + 1;
     const P = new Float32Array(m * m * 3), N = new Float32Array(m * m * 3), UV = new Float32Array(m * m * 2), IX = [];
     for (let j = 0, k = 0; j <= seg; j++) {
@@ -752,6 +808,57 @@ function mount(o) {
     const mesh = new T.Mesh(g, mat); mesh.renderOrder = 1.5 + z * 0.001; mesh.visible = false; mesh.frustumCulled = false; spin.add(mesh);
     return mesh;
   }
+  // lakes stay on top: municipal areas often run across lakes (nobody lives there), so each square's lakes (the same Natural
+  // Earth lakes as the globe's texture and shores) take the place of its painted pixels there, in the lake colour (lakeRGB),
+  // mostly solid so the shore stays crisp when the globe's own picture is blurred by zooming in.
+  // A layer can keep its lakes with def.water: false. The mask is drawn once per square and kept with it.
+  const lakeCv = document.createElement('canvas'); lakeCv.width = lakeCv.height = 512;
+  const LAKE_RGB = [0x1f, 0x6c, 0xbd], LAKE_A = 0.8; // paintLand's lake blue
+  // the lake colour: look.lake ([r, g, b]) if given, the open sea's colour in a satellite or night picture (a little bluer),
+  // else paintLand's blue
+  function lakeRGB() {
+    if (!look) return LAKE_RGB;
+    if (look.lake) return look.lake;
+    if (!look.image) return LAKE_RGB;
+    try { // mid-Pacific, 160-150 W and 5 S-5 N, averaged
+      const im = look.image, iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, c = document.createElement('canvas');
+      c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(im, iw * 20 / 360, ih * 85 / 180, iw * 10 / 360, ih * 10 / 180, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data, sum = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+      look.lake = sum.map((v, k) => v / 64 * 0.65 + LAKE_RGB[k] * 0.35 | 0); // a little bluer, so a lake reads as water
+    } catch (e) { look.lake = LAKE_RGB; }
+    return look.lake;
+  }
+  let lakeBoxes = null;
+  function lakeMask(z, x, y, size) {
+    if (!water || S.water === false || !water.lakes.length) return null;
+    if (!lakeBoxes) lakeBoxes = water.lakes.flatMap(l => l.polys.map(rings => { let w = 180, e = -180, s = 90, n = -90; rings[0].forEach(([lo, la]) => { if (lo < w) w = lo; if (lo > e) e = lo; if (la < s) s = la; if (la > n) n = la; }); return {box: [w, s, e, n], rings}; }));
+    const k = 2 ** z, w = x / k * 360 - 180, e = (x + 1) / k * 360 - 180, la1 = tileLat(y, k), la0 = tileLat(y + 1, k);
+    const hit = lakeBoxes.filter(l => l.box[0] < e && l.box[2] > w && l.box[1] < la1 && l.box[3] > la0);
+    if (!hit.length) return null;
+    const yN = Math.PI * (1 - 2 * y / k), yS = Math.PI * (1 - 2 * (y + 1) / k);
+    if (lakeCv.width !== size) lakeCv.width = lakeCv.height = size;
+    const g = lakeCv.getContext('2d'), p = new Path2D(), X = lo => (lo - w) / (e - w) * size, Y = la => (yN - mercY(la)) / (yN - yS) * size;
+    g.clearRect(0, 0, size, size);
+    for (const l of hit) for (const ring of l.rings) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
+    g.fillStyle = '#000'; g.fill(p, 'evenodd');
+    const d = g.getImageData(0, 0, size, size).data, m = new Uint8Array(size * size);
+    let any = false; for (let i = 0; i < m.length; i++) if ((m[i] = d[i * 4 + 3])) any = true;
+    return any ? m : null;
+  }
+  function lakeCut(rec, img) {
+    if (rec.Ly.def.water === false || !img || !img.data || img.width !== img.height) return img;
+    if (rec.lake === undefined) rec.lake = lakeMask(rec.z, rec.x, rec.y, img.width);
+    const m = rec.lake; if (!m) return img;
+    const px = img.data, rgb = lakeRGB();
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) {
+      if (!m[i]) continue;
+      const k = m[i] / 255, a = px[j + 3] / 255 * (1 - k), b = LAKE_A * k, t = a + b;
+      for (let c = 0; c < 3; c++) px[j + c] = (px[j + c] * a + rgb[c] * b) / t + 0.5 | 0;
+      px[j + 3] = t * 255 + 0.5 | 0;
+    }
+    return img;
+  }
+  function lakesChanged() { lakeBoxes = null; TREC.forEach(r => { r.lake = undefined; }); TL.forEach(Ly => Ly.api.redraw()); }
   // the page's painted pixels as a texture on the tile (its pixels are let go once they are on the graphics card)
   function tileImage(rec, img) {
     let tex = rec.mesh.material.map;
@@ -774,7 +881,7 @@ function mount(o) {
     Promise.resolve().then(() => Ly.def.load(rec.z, rec.x, rec.y, ctl.signal)).then(data => {
       if (rec.seq !== seq || Ly.gone) return;
       if (data == null) { rec.state = 'empty'; return; }
-      rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, Ly.def.paint(data)); rec.state = 'ready';
+      rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, lakeCut(rec, Ly.def.paint(data))); rec.state = 'ready';
     }).catch(e => { if (rec.seq !== seq) return; rec.state = ctl.signal.aborted || (e && e.name === 'AbortError') ? 'idle' : 'error'; rec.retry = performance.now() + 5000; })
       .finally(() => { tJobs--; if (rec.ctl === ctl) rec.ctl = null; tDirty = true; need = Math.max(need, 2); kick(); });
   }
@@ -862,7 +969,7 @@ function mount(o) {
       get visible() { return Ly.visible; },
       opacity(a) { Ly.opacity = a; tDirty = true; need = 2; kick(); },
       // repaint the loaded squares (all, or those filter(data) picks), for new colours or a new selection
-      redraw(filter) { recs().forEach(r => { if (r.state === 'ready' && (!filter || filter(r.data))) tileImage(r, def.paint(r.data)); }); need = 2; kick(); },
+      redraw(filter) { recs().forEach(r => { if (r.state === 'ready' && (!filter || filter(r.data))) tileImage(r, lakeCut(r, def.paint(r.data))); }); need = 2; kick(); },
       remove() { Ly.gone = true; recs().forEach(tileDrop); TL.splice(TL.indexOf(Ly), 1); need = 2; kick(); },
       stats() { const s = {}; recs().forEach(r => { s[r.state] = (s[r.state] || 0) + 1; }); s.shown = Ly.shown.length; s.levels = [...new Set(Ly.shown.map(r => r.z))].sort((a, b) => a - b); return s; }
     };
@@ -882,6 +989,8 @@ function mount(o) {
         if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1 && (!best || r.z > best.r.z)) best = {r, fx, fy};
       }
       if (!best) continue;
+      const m = best.r.lake; // a lake cut out of the square picks nothing there
+      if (m) { const s = Math.sqrt(m.length) | 0; if (m[Math.min(s - 1, best.fy * s | 0) * s + Math.min(s - 1, best.fx * s | 0)] > 127) continue; }
       const hit = Ly.def.pick(best.r.data, best.fx, best.fy);
       if (hit) return {layer: Ly.api, hit, lon: h.lon, lat: h.lat};
     }
@@ -917,30 +1026,43 @@ function mount(o) {
     const lineK = Math.max(rPx, 0.8 * H / (2 * tanC) / (camera.position.z - 1));
     // country lines widen from about 1.1 to 2.6 px as you zoom in, so they stand out from municipal borders
     olMat.uniforms.uHW.value = (0.55 + 0.75 * Math.max(0, Math.min(1, (zoom - 1.5) / 2.5))) / lineK;
-    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = 0.9 * Math.min(1, k / 0.8); } showWater();
+    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = riverA(zoom) * Math.min(1, 0.9 * k / 0.8); } showWater();
+    // the glow and the rim show only at the globe's edge: once the globe fills the view, skip them (two passes over every pixel)
+    const edge = Math.max(Math.hypot(pl.cx, pl.cy), Math.hypot(W - pl.cx, pl.cy), Math.hypot(pl.cx, H - pl.cy), Math.hypot(W - pl.cx, H - pl.cy)) > rPx * 0.995;
+    glow.visible = rim.visible = edge;
+    earthShine();
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
-    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(Math.min(zoom, m.zmax), m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); } else if (m.D) m.fade(); else u.uVP.value.set(W, H); });
+    MK.forEach(m => { const u = m.mat.uniforms; m.zk = Math.pow(Math.min(zoom, m.zmax), m.zp); u.uDpr.value = dpr; u.uZk.value = m.zk; if (m.U) { u.uAsp.value = W / H; u.uR.value = rPx / (H / 2); u.uVP.value.set(W, H); } else if (m.D) m.fade(); else u.uVP.value.set(W, H); });
     ringMat.uniforms.uDpr.value = dpr; ringMat.uniforms.uZk.value = ringHit ? ringHit.layer.zk : zk; ringMat.uniforms.uVP.value.set(W, H);
     need = 2; kick();
   }
-  // orientation is a quaternion, so a drag can turn the globe any way; natural turning is a fixed tilt plus a spin about the poles
-  const PHI0 = 0.3, Q = new T.Quaternion(), qa = new T.Quaternion(), qb = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1), axis = new T.Vector3();
-  let mode = 'natural', free = null, back = null;
+  // orientation is a quaternion; natural turning is a fixed tilt plus a spin about the poles. A drag keeps north up (turnUp)
+  const PHI0 = 0.3, Q = new T.Quaternion(), qa = new T.Quaternion(), qb = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0);
+  let mode = 'natural', free = null, back = null, zGoal = null;
   const natural = (th, out) => out.setFromAxisAngle(AX, PHI0).multiply(qb.setFromAxisAngle(AY, th));
   const cruise = () => OMEGA * (S.amount === 'calm' ? 0.75 : 1) / Math.max(1, zoom);
-  function turn(ax, ay, ang) { axis.set(ax, ay, 0); const l = axis.length(); if (l < 1e-9 || !ang) return; axis.divideScalar(l); Q.premultiply(qa.setFromAxisAngle(axis, ang)).normalize(); }
+  // turn by a drag of (dx, dy) screen px, keeping north up: across spins the globe about its poles, up and down tilts it towards
+  // a pole, never beyond LMAX, so it never ends up at an angle. (A free trackball let circling drags and twists roll it sideways.)
+  const LMAX = 82 * D2R, nY = new T.Vector3();
+  function turnUp(dx, dy) {
+    if (dx) Q.multiply(qa.setFromAxisAngle(AY, dx / rPx));
+    if (dy) Q.premultiply(qa.setFromAxisAngle(AX, dy / rPx));
+    nY.set(0, 1, 0).applyQuaternion(Q); const lat = Math.atan2(nY.z, nY.y);
+    if (Math.abs(lat) > LMAX) Q.premultiply(qa.setFromAxisAngle(AX, Math.sign(lat) * LMAX - lat));
+    Q.normalize();
+  }
   natural(theta, Q);
   const goFree = () => { if (mode === 'natural') { mode = 'free'; if (on.free) on.free(true); } };
   function resetTurning() {
     const vL = new T.Vector3(0, 0, 1).applyQuaternion(Q.clone().conjugate()), th = -Math.atan2(vL.x, vL.z);
-    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1: natural(th, new T.Quaternion()), th, z0: zoom, z1: 1}; free = null; hold = false; if (on.free) on.free(false); need = 2; kick();
+    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1: natural(th, new T.Quaternion()), th, z0: zoom, z1: 1}; free = null; zGoal = null; hold = false; if (on.free) on.free(false); need = 2; kick();
   }
   // turn to face a place (and zoom), then hold still there
   function flyTo(lon, lat, z) {
     const ph = (lon + 180) * D2R, q1 = new T.Quaternion().setFromAxisAngle(AX, lat * D2R).multiply(new T.Quaternion().setFromAxisAngle(AY, Math.PI / 2 - ph));
-    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1, th: null, z0: zoom, z1: z != null ? Math.max(ZMIN, Math.min(ZMAX, z)) : zoom, hold: true}; free = null; goFree(); need = 2; kick();
+    back = {u: reduce ? 1 : 0, q0: Q.clone(), q1, th: null, z0: zoom, z1: z != null ? Math.max(ZMIN, Math.min(ZMAX, z)) : zoom, hold: true}; free = null; zGoal = null; goFree(); need = 2; kick();
   }
   function facing(c) { return v3.copy(c.n).applyQuaternion(Q).z; }
   function updateCols(dt, live) {
@@ -994,9 +1116,12 @@ function mount(o) {
   const pts = new Map(); let gest = null;
   const two = () => { const [a, b] = [...pts.values()]; return {mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x)}; };
   const setZoom = z => { z = Math.max(ZMIN, Math.min(ZMAX, z)); if (z !== zoom) { zoom = z; goFree(); place(); if (on.zoom) on.zoom(zoom); } };
+  // ease to zoom x f (the wheel, the zoom buttons), never more than 1.6x ahead of the zoom on screen, so a burst of wheel
+  // events (some mice send several per click) cannot throw the view from the whole earth to a single town
+  const zoomSmooth = f => { if (reduce) { setZoom(zoom * f); return; } const g = Math.max(zoom / 1.6, Math.min(zoom * 1.6, (zGoal || zoom) * f)); zGoal = Math.max(ZMIN, Math.min(ZMAX, g)); back = null; need = 2; kick(); };
   cv.addEventListener('pointerdown', e => {
     pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    back = null;
+    back = null; free = null;
     if (pts.size === 1) drag = {x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, vx: 0, vy: 0, tx: 0, ty: 0};
     else if (pts.size === 2) { gest = two(); if (drag) drag.moved = 99; }
     if (on.hover) on.hover(null);
@@ -1011,25 +1136,23 @@ function mount(o) {
       return;
     }
     q.x = e.clientX; q.y = e.clientY;
-    // two fingers: move together to turn, twist to reorientate, pinch to zoom
+    // two fingers: move together to turn, pinch to zoom (a twist no longer turns it sideways: north stays up)
     if (gest && pts.size >= 2) {
-      const g = two(), dx = g.mx - gest.mx, dy = g.my - gest.my;
-      let da = g.ang - gest.ang; if (da > Math.PI) da -= TAU; else if (da < -Math.PI) da += TAU;
-      turn(dy, dx, Math.hypot(dx, dy) / rPx);
-      if (da) Q.premultiply(qa.setFromAxisAngle(AZ, -da)).normalize();
-      if (gest.d > 12 && g.d > 12) setZoom(zoom * g.d / gest.d);
-      gest = g; goFree(); hold = false; need = 2; kick(); return;
+      const g = two();
+      turnUp(g.mx - gest.mx, g.my - gest.my);
+      if (gest.d > 12 && g.d > 12) { zGoal = null; setZoom(zoom * g.d / gest.d); }
+      gest = g; goFree(); hold = true; need = 2; kick(); return;
     }
     if (!drag) return;
     const now = performance.now(), dx = e.clientX - drag.x, dy = e.clientY - drag.y, ms = Math.max(8, now - drag.t);
     drag.x = e.clientX; drag.y = e.clientY; drag.t = now; drag.tx += dx; drag.ty += dy; drag.moved += Math.abs(dx) + Math.abs(dy);
     const k = Math.min(1, ms / 60); drag.vx += (dx / ms * 1000 - drag.vx) * k; drag.vy += (dy / ms * 1000 - drag.vy) * k;
     if (drag.moved < 6) return;
-    goFree(); hold = false;
-    turn(dy, dx, Math.hypot(dx, dy) / rPx);
+    goFree(); hold = true;
+    turnUp(dx, dy);
     need = 2; kick();
   });
-  // let go: keep turning the way it was dragged, easing to the normal speed
+  // let go: a flick glides on and slows to a stop; then the globe holds still where it was left (Reset view sets it turning again)
   const end = e => {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
@@ -1037,26 +1160,32 @@ function mount(o) {
       if (pts.size >= 2) { gest = two(); return; }
       gest = null;
       if (pts.size === 1) { const [q] = [...pts.values()]; drag = {x: q.x, y: q.y, t: performance.now(), moved: 99, vx: 0, vy: 0, tx: 0, ty: 0}; }
-      else { drag = null; if (!free && !hold) free = {x: 0, y: -1, w: cruise()}; }
+      else drag = null;
       need = 2; kick(); return;
     }
     if (!drag || pts.size) return;
     if (drag.moved < 6) { if (e.type === 'pointerup') tap(e); }
     else {
-      const sp = performance.now() - drag.t > 120 ? 0 : Math.hypot(drag.vx, drag.vy), fx = sp > 30 ? drag.vy : drag.ty, fy = sp > 30 ? drag.vx : drag.tx;
-      free = Math.abs(fx) + Math.abs(fy) > 0.5 ? {x: fx, y: fy, w: Math.min(3, Math.max(sp / rPx, cruise()))} : free || {x: 0, y: -1, w: cruise()};
+      const sp = performance.now() - drag.t > 120 ? 0 : Math.hypot(drag.vx, drag.vy), k = Math.min(1, 2000 / Math.max(1, sp));
+      hold = true; free = sp > 40 && !reduce ? {vx: drag.vx * k, vy: drag.vy * k} : null;
     }
     drag = null; need = 2; kick();
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('pointerleave', () => { if (on.hover && !pts.size) on.hover(null); });
   // wheel: a trackpad pinch arrives as ctrl+wheel; a plain wheel zooms only when the page asks for it (so it can still scroll)
-  cv.addEventListener('wheel', e => { if (!e.ctrlKey && WHEEL !== 'always') return; e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); need = 2; kick(); }, {passive: false});
+  // A wheel click reports about 100 px in most browsers, 3 lines in Firefox, and far more with some mice and settings: each
+  // event counts as at most one click (about 1.2x), a trackpad's small steps as themselves
+  cv.addEventListener('wheel', e => {
+    if (!e.ctrlKey && WHEEL !== 'always') return; e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1), lim = e.ctrlKey ? 25 : 100;
+    zoomSmooth(Math.exp(-Math.max(-lim, Math.min(lim, px)) * (e.ctrlKey ? 0.01 : 0.0018)));
+  }, {passive: false});
   if (o.keys !== false) cv.addEventListener('keydown', e => {
     const st = 0.09 / Math.max(1, zoom), K = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[e.key];
-    if (K) { e.preventDefault(); back = null; goFree(); hold = true; free = null; turn(K[0], K[1], st); need = 2; kick(); }
-    else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(zoom * 1.25); }
-    else if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(zoom / 1.25); }
+    if (K) { e.preventDefault(); back = null; goFree(); hold = true; free = null; turnUp(K[1] * st * rPx, K[0] * st * rPx); need = 2; kick(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomSmooth(1.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomSmooth(1 / 1.25); }
   });
 
   // kick() from inside a frame (place() on a zoom step or a resolution step-down) must not start a second loop:
@@ -1075,7 +1204,8 @@ function mount(o) {
       if (back.u >= 1) { if (back.hold) { hold = true; } else { theta = back.th; mode = 'natural'; } back = null; }
     }
     else if (mode === 'natural') { if (run) theta -= cruise() * dt; natural(theta, Q); }
-    else if (run && free) { free.w += (cruise() - free.w) * (1 - Math.exp(-dt / 1.2)); turn(free.x, free.y, free.w * dt); }
+    else if (free && !drag) { turnUp(free.vx * dt, free.vy * dt); const k = Math.exp(-dt / 0.32); free.vx *= k; free.vy *= k; if (Math.hypot(free.vx, free.vy) < 6) free = null; }
+    if (zGoal != null && !back) { const r = zGoal / zoom; if (Math.abs(r - 1) < 0.002) { setZoom(zGoal); zGoal = null; } else setZoom(zoom * Math.pow(r, 1 - Math.exp(-dt / 0.09))); }
     spin.quaternion.copy(Q);
     if (frames === 3) cols.forEach(c => { const f = facing(c); c.wait = f > 0.22 ? 0.2 + (1 - f) * 1.6 : 0; });
     updateCols(dt, live || reduce);
@@ -1092,10 +1222,10 @@ function mount(o) {
     readout(t);
     if (on.frame) on.frame(t);
     // keep frames smooth: step the resolution down if draws are slow
-    if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 34 && dpr > 1.5) { dpr = 1.5; resize(); } } }
+    if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 24 && dpr > 1.5) { dpr = 1.5; resize(); } } }
     if (need > 0) need--;
     inFrame = false;
-    if (!raf && inView && !document.hidden && (!paused || drag || back || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
+    if (!raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
   }
   function project(v, lift) {
     v3.copy(v).multiplyScalar(lift || 1.012).applyMatrix4(spin.matrixWorld);
@@ -1115,15 +1245,17 @@ function mount(o) {
   new IntersectionObserver(es => { inView = es[0].isIntersecting; kick(); }, {threshold: 0.02}).observe(o.observe || stage);
   document.addEventListener('visibilitychange', kick);
   const ro = new ResizeObserver(resize); ro.observe(stage);
+  if (look) setLook(look, true);
   resize();
   if (on.ready) on.ready();
-  if (o.water) (typeof o.water === 'string' ? fetch(o.water).then(r => r.ok ? r.json() : null) : Promise.resolve(o.water)).then(addWater).catch(() => {});
+  if (o.water && typeof o.water === 'object') addWater(o.water, true);
+  else if (o.water) fetch(o.water).then(r => r.ok ? r.json() : null).then(p => addWater(p)).catch(() => {});
 
   return {
     T, scene, spin, camera, renderer, ll, cols, byId,
     // call after changing o.settings: 'fire', 'fstyle', 'smoke', 'litter', 'amount' or 'water'
     refresh(k) {
-      if (k === 'water') { paintWater(); showWater(); }
+      if (k === 'water') { paintWater(); showWater(); lakesChanged(); }
       if (k === 'fire' && !S.fire) SMOKE.list.length = 0;
       if (k === 'fstyle') setFireStyle();
       if (k === 'smoke') { SMOKE.list.length = 0; setSmokeStyle(); }
@@ -1134,7 +1266,7 @@ function mount(o) {
     get paused() { return paused; },
     get zoom() { return zoom; },
     get turning() { return mode !== 'natural' || !!back; },
-    resetTurning, flyTo, select, setZoom, zoomBy: f => setZoom(zoom * f), kick, relayout: place,
+    resetTurning, flyTo, select, setZoom, zoomBy: f => zoomSmooth(f), kick, relayout: place,
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
     repaint(fill) { curFill = fill; paintWater(); need = 2; kick(); },
     setLook,

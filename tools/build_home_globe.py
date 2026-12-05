@@ -67,7 +67,7 @@ assert body.index('<header class="mast gut">') < body.index('<div class="review 
 body = rep(body, '<details class="opts" id="opts" open>', '<details class="opts" id="opts">')
 # zoom buttons, and municipal borders once zoomed in
 body = rep(body, '<p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Select a country to hold it.</span><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>',
-           '<p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Zoom in for municipal borders. Select a country or municipality to hold it.</span><button type="button" class="ghost zb" id="g-zout" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" class="ghost zb" id="g-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>')
+           '<p class="hint"><span>Drag to turn it; it stays where you leave it. Pinch, or use &minus; and +, to zoom in for municipal borders. Select a country or municipality for its figures.</span><button type="button" class="ghost zb" id="g-zout" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" class="ghost zb" id="g-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>')
 notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]
 body = body.replace(notes, '''<section class="notes gut" aria-label="About this trial page">
   <div class="notes-in">
@@ -85,7 +85,7 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
     </div>
     <div>
       <h3>iPad and phones</h3>
-      <p>Touch screens draw at a lower resolution, and the globe steps down further if frames slow. Everything stops when it is off screen. A swipe on the globe turns it rather than scrolling the page; two fingers move it, twist it and pinch to zoom. Reset turning brings back its natural spin. With reduced motion turned on, the globe and flow are still pictures.</p>
+      <p>Touch screens draw at a lower resolution, and the globe steps down further if frames slow. Everything stops when it is off screen. A swipe on the globe turns it rather than scrolling the page; two fingers move it and pinch to zoom. North stays up, and once you let go the globe stays where you left it; Reset turning brings back its natural spin. With reduced motion turned on, the globe and flow are still pictures.</p>
       <h3>To decide</h3>
       <p>The globe or the current 3D skyline for the homepage; which fire and smoke look to keep; Calm or Lively; and whether litter should drift on other pages too. Tell Ed what you think.</p>
     </div>
@@ -107,6 +107,8 @@ html = '''<!doctype html>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
+<script src="/static/globe-aliens.js" defer></script>
+<script src="/static/globe-standoff.js" defer></script>
 <script src="/static/home-globe.js" defer></script>
 </head>
 <body>
@@ -158,5 +160,10 @@ assert 'onrender.com' not in js and "'countries.json'" not in js and "'national.
 
 (REPO / 'web' / 'home-globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'home-globe.css').write_text(css, encoding='utf-8')
+# 5 Dec 2026: the lakes load with the data, so the globe's first picture is painted once with them (globe-core.js, o.water as data)
+js = rep(js, "const fontsReady = (document.fonts", "let WATER_DATA = null;\nconst fontsReady = (document.fonts")
+js = rep(js, "Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em')]).then(([geo, em, burned, debris]) => {\n",
+         "const WATER = api('/static/assets/map_water.json').catch(() => null);\nPromise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em'), WATER]).then(([geo, em, burned, debris, water]) => {\n  WATER_DATA = water;\n")
+js = rep(js, "water: '/static/assets/map_water.json', outline:", "water: WATER_DATA || '/static/assets/map_water.json', outline:")
 (REPO / 'web' / 'home-globe.js').write_text(js, encoding='utf-8')
 print('ok', len(html), len(css), len(js))

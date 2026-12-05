@@ -28,9 +28,10 @@
       el: () => q('#map-stage'),
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: () => caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0])),
-        q('#map-resolution')?.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
+        q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
+        q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.INTERMEDIATE ? window.SPOTCatalog.INTERMEDIATE_NOTE : '',
         (q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'Country boundaries, lakes and rivers' : 'Country boundaries') +
-          ': Natural Earth' + (q('#map-resolution')?.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
+          ': Natural Earth' + (q('#map-resolution')?.dataset.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray',
       csv: mapCSV,
     },
@@ -105,7 +106,7 @@
   }
   // The map's values for the level shown, from the release, at full precision.
   async function mapCSV() {
-    const C = window.SPOTCatalog, level = q('#map-resolution')?.value || 'national';
+    const C = window.SPOTCatalog, level = q('#map-resolution')?.dataset.value || 'national';
     if (level === 'municipal') {
       // one country's municipalities: the release extract, through the download form when it is on
       const country = q('#map-place')?.value;
@@ -117,6 +118,8 @@
     if (!from) throw Error('no metric');
     const params = {level, family: from.family, metric: from.id};
     if (level === 'regional') params.scheme = q('#map-grouping').value;
+    // As drawn: countries with no UN intermediate region take their subregion.
+    if (level === 'regional' && params.scheme === C.INTERMEDIATE) params.fill = 'subregion';
     const response = await fetch('/api/values?' + new URLSearchParams(params), {headers: {Accept: 'application/json'}});
     if (!response.ok) throw Error('values');
     const data = await response.json(), unit = C.unitLabel(spec);

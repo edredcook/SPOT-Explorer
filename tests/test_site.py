@@ -216,6 +216,20 @@ class PageTests(unittest.TestCase):
         self.assertEqual(html.count('class="site-foot"'), 4)  # home, profile, relationships, data
         self.assertIn('data-app-foot', html)
 
+    def test_maps_tab_has_a_detail_switch_beside_the_trail_and_a_go_to_menu(self):
+        # Detail (what the colours show) is a three-way switch above the map,
+        # beside the trail; Go to moves the map. The old Level menu is gone.
+        html = APP.test_client().get('/').get_data(as_text=True)
+        import re
+        bar = re.search(r'<div class="map-where-bar">(.*?)</nav>', html, re.S)
+        self.assertIsNotNone(bar)
+        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'national', 'municipal'])
+        self.assertIn('id="map-breadcrumb"', bar.group(1))
+        self.assertIn('<label for="map-place">Go to</label>', html)
+        self.assertIn('id="map-prompt"', html)
+        self.assertNotIn('<select id="map-resolution">', html)
+        self.assertNotIn('Country / territory</label>', html)
+
     def test_credits_page_names_the_illustrator_and_loads_its_assets(self):
         client = APP.test_client()
         response = client.get('/credits')
@@ -331,8 +345,7 @@ class HomeTests(unittest.TestCase):
         self.assertIn("max: 10, wheel: 'pinch'", page)
 
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
-        # /globe: fires, litter, municipalities and illustrative facility layers on a
-        # globe. Same-origin scripts only, the release's own values from the API, and
+        # /globe: fires, litter and municipalities on a globe (facility symbols shelved, 5 Dec 2026). Same-origin scripts only, the release's own values from the API, and
         # reachable from the main navigation, the home cards and the credits page.
         client = APP.test_client()
         response = client.get('/globe')
@@ -345,11 +358,12 @@ class HomeTests(unittest.TestCase):
             self.assertIn(asset, assets)
         self.assertNotIn('<script>', html)
         self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
-        self.assertIn('data-art-credit="Litter and facility illustrations"', html)
+        self.assertIn('data-art-credit="Litter illustrations"', html)
         self.assertIn('<a href="/globe" aria-current="page">Globe</a>', html)
-        # the facility sites are samples, and say so
-        self.assertIn('Illustrative samples', html)
-        self.assertIn('not real facilities', html)
+        # the facility symbols are shelved (Ed, 5 Dec 2026): no panel, script or drawings, but the code stays, switched off
+        self.assertNotIn('Waste facilities', html)
+        self.assertNotIn('Fig. 1', html)
+        self.assertNotIn('sample', html.lower())
         for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'panel', 'mfind', 'o-muni', 'goto', 'card', 'burst'):
             self.assertIn(f'id="{ident}"', html)
         # the site masthead comes first; the globe's display controls sit in its layer panel below it
@@ -357,18 +371,37 @@ class HomeTests(unittest.TestCase):
         self.assertTrue(body.startswith('<header class="mast'), body[:80])
         self.assertNotIn('class="review', html)
         panel = re.search(r'<aside class="panel".*?</aside>', html, re.S).group(0)
-        for control in ('data-k="look"', 'id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="amount"', 'data-k="mstyle"'):
+        for control in ('data-k="look"', 'id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="amount"'):
             self.assertIn(control, panel)
         self.assertIn('class="trial-link" href="/home-globe"', html)
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
-                     '/static/assets/globe/facility-drawings.png', '/static/assets/globe/sample-sites.json',
+                     '/static/assets/globe/facility-drawings.png',
                      '/static/assets/globe/looks/relief.jpg', '/static/assets/globe/looks/sea.jpg',
                      '/static/assets/globe/looks/satellite.jpg', '/static/assets/globe/looks/night.jpg'):
             self.assertIn(path, page)
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertIn("look: 'relief'", page)
         self.assertIn('/api/municipal/globe?country=', page)
+        # facility symbols, shelved: their script is not loaded and the page keeps them off (FACILITIES in the build script)
+        self.assertNotIn('/static/globe-facilities.js', assets)
+        self.assertIn('const FACILITIES = false;', page)
+        self.assertIn("if (FACILITIES) ART.src = '/static/assets/globe/facility-drawings.png';", page)
+        self.assertIn('if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS', page)
+        # fires and litter start off here (the trial homepage keeps them on)
+        self.assertIn("const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false,", page)
+        self.assertIn('<input type="checkbox" id="o-fire">', html)
+        self.assertIn('<input type="checkbox" id="o-litter">', html)
+        self.assertIn("const S = {fire: true,", (ROOT / 'web' / 'home-globe.js').read_text(encoding='utf-8'))
+        # the lakes and the look load with the data, so the first picture is painted once
+        self.assertIn("water: waterData || '/static/assets/map_water.json', look: preLook || null,", page)
+        self.assertIn("if (S.look !== 'painted' && !preLook) applyLook();", page)
+        # the country card still shows where its waste goes (the release's process values)
+        self.assertIn('if (FX) FX.addCountry(iso, d.rows.map(', page)
+        for proc, col in (('P11', 'cont_disp_pct_gen'), ('P10', 'uncont_disp_pct_gen'), ('P12ii', 'incin_pct_gen'), ('P12i', 'compost_pct_gen'), ('P13', 'recy_pct_gen')):
+            self.assertIn(f"col: '{col}', proc: '{proc}'", page)
+            self.assertEqual(client.get('/api/values?level=national&family=processes&metric=' + proc).status_code, 200, proc)
+        self.assertNotIn('sample-sites', page)
         # municipal areas, as on the municipal maps: shaded, with borders, picked by tap; dots as the other choice
         for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
             self.assertIn(asset, assets)
@@ -392,6 +425,48 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>', home)
         self.assertIn('<a href="/globe">Globe</a>', client.get('/credits').get_data(as_text=True))
 
+    def test_lakes_and_rivers_show_over_municipal_areas(self):
+        # Ed (4 Dec 2026): municipal areas hid lakes such as Lake Volta, and nobody lives there, so water goes on top
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function lakeMask(z, x, y, size)', 'function lakeCut(rec, img)', 'function lakesChanged()', 'function lakeRGB()',
+                     'tileImage(rec, lakeCut(rec, Ly.def.paint(data)))', 'tileImage(r, lakeCut(r, def.paint(r.data)))'):
+            self.assertIn(name, core)
+        self.assertIn('def.water === false', core)  # a layer can still keep its lakes
+        self.assertIn('const m = best.r.lake;', core)  # a click on a lake picks no municipality
+        self.assertIn('(z - 6) / 4', core)  # rivers widen at deep zoom so they read over the areas
+
+    def test_rivers_only_show_close_up(self):
+        # Ed (5 Dec 2026): rivers much thinner zoomed out, appearing only as you zoom in, on the globes and the flat map
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        self.assertIn('const riverA = z =>', core)
+        self.assertIn("WM.push({m, zoom: river ? t.river : t.zoom, river})", core)
+        self.assertIn('rvMat.uniforms.uA.value = riverA(zoom) *', core)
+        tiers = re.search(r'const WATER_TIERS = (\[.*?\]);', core).group(1)
+        self.assertNotIn('river: 0', tiers)
+        self.assertTrue(all(float(z) >= 3 for z in re.findall(r'river: ([0-9.]+)', tiers)), tiers)
+        flat = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        self.assertIn('RIVERS_FROM = 5.5, RIVERS_FULL = 6.8', flat)
+        self.assertIn("rivers = show > 0 ? SW.pick(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];", flat)
+
+    def test_globe_starts_light(self):
+        # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe
+        # fills the view, and the cheaper Lambert lighting once the sea's shine has faded out (from 3x)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        self.assertIn('const paint = paintEarth(o.geo, TEXW, o.fill, null, water, look);', core)
+        self.assertIn("if (o.water && typeof o.water === 'object') addWater(o.water, true);", core)
+        self.assertIn('if (look) setLook(look, true);', core)
+        self.assertIn('glow.visible = rim.visible = edge;', core)
+        self.assertIn('const lambMat = new T.MeshLambertMaterial({map: mapTex});', core)
+        self.assertIn("WATER_DATA || '/static/assets/map_water.json'", (ROOT / 'web' / 'home-globe.js').read_text(encoding='utf-8'))
+        # what the first picture needs starts downloading with the scripts; each preload must match a later fetch or image
+        page = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
+        js = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        for path, kind in (('/static/assets/home_world.json', 'fetch" crossorigin'), ('/static/assets/map_water.json', 'fetch" crossorigin'),
+                           ('/static/assets/globe/looks/relief.jpg', 'image"'), ('/static/assets/globe/looks/sea.jpg', 'image"')):
+            self.assertIn(f'<link rel="preload" href="{path}" as="{kind}>', page)
+            self.assertIn(path, js)
+        self.assertIn("look: 'relief'", js)
+
     def test_both_globes_load_detailed_outlines_when_zoomed_in(self):
         # Natural Earth 1:10m coasts and borders in 30-degree squares, so municipal areas line up
         # with them once zoomed in; only the squares in view are loaded
@@ -410,6 +485,50 @@ class HomeTests(unittest.TestCase):
             self.assertIn(name, core)
         self.assertIn('covers: coverOf(ts)', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
 
+    def test_globes_keep_north_up_hold_still_and_zoom_smoothly(self):
+        # Ed (4 Dec 2026): the globe ended up at an angle, kept turning, and one wheel click zoomed far too far
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function turnUp(dx, dy)', 'const zoomSmooth = f =>', 'function texPatch(box)', 'copyTextureToTexture'):
+            self.assertIn(name, core)
+        self.assertNotIn('setFromAxisAngle(AZ', core)  # no twist about the view
+        self.assertIn("e.deltaMode === 1", core)  # wheel lines and pages count as pixels, each event capped at one click
+        self.assertIn('inTurn(signal', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            self.assertNotIn('twist', html, path)
+        self.assertIn('stays where you leave it', client.get('/home-globe').get_data(as_text=True))
+
+    def test_both_globes_have_the_visitors(self):
+        # Ed's hidden treat (4 Dec 2026): a faint saucer button brings two aliens who find the place full of plastic
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            self.assertIn('<script src="/static/globe-aliens.js" defer></script>', html, path)
+        self.assertEqual(client.get('/static/globe-aliens.js').status_code, 200)
+        js = (ROOT / 'web' / 'globe-aliens.js').read_text(encoding='utf-8')
+        self.assertIn('Oh my God, this place is full of plastic.', js)
+        self.assertIn('s go somewhere else.', js)
+        self.assertIn('prefers-reduced-motion', js)
+        self.assertNotRegex(js, r'https?://')  # drawn in the page, nothing fetched
+
+    def test_both_globes_have_the_standoff(self):
+        # Ed's second treat (4 Dec 2026): a battle station comes to destroy the planet, until the overlord's son points out the
+        # plastic. Our own characters and drawings; it loads before the page script so it can see where the globe sits
+        client = APP.test_client()
+        for path in ('/globe', '/home-globe'):
+            html = client.get(path).get_data(as_text=True)
+            tags = '<script src="/static/globe-aliens.js" defer></script>\n<script src="/static/globe-standoff.js" defer></script>\n'
+            self.assertIn(tags, html, path)
+            self.assertLess(html.index('globe-standoff.js'), html.index('globe.js"' if path == '/globe' else 'home-globe.js"'), path)
+        self.assertEqual(client.get('/static/globe-standoff.js').status_code, 200)
+        js = (ROOT / 'web' / 'globe-standoff.js').read_text(encoding='utf-8')
+        for text in ('Daft Vader', 'It’s not worth it, Dad. They’ve already destroyed the place.', 'prefers-reduced-motion', "e.key === 'Escape'"):
+            self.assertIn(text, js)
+        self.assertNotRegex(js, r'https?://')  # drawn in the page, nothing fetched
+        # one treat at a time
+        self.assertIn('stage.dataset.egg', (ROOT / 'web' / 'globe-aliens.js').read_text(encoding='utf-8'))
+
     def test_municipal_globe_gives_one_countrys_units(self):
         client = APP.test_client()
         response = client.get('/api/municipal/globe?country=NGA')
@@ -418,10 +537,14 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertEqual(payload['columns'], ['id', 'name', 'area', 'population', 'plas_em', 'plas_burn_em', 'plas_debris_em',
-                                              'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col', 'lon', 'lat'])
+                                              'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col', 'lon', 'lat',
+                                              'wg', 'cont_disp_pct_gen', 'uncont_disp_pct_gen', 'incin_pct_gen', 'compost_pct_gen', 'recy_pct_gen'])
         self.assertTrue(payload['rows'])
         for row in payload['rows']:
-            self.assertEqual(len(row), 12)
+            self.assertEqual(len(row), 18)
+            self.assertGreater(row[12], 0)
+            # the shares sent to the five kinds of facility never add up to more than all the waste
+            self.assertLessEqual(sum(v or 0 for v in row[13:18]), 100.5)
             self.assertTrue(row[0].startswith('NGA.'))
             self.assertIsNotNone(row[4])
             if payload['positions'] and row[10] is not None:

@@ -105,13 +105,9 @@
     <aside class="analysis-controls map-controls" aria-label="Map choices">
       <section class="control-group">
         <h2 class="control-heading">Where</h2>
-        <div class="control">
-          <label for="map-resolution">Level</label>
-          <select id="map-resolution">
-            <option value="regional">Regions</option>
-            <option value="national" selected>Countries and territories</option>
-            <option value="municipal">Municipalities</option>
-          </select>
+        <div id="map-place-control" class="control">
+          <label for="map-place">Go to</label>
+          <select id="map-place"></select>
         </div>
         <div id="map-grouping-control" class="control" hidden>
           <label for="map-grouping">Grouping</label>
@@ -119,10 +115,6 @@
             <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
             <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
           </select>
-        </div>
-        <div id="map-place-control" class="control">
-          <label for="map-place">Country / territory</label>
-          <select id="map-place"></select>
         </div>
       </section>
       <section class="control-group">
@@ -150,12 +142,23 @@
       <div class="plot-heading">
         <h1 id="map-chart-title">Plastic emissions</h1>
         <span id="map-edition" class="plot-edition"></span>
-        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
-          <span>Compare places</span><span class="cmp-new" hidden>New</span>
-        </button>
+        <div class="cmp-head">
+          <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+            <span>Compare places</span><span class="cmp-new" hidden>New</span>
+          </button>
+          <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
+        </div>
       </div>
-      <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Map level"></nav>
+      <div class="map-where-bar">
+        <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
+          <span id="map-detail-label" class="map-detail-label">Detail</span>
+          <button type="button" data-level="regional" aria-pressed="false">Regions</button>
+          <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
+          <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+        </div>
+        <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+      </div>
       <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>
       <div class="map-stage" id="map-stage">
         <div id="world-map-chart" class="world-map-chart" aria-busy="true"></div>
@@ -179,7 +182,7 @@
           <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
           </button>
-          <button id="map-fit" type="button" class="map-tool" aria-label="Fit the selected place" title="Fit selection">
+          <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
           </button>
           <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
@@ -194,6 +197,7 @@
         </div>
         <div id="map-layers-panel" class="map-popover map-layers-panel" role="dialog" aria-label="Map style and layers" hidden></div>
 
+        <p id="map-prompt" class="map-prompt" hidden></p>
         <div id="map-popup" class="map-popup" hidden></div>
         <div id="map-legend" class="map-legend"></div>
         <p id="map-attribution-line" class="map-attribution"></p>
@@ -362,6 +366,12 @@
     <p>Charts that add flows together, such as the Sankey and the emissions by source, use means because means add up. Medians and percentiles do not add up across flows, places or regions, so a regional range is never the sum of country ranges.</p>
     <h3>Calculated units</h3>
     <p>Where the release has no per-person value for an output, the site divides the released mean mass by the released population and labels the result “calculated”. Calculated values have no uncertainty range.</p>
+    <h3 id="un-regions">UN regions</h3>
+    <p>UN regions, subregions and intermediate regions are the release’s own groups, which follow the UN’s M49 standard. Each puts every country in one group, its means are the sum of its countries’ means, and the groups of each kind add up to the world. The UN has intermediate regions only in Sub-Saharan Africa and in Latin America and the Caribbean; the release also has a Channel Islands group (Guernsey and Jersey) inside Northern Europe. So the map of intermediate regions shows those regions in Africa and the Americas and every other country’s subregion, with the Channel Islands inside Northern Europe, whose released values include them: each country is counted once. The Channel Islands’ own values are in Compare, Country profile and Data. Taiwan, Kosovo, Northern Cyprus, Akrotiri and Dhekelia and the Paracel Islands are not in M49, so the release groups them as “Not assigned”.</p>
+    <h3 id="release-groupings">How the release groups countries</h3>
+    <p>Regional values are the release’s own, calculated with the release’s allocation of countries, so the site shows every UN, OECD and income group as the release defines it, even where that differs from the source grouping. The known differences are below.</p>
+    <p>OECD regions follow the model regions of the OECD’s Global Plastics Outlook. OECD EU countries are the 22 EU members that belong to the OECD; Bulgaria, Croatia, Cyprus, Malta and Romania are Other EU, and the OECD’s China region includes Hong Kong, as in the OECD’s own list. In the release, Kosovo is a region of its own named Eurasia, apart from Other Eurasia, and Greenland, Bermuda and Saint Pierre and Miquelon are in Latin America. Guadeloupe, Martinique, Réunion, Saint-Martin, Saint-Barthélemy and Sint Maarten are in OECD EU countries, but French Guiana is in Latin America and Mayotte in Other Africa. Liechtenstein and Northern Cyprus are in OECD Non-EU countries, and the region the OECD calls OECD Asia (Japan and South Korea) is named OECD Pacific.</p>
+    <p>Income groups follow an older World Bank classification, closest to its July 2017 list, rather than one for 2020: for example, Nepal and Tanzania are low income and Iran is upper-middle income. Réunion is classed as low income, although it is part of France.</p>
     <h3 id="world-bank-regions">World Bank regions</h3>
     <p>The release has UN, OECD and income-group regions but no World Bank regions, so the site calculates these seven from the countries’ released means. It uses the World Bank’s current list, which puts Afghanistan and Pakistan in Middle East, North Africa, Afghanistan &amp; Pakistan; in 2020, the modelled year, they were in South Asia. Masses and numbers of people are the sum of the country means, which is how the release’s own regional means relate to their countries. Rates per person divide the summed mass by the summed population, again as the release does. Percentages divide one summed mean by another, for example summed plastic emissions over summed plastic waste generated. The release’s own regional percentages average each draw’s share instead, so the two methods can differ a little: for every released region of more than 100 million people they differ by about one percentage point at most.</p>
     <p>Only means can be calculated this way. Medians, quartiles and the 5th to 95th percentile range need the model’s 2,000 draws, so World Bank regions have none, and model coefficients are left blank. Territories the World Bank does not list on their own, such as Réunion or Guernsey, join the region of their geography, as the World Bank does for similar territories; Taiwan is in East Asia &amp; Pacific, as in the World Bank’s classification file.</p>

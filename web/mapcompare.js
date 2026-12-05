@@ -21,8 +21,12 @@
     {id: 'man_cont_pct_gen', label: 'Managed in controlled facilities', colour: 'var(--green)', kind: 'pct', unit: '% of MSW generated'},
     {id: 'plas_burn_em_pct_em', label: 'Open burned share of emissions', colour: 'var(--magenta)', kind: 'pct', unit: '% of plastic emissions'},
   ];
-  // The world view's band, for the small world maps behind regions.
-  const BAND = {type: 'MultiPoint', coordinates: [[-179.9, -57], [179.9, 72]]};
+  // The world view's band (map.js WORLD), for the small world maps behind regions.
+  const NORTH = 72, SOUTH = -57;
+  const BAND = {type: 'MultiPoint', coordinates: [[-179.9, SOUTH], [179.9, NORTH]]};
+  // A region's card fits its main mass with this much of the frame to spare,
+  // so a little of its neighbours shows round it.
+  const ROOM = .9;
   const SCHEME_NOUNS = {'UN Region': 'UN regions', 'UN Subregion': 'UN subregions', 'UN Intermediate region': 'UN intermediate regions',
     'OECD region': 'OECD regions', 'World Bank region': 'World Bank regions', 'Income category': 'income groups', 'World': 'world totals'};
   const SCHEME_ONE = {'UN Region': 'UN region', 'UN Subregion': 'UN subregion', 'UN Intermediate region': 'UN intermediate region',
@@ -43,12 +47,23 @@
     if (stat.kind === 'pct') return nf(v, 1) + '%';
     return nf(v, Math.abs(v) >= 10 ? 1 : 2) + stat.suffix;
   }
-  function people(v) {
-    if (!finite(v)) return '';
-    if (v >= 1e9) return nf(v / 1e9, 2) + ' billion people';
-    if (v >= 1e6) return nf(v / 1e6, v >= 1e7 ? 0 : 1) + ' million people';
-    if (v >= 1e3) return nf(v / 1e3, 0) + ' thousand people';
-    return nf(v, 0) + ' people';
+  function count(v) {
+    if (!finite(v)) return 'Unavailable';
+    if (v >= 1e9) return nf(v / 1e9, 2) + ' billion';
+    if (v >= 1e6) return nf(v / 1e6, v >= 1e7 ? 0 : 1) + ' million';
+    if (v >= 1e3) return nf(v / 1e3, 0) + ' thousand';
+    return nf(v, 0);
+  }
+  function people(v) { return finite(v) ? count(v) + ' people' : ''; }
+  // US dollars in words, to three figures: "US$2.72 trillion", "US$40,800".
+  function usd(v) {
+    if (!finite(v)) return 'Unavailable';
+    const a = Math.abs(v), words = (x, w) => 'US$' + nf(x, x >= 100 ? 0 : x >= 10 ? 1 : 2) + ' ' + w;
+    if (a >= 1e12) return words(v / 1e12, 'trillion');
+    if (a >= 1e9) return words(v / 1e9, 'billion');
+    if (a >= 1e6) return words(v / 1e6, 'million');
+    const step = a >= 1e3 ? Math.pow(10, Math.floor(Math.log10(a)) - 2) : 1;
+    return 'US$' + nf(Math.round(v / step) * step, 0);
   }
   // Cards per row: two or three in a row, four as a square (or one row when
   // there is room), five or six in two rows of three.
@@ -80,6 +95,77 @@
     const keep = list.filter(p => { const d = geo.geoDistance(p.centre, main.centre); return d < .3 || (d < .6 && p.area >= big); });
     return {type: 'MultiPolygon', coordinates: keep.map(p => p.coordinates)};
   }
+  // Where a region's card looks: its largest pieces of land, down to `share`
+  // of its area, so a far-off island or territory (Prince Edward Islands for
+  // Sub-Saharan Africa, Pitcairn for East Asia & Pacific) does not pull the
+  // frame out to the whole world. Small places among the large ones are in
+  // the frame anyway. The card's map turns to `centre`, the middle of the
+  // longitudes the region covers, so a region across the date line stays in
+  // one piece; `half` is how far it reaches either side, in degrees.
+  function focus(features, geo, share = .95) {
+    const parts = [];
+    for (const f of features || []) {
+      const g = f.geometry, list = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const coordinates of list) {
+        const p = {type: 'Polygon', coordinates}, area = geo.geoArea(p);
+        if (area > 0 && area < 2 * Math.PI) parts.push({p, area});
+      }
+    }
+    if (!parts.length) return null;
+    parts.sort((a, b) => b.area - a.area);
+    const total = parts.reduce((t, x) => t + x.area, 0), core = [];
+    let sum = 0;
+    for (const x of parts) { core.push(x); sum += x.area; if (sum >= total * share) break; }
+    // Each piece's longitudes, from its west edge eastwards (across 180° if need be).
+    const spans = core.map(x => { const [[w, s], [e, n]] = geo.geoBounds(x.p); return {a: w, len: e >= w ? e - w : e - w + 360, s, n}; });
+    const mod = v => ((v % 360) + 360) % 360, covered = x => spans.some(sp => mod(x - sp.a) < sp.len);
+    // The widest stretch of longitude with none of the region in it is the back of the map.
+    let gap = 0, after = 0;
+    if (!spans.some(sp => sp.len >= 359.9)) for (const sp of spans) {
+      const end = sp.a + sp.len;
+      if (covered(end + 1e-6)) continue;
+      const len = Math.min(...spans.map(o => mod(o.a - end)));
+      if (len > gap) { gap = len; after = end + len; }
+    }
+    const reach = 360 - gap, centre = gap ? mod(after + reach / 2 + 180) - 180 : 0;
+    let south = Math.min(...spans.map(sp => sp.s)), north = Math.max(...spans.map(sp => sp.n));
+    // Kept to the world view's band, as long as some of the region is in it.
+    if (Math.max(south, SOUTH) < Math.min(north, NORTH)) { south = Math.max(south, SOUTH); north = Math.min(north, NORTH); }
+    return {centre, half: reach / 2, south, north};
+  }
+  // The card's map for a region: its main mass filling the frame, less ROOM,
+  // turned to its centre. A region spread round the world (an income group,
+  // say) gets the whole world, as the Maps tab shows it.
+  function regionView(features, geo, w, h, pad = 6) {
+    const box = [[pad, pad], [w - pad, h - pad]], world = geo.geoMercator().fitExtent(box, BAND), f = focus(features, geo);
+    if (f) {
+      const half = Math.min(f.half, 179.9), corners = {type: 'MultiPoint', coordinates: [[f.centre - half, f.south], [f.centre + half, f.north]]};
+      const P = geo.geoMercator().rotate([-f.centre, 0]).fitExtent(box, corners);
+      const [tx, ty] = P.translate(), cx = w / 2, cy = h / 2;
+      P.scale(P.scale() * ROOM).translate([cx + (tx - cx) * ROOM, cy + (ty - cy) * ROOM]);
+      if (P.scale() > world.scale() * 1.1) return {P, centre: [f.centre, (f.south + f.north) / 2], zoomed: true};
+    }
+    return {P: world, centre: [0, 0], zoomed: false};
+  }
+  // A region of small islands (Polynesia, Micronesia) would show as specks,
+  // so each island too small to see gets a dot: points in the frame, at
+  // least 5 pixels apart. Regions with land to see get none.
+  function isles(features, geo, P, w, h) {
+    const path = geo.geoPath(P), all = {type: 'FeatureCollection', features: features || []};
+    if (!(path.area(all) < w * h * .02)) return [];
+    const out = [];
+    for (const f of features || []) {
+      const g = f.geometry, list = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const coordinates of list) {
+        const poly = {type: 'Polygon', coordinates}, [[x0, y0], [x1, y1]] = path.bounds(poly);
+        if (x1 - x0 >= 3 || y1 - y0 >= 3) continue;
+        const q = P(geo.geoCentroid(poly));
+        if (!q || !q.every(finite) || q[0] < 3 || q[0] > w - 3 || q[1] < 3 || q[1] > h - 3) continue;
+        if (!out.some(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < 5)) out.push(q);
+      }
+    }
+    return out;
+  }
   // A path generator that leaves out points closer than `gap` pixels to the
   // last one kept, so small maps stay light on screen and in saved files.
   function thinPath(geo, projection, gap = .7) {
@@ -98,8 +184,9 @@
   function create(ctx) {
     const C = window.SPOTCatalog, s = ctx.state, $ = id => document.getElementById(id);
     const stage = ctx.stage, chart = ctx.chart, main = stage.closest('.map-main');
-    const button = $('map-compare'), tray = $('map-compare-tray'), grid = $('map-compare-grid'), cards = $('map-compare-cards');
-    if (!button || !tray || !grid || !cards) return null;
+    // `actions` holds Compare and Cancel, beside the button.
+    const button = $('map-compare'), actions = $('map-compare-actions'), tray = $('map-compare-tray'), grid = $('map-compare-grid'), cards = $('map-compare-cards');
+    if (!button || !actions || !tray || !grid || !cards) return null;
     const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
     const st = {picking: false, picks: [], key: null, view: 'map', data: new Map(), token: 0, note: '', busy: false};
     const groupAnchors = new Map(), lands = new Map();
@@ -258,17 +345,22 @@
       return true;
     }
 
-    // ---------- the tray under the map ----------
+    // ---------- the tray under the map, and Compare by the button ----------
     function renderTray() {
-      tray.hidden = !(st.picking && st.view === 'map');
-      if (tray.hidden) return;
+      const on = st.picking && st.view === 'map';
+      tray.hidden = actions.hidden = !on;
+      if (!on) return;
       const n = st.picks.length, many = noun(keyNow());
       const chips = st.picks.map((p, i) => `<li class="cmp-chip"><i aria-hidden="true">${i + 1}</i><span title="${esc(p.name)}">${esc(p.name)}</span><button type="button" data-cmp-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
       const text = st.note || (!n ? `Tap or click up to ${MAX} ${many} on the map, or find them with Search.` : n === 1 ? 'Add at least one more to compare.' : '');
+      const go = `<button type="button" class="button button-primary" data-cmp-go${n < 2 || st.busy ? ' disabled' : ''}>${st.busy ? 'Loading…' : n >= 2 ? 'Compare ' + n : 'Compare'}</button>` +
+        '<button type="button" class="plain-button" data-cmp-cancel>Cancel</button>';
       tray.innerHTML = (n ? `<ol class="cmp-chips" aria-label="Chosen ${esc(many)}">${chips}</ol>` : '') +
-        `<p class="cmp-tray-text${st.note ? ' is-note' : ''}" role="status" aria-live="polite">${esc(text)}</p>` +
-        `<div class="cmp-tray-end"><button type="button" class="button button-primary" data-cmp-go${n < 2 || st.busy ? ' disabled' : ''}>${st.busy ? 'Loading…' : n >= 2 ? 'Compare ' + n : 'Compare'}</button>` +
-        '<button type="button" class="plain-button" data-cmp-cancel>Cancel</button></div>';
+        `<p class="cmp-tray-text${st.note ? ' is-note' : ''}" role="status" aria-live="polite">${esc(text)}</p>`;
+      // Focus stays on Compare or Cancel while they are drawn again.
+      const had = actions.contains(document.activeElement) ? document.activeElement.dataset : null;
+      actions.innerHTML = go;
+      if (had) actions.querySelector('cmpGo' in had ? '[data-cmp-go]' : '[data-cmp-cancel]')?.focus({preventScroll: true});
     }
     function updateButton() {
       const on = st.picking && st.view === 'map';
@@ -293,7 +385,7 @@
         const rows = await Promise.all(picks.map(p => ctx.json('/api/municipal/unit?' + new URLSearchParams({id: p.id})).then(d => d.row)));
         picks.forEach((p, i) => {
           const r = rows[i] || {};
-          out.set(p.id, {population: r.population, name: r.name, area: r.admin_names?.[0], calculated: false,
+          out.set(p.id, {population: r.population, rural_share: r.rural_share, name: r.name, area: r.admin_names?.[0], calculated: false,
             values: Object.fromEntries(STATS.map(stat => { const v = r.values?.[stat.id]; return [stat.id, v ? {mean: v.mean ?? null, p5: v.low ?? null, p95: v.high ?? null} : null]; }))});
         });
         return out;
@@ -312,13 +404,38 @@
       }
       return out;
     }
+    // What and where the place is; its people are in the panel below.
     function subline(p, d) {
-      if (p.kind === 'country') { const e = ctx.entities.get(p.id) || {}; return [C.INCOME[e.income], e.wb_region, people(e.population)].filter(Boolean).join(' · '); }
+      if (p.kind === 'country') { const e = ctx.entities.get(p.id) || {}; return [C.INCOME[e.income], e.wb_region].filter(Boolean).join(' · '); }
       if (p.kind === 'group') {
         const g = ctx.groups.get(p.id), n = d?.members?.length || 0;
-        return [SCHEME_ONE[g?.scheme] || 'Region', n ? n + (n === 1 ? ' country or territory' : ' countries and territories') : '', people(d?.population)].filter(Boolean).join(' · ');
+        return [SCHEME_ONE[g?.scheme] || 'Region', n ? n + (n === 1 ? ' country or territory' : ' countries and territories') : ''].filter(Boolean).join(' · ');
       }
-      return [[p.area, ctx.entities.get(p.country)?.name].filter(Boolean).join(', '), people(d?.population)].filter(Boolean).join(' · ');
+      return [p.area, ctx.entities.get(p.country)?.name].filter(Boolean).join(', ');
+    }
+    // The small panel of context figures: its people (SPOT) and its GDP
+    // (World Bank, economy.py). A municipality has no GDP of its own, so it
+    // shows its country's GDP per person, labelled as national.
+    function context(p) {
+      const d = st.data.get(p.id) || {}, place = p.kind === 'country' ? ctx.entities.get(p.id) : p.kind === 'group' ? ctx.groups.get(p.id) : null;
+      const pop = place?.population ?? d.population, rural = place ? place.rural_share : d.rural_share, urban = finite(rural) ? (1 - rural) * 100 : null;
+      const out = [{label: 'Population', column: 'Population', value: pop, text: count(pop)},
+        {label: 'Urban population', column: 'Urban population (%)', value: urban, text: finite(urban) ? nf(urban, 1) + '%' : 'Unavailable'}];
+      if (p.kind === 'municipality') {
+        const c = ctx.entities.get(p.country);
+        out.push({label: 'National GDP per person', column: 'National GDP per person (current US$)', value: c?.gdp_per_cap, text: usd(c?.gdp_per_cap)});
+      } else {
+        out.push({label: 'GDP', column: 'GDP (current US$)', value: place?.gdp, text: usd(place?.gdp)},
+          {label: 'GDP per person', column: 'GDP per person (current US$)', value: place?.gdp_per_cap, text: usd(place?.gdp_per_cap)});
+      }
+      // A region where some members have no GDP (Taiwan, Yemen) says how much it covers.
+      const share = p.kind === 'group' && finite(place?.gdp) ? place.gdp_people : null;
+      return {items: out, share, note: finite(share) && share < .995 ? `GDP of places with ${Math.floor(share * 100)}% of its people` : ''};
+    }
+    function factsHTML(p) {
+      const c = context(p);
+      return `<dl class="cmp-facts">${c.items.map(f => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.text)}</dd></div>`).join('')}</dl>` +
+        (c.note ? `<p class="cmp-facts-note">${esc(c.note)}</p>` : '');
     }
     function cardHTML(p, i, max) {
       const d = st.data.get(p.id) || {values: {}};
@@ -330,13 +447,13 @@
       }).join('');
       return `<article class="cmp-card" data-id="${esc(p.id)}" aria-label="${esc(i + 1 + '. ' + p.name)}"><div class="cmp-sil"><svg aria-hidden="true" focusable="false"></svg><span class="cmp-num" aria-hidden="true">${i + 1}</span></div>` +
         `<button type="button" class="cmp-remove" data-cmp-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove">×</button>` +
-        `<div class="cmp-card-body"><h3>${esc(p.name)}</h3><p class="cmp-sub">${esc(subline(p, d))}</p><dl class="cmp-rows">${rows}</dl></div></article>`;
+        `<div class="cmp-card-body"><h3>${esc(p.name)}</h3><p class="cmp-sub">${esc(subline(p, d))}</p>${factsHTML(p)}<dl class="cmp-rows">${rows}</dl></div></article>`;
     }
     function renderGrid() {
       const n = st.picks.length, max = {};
       for (const stat of STATS) max[stat.id] = Math.max(0, ...st.picks.map(p => st.data.get(p.id)?.values[stat.id]?.mean).filter(finite));
       $('map-compare-title').textContent = `Comparing ${n} ${noun()}`;
-      $('map-compare-sub').textContent = 'Means for ' + ctx.year + '. Bars compare the places shown: percentages against 100%, other figures against the largest place. Shapes are not to scale.';
+      $('map-compare-sub').textContent = 'Means for ' + ctx.year + '. Bars compare the places shown: percentages against 100%, other figures against the largest place. Shapes are not to scale. GDP is from the World Bank, in current US$.';
       $('map-compare-tab').hidden = st.key === 'municipal';
       cards.innerHTML = st.picks.map((p, i) => cardHTML(p, i, max)).join('');
       layout();
@@ -344,19 +461,13 @@
     // The room the grid has, not the cards' own width, which the columns set.
     function room() { const cs = getComputedStyle(grid); return grid.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0); }
     function layout() { cards.style.setProperty('--cols', columns(st.picks.length, room() || 800)); }
-    // Each card's outline: the country itself, or a small world with the
-    // region's countries in colour, or a municipality's country with a dot.
+    // Each card's outline: the country itself, or the region's countries in
+    // colour among their neighbours, or a municipality's country with a dot.
     function silhouette(p, w, h) {
       const pad = 6, box = [[pad, pad], [w - pad, h - pad]];
       if (p.kind === 'group') {
-        // The region with some of the world around it; a region spread round
-        // the world (an income group, say) shows the whole world.
-        const shape = collection(p), world = d3.geoMercator().fitExtent(box, BAND), P = d3.geoMercator().fitExtent(box, shape.features.length ? shape : BAND);
-        if (P.scale() > world.scale()) {
-          const scale = Math.max(world.scale(), P.scale() * .7), [cx, cy] = [w / 2, h / 2], [x, y] = P.invert([cx, cy]);
-          P.scale(scale); const [px, py] = P([x, y]), [tx, ty] = P.translate(); P.translate([tx + cx - px, ty + cy - py]);
-        } else P.scale(world.scale()).translate(world.translate());
-        return {P, shape, world: true, centre: [0, 0]};
+        const shape = collection(p), view = regionView(shape.features, d3, w, h, pad);
+        return {P: view.P, shape, world: true, zoomed: view.zoomed, centre: view.centre};
       }
       const shape = land(p.kind === 'country' ? p.id : p.country);
       if (!shape) return null;
@@ -365,14 +476,15 @@
     }
     let worldFeatures = null;
     // A country's lakes and larger rivers (water.js), in the map's colours,
-    // kept inside its outline. The small world maps behind regions go without.
+    // kept inside its outline. A region gets its large lakes only; the whole
+    // world behind a spread-out region goes without.
     let water = null;
     window.SPOTWater?.load().then(data => { water = data; if (st.view === 'grid') drawSilhouettes(); }).catch(() => {});
     function waterHTML(sil, path, clip) {
-      if (!water || sil.world) return '';
+      if (!water || (sil.world && !sil.zoomed)) return '';
       const [[w, s0], [e, n]] = d3.geoBounds(sil.shape), box = w <= e ? [w, s0, e, n] : null;
       const geo = list => ({type: 'GeometryCollection', geometries: list.map(item => item.geometry)});
-      const rivers = window.SPOTWater.pick(water.rivers, 3, box), lakes = window.SPOTWater.pick(water.lakes, 4, box), out = [];
+      const rivers = sil.world ? [] : window.SPOTWater.pick(water.rivers, 3, box), lakes = window.SPOTWater.pick(water.lakes, sil.world ? 3 : 4, box), out = [];
       if (rivers.length) out.push(`<path class="cmp-river" d="${path(geo(rivers)) || ''}"/>`);
       if (lakes.length) out.push(`<path class="cmp-lake" d="${path(geo(lakes)) || ''}"/>`);
       return out.length ? `<g clip-path="url(#${clip})">${out.join('')}</g>` : '';
@@ -384,6 +496,8 @@
         const r = svg.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
         if (!w || !h) return;
         const sil = silhouette(p, w, h); if (!sil) { svg.innerHTML = ''; return; }
+        // Cut at the frame, so a zoomed-in region's neighbours stay light in saved files.
+        sil.P.clipExtent([[-2, -2], [w + 2, h + 2]]);
         const path = thinPath(d3, sil.P, sil.world ? .9 : .5), parts = [], d = path(sil.shape) || '', clip = 'cmp-clip-' + index;
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         if (sil.world) parts.push(`<path class="cmp-world" d="${path(worldFeatures) || ''}"/>`);
@@ -391,6 +505,10 @@
         // Lakes and rivers sit inside the outline, which is drawn again over them.
         const wet = waterHTML(sil, path, clip);
         if (wet) parts.push(`<defs><clipPath id="${clip}"><path d="${d}"/></clipPath></defs>`, wet, `<path class="cmp-edge" d="${d}"/>`);
+        if (sil.zoomed) {
+          const dots = isles(sil.shape.features, d3, sil.P, w, h);
+          if (dots.length) parts.push(`<g class="cmp-isles" fill="${esc(fillOf(p))}">${dots.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5"/>`).join('')}</g>`);
+        }
         const dot = sil.dot && sil.P(sil.dot);
         if (dot && dot.every(finite)) parts.push(`<circle class="cmp-dot" cx="${dot[0].toFixed(1)}" cy="${dot[1].toFixed(1)}" r="5"/>`);
         svg.innerHTML = parts.join('');
@@ -495,10 +613,14 @@
     // release has them, its 5th and 95th percentiles, at full precision.
     function table() {
       if (st.view !== 'grid') return null;
-      const keys = ['place_id', 'place'];
+      const keys = ['place_id', 'place'], groups = st.picks.some(p => p.kind === 'group');
+      if (st.picks.length) keys.push(...context(st.picks[0]).items.map(f => f.column));
+      if (groups) keys.push('GDP coverage (% of population)');
       for (const stat of STATS) { const base = `${stat.label} (${stat.unit})`; keys.push(base + ' mean'); if (stat.range) keys.push(base + ' 5th percentile', base + ' 95th percentile'); }
       const rows = st.picks.map(p => {
-        const d = st.data.get(p.id) || {values: {}}, row = {place_id: p.id, place: p.name};
+        const d = st.data.get(p.id) || {values: {}}, row = {place_id: p.id, place: p.name}, c = context(p);
+        for (const f of c.items) row[f.column] = finite(f.value) ? f.value : '';
+        if (groups) row['GDP coverage (% of population)'] = finite(c.share) ? c.share * 100 : '';
         for (const stat of STATS) { const v = d.values[stat.id] || {}, base = `${stat.label} (${stat.unit})`; row[base + ' mean'] = v.mean ?? ''; if (stat.range) { row[base + ' 5th percentile'] = v.p5 ?? ''; row[base + ' 95th percentile'] = v.p95 ?? ''; } }
         return row;
       });
@@ -512,6 +634,7 @@
       const parts = ['Means. Bars compare the places shown: percentages against 100%, other figures against the largest place'];
       if (st.picks.some(p => st.data.get(p.id)?.calculated)) parts.push(C.REGION_NOTE);
       parts.push('Shapes are not to scale. Boundaries: Natural Earth');
+      parts.push((st.key === 'municipal' ? 'National GDP per person' : 'GDP') + ': World Bank, World Development Indicators, current US$');
       return parts;
     }
 
@@ -551,7 +674,7 @@
 
     // ---------- wiring ----------
     button.addEventListener('click', () => { if (st.view !== 'grid') setPicking(!st.picking); });
-    for (const box of [tray, grid]) box.addEventListener('click', event => {
+    for (const box of [actions, tray, grid]) box.addEventListener('click', event => {
       const b = event.target.closest('button'); if (!b) return;
       if (b.dataset.cmpRemove) { if (st.view === 'grid') removeCard(b.dataset.cmpRemove); else { const p = st.picks.find(x => x.id === b.dataset.cmpRemove); if (p) toggle(p); } }
       else if ('cmpGo' in b.dataset) open();
@@ -584,7 +707,7 @@
     return instance;
   }
 
-  const api = {create, columns, mass, formatStat, people, parseList, mainland, thinPath, STATS, MAX, active: null};
+  const api = {create, columns, mass, formatStat, people, count, usd, parseList, mainland, focus, regionView, isles, thinPath, STATS, MAX, active: null};
   if (typeof window !== 'undefined') window.SPOTMapCompare = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

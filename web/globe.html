@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Globe · SPOT Explorer</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, municipalities, and illustrative waste facility layers.">
+<meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, and municipalities, lakes and rivers.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
@@ -13,7 +13,13 @@
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
+<script src="/static/globe-aliens.js" defer></script>
+<script src="/static/globe-standoff.js" defer></script>
 <script src="/static/globe.js" defer></script>
+<link rel="preload" href="/static/assets/home_world.json" as="fetch" crossorigin>
+<link rel="preload" href="/static/assets/map_water.json" as="fetch" crossorigin>
+<link rel="preload" href="/static/assets/globe/looks/relief.jpg" as="image">
+<link rel="preload" href="/static/assets/globe/looks/sea.jpg" as="image">
 </head>
 <body>
 <header class="mast gut">
@@ -31,23 +37,23 @@
 </header>
 
 <main>
-<section class="atlas" id="atlas" aria-label="Globe of plastic emissions and waste facilities">
-  <div class="m-intro gut"><h1 style="font-size:26px;line-height:1.1;letter-spacing:-.02em">Plastic waste on the globe</h1><p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p></div>
+<section class="atlas" id="atlas" aria-label="Globe of plastic emissions">
+  <div class="m-intro gut"><h1 style="font-size:26px;line-height:1.1;letter-spacing:-.02em">Plastic waste on the globe</h1><p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>
   <div class="gstage" id="gstage">
-    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe. Fires show where plastic is open burned, litter where debris is emitted, and drawings mark sample waste facilities. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
+    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe of SPOT's 2020 results. Switch on fires to show where plastic is open burned and litter where debris is emitted. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
     <div class="glabels" id="glabels"></div>
     <div class="tip" id="tip" hidden></div>
     <p class="stage-msg" id="globe-msg">Loading the globe…</p>
   </div>
   <aside class="panel" id="panel" aria-label="Layers and display">
-    <div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p></div>
+    <div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>
     <div class="grp look">
       <div class="seg" data-k="look" role="group" aria-label="Globe look"><span>Globe look</span><button type="button" data-v="painted">Painted</button><button type="button" data-v="relief">Relief</button><button type="button" data-v="satellite">Satellite</button><button type="button" data-v="night">Night</button></div>
     </div>
     <div class="grp">
       <h2>SPOT results, 2020 <span class="tag real">Real data</span></h2>
-      <label class="lay" style="--c:#E4572E"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3c1.7 5.2 8 8.4 8 15.3A8 8 0 0 1 7 18.3c0-3.4 1.8-5.8 3.7-7.6.2 2.5 1.4 3.9 2.8 4.5C13 11.4 13.9 7.2 15 3Z" fill="#F8941C"/><path d="M15 14.4c1 2.3 4.1 3.7 4.1 6.9a4.1 4.1 0 0 1-8.2 0c0-1.8 1-3 2-3.9.3 1.1.9 1.8 1.6 2.1-.2-2 .1-3.6.5-5.1Z" fill="#F3CE2F"/></svg><span class="nm">Open burning<small id="fire-note">One small fire for every 75,000 t burned</small></span><input type="checkbox" id="o-fire" checked><span class="sw"></span></label>
-      <label class="lay" style="--c:#698DBF"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M12 4h6v3.4l2.3 3.4V25a2.3 2.3 0 0 1-2.3 2.3h-6A2.3 2.3 0 0 1 9.7 25V10.8L12 7.4Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.3"/><rect x="11.4" y="2.4" width="7.2" height="3" rx="1" fill="#3f6bb5"/><rect x="9.9" y="15" width="10.2" height="4.6" fill="#fff"/></svg><span class="nm">Debris<small>Litter turning up on land and spilling into the sea</small></span><input type="checkbox" id="o-litter" checked><span class="sw"></span></label>
+      <label class="lay" style="--c:#E4572E"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3c1.7 5.2 8 8.4 8 15.3A8 8 0 0 1 7 18.3c0-3.4 1.8-5.8 3.7-7.6.2 2.5 1.4 3.9 2.8 4.5C13 11.4 13.9 7.2 15 3Z" fill="#F8941C"/><path d="M15 14.4c1 2.3 4.1 3.7 4.1 6.9a4.1 4.1 0 0 1-8.2 0c0-1.8 1-3 2-3.9.3 1.1.9 1.8 1.6 2.1-.2-2 .1-3.6.5-5.1Z" fill="#F3CE2F"/></svg><span class="nm">Open burning<small id="fire-note">One small fire for every 75,000 t burned</small></span><input type="checkbox" id="o-fire"><span class="sw"></span></label>
+      <label class="lay" style="--c:#698DBF"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M12 4h6v3.4l2.3 3.4V25a2.3 2.3 0 0 1-2.3 2.3h-6A2.3 2.3 0 0 1 9.7 25V10.8L12 7.4Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.3"/><rect x="11.4" y="2.4" width="7.2" height="3" rx="1" fill="#3f6bb5"/><rect x="9.9" y="15" width="10.2" height="4.6" fill="#fff"/></svg><span class="nm">Debris<small>Litter turning up on land and spilling into the sea</small></span><input type="checkbox" id="o-litter"><span class="sw"></span></label>
       <label class="lay" style="--c:#4f9bd9"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 22c3-1 4-4 7-4s4 3 7 3 4-2 6-3" fill="none" stroke="#8fc6ee" stroke-width="2.4" stroke-linecap="round"/><path d="M9 6c4 0 8 2 9 5 1 4-3 5-6 4S6 12 6 9c0-2 1-3 3-3Z" fill="#3c7fc0" stroke="#8fc6ee" stroke-width="1.3"/></svg><span class="nm">Lakes and rivers<small>Natural Earth; more appear as you zoom in</small></span><input type="checkbox" id="o-water" checked><span class="sw"></span></label>
       <div class="shade">
         <div class="seg" data-k="shade" role="group" aria-label="Shade countries by"><span>Shade countries</span><button type="button" data-v="off">Off</button><button type="button" data-v="pc">Emitted per person</button><button type="button" data-v="unc">Uncollected</button></div>
@@ -63,13 +69,6 @@
           <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Motion</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
         </div>
       </details>
-    </div>
-    <div class="grp">
-      <h2>Waste facilities <span class="tag">Illustrative samples</span></h2>
-      <div id="fac"></div>
-      <div class="seg inline" data-k="mstyle" role="group" aria-label="Show facilities as"><span>Show as</span><button type="button" data-v="draw">Drawings</button><button type="button" data-v="art">Badges</button><button type="button" data-v="pins">Pins</button></div>
-      <div class="mini"><button type="button" id="all-on">Show all</button><button type="button" id="all-off">Hide all</button></div>
-      <p class="note"><b>Illustrative only: these are not real facilities.</b> Each country gets a rough number by population, income group and SPOT emissions, placed 5 to 40 km from its towns, to show how a real facility map would look.</p>
     </div>
     <div class="grp">
       <h2>Municipalities <span class="tag real">Real figures</span></h2>
@@ -93,8 +92,7 @@
       <button type="button" class="ghost" id="g-reset" hidden>Reset view</button>
       <button type="button" class="ghost" id="g-pause">Pause</button>
     </div>
-    <p class="art-credit" data-art-credit="Litter and facility illustrations"></p>
-    <p class="art-credit">Four facilities from Fig. 1 of <a href="https://doi.org/10.1038/s41586-024-07758-6">Cottom, Cook &amp; Velis (2024), <i>Nature</i></a>, CC BY 4.0</p>
+    <p class="art-credit" data-art-credit="Litter illustrations"></p>
   </div>
   <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
 </section>
@@ -105,17 +103,19 @@
     <div>
       <h2>About the globe</h2>
       <ul>
-        <li><b>Turn it and zoom in.</b> Drag the globe any way, flick it, twist it with two fingers, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. Arrow keys and + and &minus; work too.</li>
-        <li><b>SPOT's 2020 results.</b> Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
+        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Reset view. Arrow keys and + and &minus; work too.</li>
+        <li><b>Fires and litter.</b> Switch on Open burning and Debris in the panel. Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
         <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
     <div>
-      <h3>The waste facilities are illustrative</h3>
-      <p>The incinerators, landfills, dumpsites, recycling and composting sites on this globe are <b>samples, not real facilities</b>. They show how a facility layer would look. Each country gets a rough number from its population, income group and SPOT emissions, and each site sits 5 to 40 km from one of its towns. There is no single open map of the world's waste facilities yet; possible sources include Climate TRACE (landfills and dumpsites), OpenStreetMap, national registers such as the US EPA's landfill and composting lists, and the EU's industrial emissions register.</p>
+      <h3>Lakes and rivers</h3>
+      <p>Lakes show at every zoom. Rivers stay off the world and country views and fade in as you zoom in past about 3x, thin at first and a little bolder close up. Both are drawn over the municipal areas, since nobody lives on the water. Lakes and rivers come from Natural Earth.</p>
+      <h3>Where waste goes</h3>
+      <p>Tap a country for where its waste goes in SPOT's 2020 results: controlled and uncontrolled disposal, incineration (given separately for China only), composting or anaerobic digestion (AD), and collection for recycling.</p>
       <h3>Drawings</h3>
-      <p>Litter and facilities are drawn by Dr Angeliki Savvantoglou of Bear Bones Science. The incinerator, recycling shed, composting and anaerobic digestion plant and dumpsite come from Fig. 1 of Cottom, Cook &amp; Velis (2024), <i>Nature</i> (CC BY 4.0); the landfill is her "Landfill with water" scene.</p>
+      <p>Litter is drawn by Dr Angeliki Savvantoglou of Bear Bones Science.</p>
     </div>
   </div>
 </section>

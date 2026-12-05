@@ -1,4 +1,6 @@
 'use strict';
+// Facility symbols are shelved (5 Dec 2026): their code stays below, off. tools/build_globe_explorer.py FACILITIES brings them back.
+const FACILITIES = false;
 // Globe explorer. Built from the globe-layers preview by tools/build_globe_explorer.py; the globe itself is the shared core (globe-core.js).
 {
 const $ = id => document.getElementById(id);
@@ -11,18 +13,19 @@ const ppl = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' bn' : n >= 1e6 ? (n / 1e6).
 const ord = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
 const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';
 const wide = () => innerWidth >= 900;
-const S = {fire: true, fstyle: 'blaze', smoke: 'grey', litter: true, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
+const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
 const fmtX = m => '\u00d7' + (m < 0.995 ? m.toFixed(2) : m < 9.95 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m));
 let fireCountries = 0;
 const CREDIT = 'Illustration: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>';
 const FIG1 = ', from Fig. 1 of Cottom, Cook &amp; Velis (2024), <i>Nature</i>, CC BY 4.0';
-// facility layers: colours validated for colour-blind separation on the dark panel (each pin also has its own glyph)
+// facility kinds: where SPOT's 2020 results send each place's waste (colours validated for colour-blind separation on the
+// dark panel; each pin also has its own glyph). col: the municipal share of waste generated; proc: the national tonnes.
 const LAYERS = [
-  {k: 'inc', name: 'Incinerators and energy from waste', one: 'Incinerator', low: 'incinerator', plural: 'incinerators', c: '#C2549E', art: 0, fig1: true},
-  {k: 'lf', name: 'Sanitary landfills', one: 'Sanitary landfill', low: 'sanitary landfill', plural: 'landfills', c: '#2E9E78', art: 1},
-  {k: 'dump', name: 'Dumpsites', one: 'Dumpsite', low: 'dumpsite', plural: 'dumpsites', c: '#B8742C', art: 2, fig1: true},
-  {k: 'rec', name: 'Recycling facilities', one: 'Recycling facility', low: 'recycling facility', plural: 'recycling', c: '#3D8FC6', art: 3, fig1: true},
-  {k: 'comp', name: 'Composting and anaerobic digestion', one: 'Composting or AD plant', low: 'composting or AD plant', plural: 'composting or AD', c: '#8AA62E', art: 4, fig1: true}
+  {k: 'inc', name: 'Incineration', one: 'Incineration', low: 'incineration', col: 'incin_pct_gen', proc: 'P12ii', c: '#C2549E', art: 0, fig1: true},
+  {k: 'lf', name: 'Controlled disposal', one: 'Controlled disposal', low: 'controlled disposal', col: 'cont_disp_pct_gen', proc: 'P11', c: '#2E9E78', art: 1},
+  {k: 'dump', name: 'Uncontrolled disposal', one: 'Uncontrolled disposal', low: 'uncontrolled disposal', col: 'uncont_disp_pct_gen', proc: 'P10', c: '#B8742C', art: 2, fig1: true},
+  {k: 'rec', name: 'Collected for recycling', one: 'Collected for recycling', low: 'collection for recycling', col: 'recy_pct_gen', proc: 'P13', c: '#3D8FC6', art: 3, fig1: true},
+  {k: 'comp', name: 'Composting or AD', one: 'Composting or AD', low: 'composting or AD', col: 'compost_pct_gen', proc: 'P12i', c: '#8AA62E', art: 4, fig1: true}
 ];
 const SHADES = {
   pc: {unit: 'kg of plastic emitted per person a year', breaks: [1, 2, 4, 6, 9, 13], cols: ['#fde7c4', '#fcc98a', '#f9a451', '#f07f2b', '#d95d1a', '#b03f12', '#7c2a0c'], get: r => r.pc},
@@ -50,7 +53,7 @@ function drawPin(g, L, x0, y0) {
   g.restore();
 }
 // Angeliki's facility drawings: row 0 plain (cards, badges), row 1 standing on a base plate in the layer colour (globe)
-const ART = new Image(); ART.src = '/static/assets/globe/facility-drawings.png';
+const ART = new Image(); if (FACILITIES) ART.src = '/static/assets/globe/facility-drawings.png';
 const artURL = {};
 const artReady = () => ART.complete && ART.naturalWidth > 0;
 function buildAtlas() {
@@ -79,9 +82,9 @@ function panelIcons() { document.querySelectorAll('img[data-pin]').forEach(im =>
 buildAtlas();
 
 /* ---------- the panel ---------- */
-let SITES = null, api = null, ranks = null, rowsById = null, counts = {};
+let api = null, ranks = null, rowsById = null;
 LAYERS.forEach(L => { L.on = true; });
-$('fac').innerHTML = LAYERS.map(L => `<label class="lay" style="--c:${L.c}"><img class="ic" data-pin="${L.k}" alt="" src="${L.pin}"><span class="nm">${esc(L.name)}<small id="n-${L.k}">Loading…</small></span><input type="checkbox" id="L-${L.k}" checked><span class="sw"></span></label>`).join('');
+if ($('fac')) $('fac').innerHTML = LAYERS.map(L => `<label class="lay" style="--c:${L.c}"><img class="ic" data-pin="${L.k}" alt="" src="${L.pin}"><span class="nm">${esc(L.name)}<small id="n-${L.k}">Loading…</small></span><input type="checkbox" id="L-${L.k}" checked><span class="sw"></span></label>`).join('');
 G.FIRE_KEYS.forEach(k => $('o-fstyle').add(new Option(G.FIRE[k].name, k, false, k === S.fstyle)));
 Object.keys(G.SMOKE_ST).forEach(k => $('o-smoke').add(new Option(G.SMOKE_ST[k].name, k, false, k === S.smoke)));
 $('o-fstyle').onchange = e => { S.fstyle = e.target.value; api && api.refresh('fstyle'); };
@@ -121,31 +124,40 @@ document.querySelectorAll('.seg').forEach(g => {
   bs.forEach(b => { b.onclick = () => { S[k] = b.dataset.v; mark(); segHooks[k](); }; });
   mark();
 });
-let FAC = null, ALL = [], curZoom = 1;
+let FX = null, curZoom = 1;
 const AREAS = new Map(), areaOf = id => AREAS.get(id);
 const MLAY = new Map(); // country id -> {m: dot layer, sites} once its municipalities have loaded
 const mColour = s => { const sh = SHADES.pc, v = s.pc; if (v == null) return NODATA; let i = 0; while (i < sh.breaks.length && v >= sh.breaks[i]) i++; return sh.cols[i]; };
 const mSize = s => Math.min(20, 2 + 1.5 * Math.sqrt(Math.max(0, s.em || 0) / 1000));
-// drawings are thinned where they would pile up: each site keeps the angle to its nearest site of higher rank (switched-on
-// kinds only), and shows once that angle beats a spacing that shrinks as you zoom in; from 4x every site shows.
-// Ranks are fixed, so the same drawings stay put while the globe turns.
-function facSpacing() {
-  const on = ALL.filter(s => LAYERS[s.li].on).sort((a, b) => a.rk - b.rk), ux = on.map(s => s.u);
-  on.forEach((s, i) => { let best = -1; const a = ux[i]; for (let j = 0; j < i; j++) { const b = ux[j], d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; if (d > best) best = d; } s.dm = i ? Math.acos(Math.min(1, best)) * 180 / Math.PI : 1e9; });
+// facility symbols (globe-facilities.js): drawings, badges or pins, a little smaller on small globes
+const FXSTYLE = {
+  draw: {size: 38, grid: DRAW_GRID, cellOf: li => [LAYERS[li].art, 1], anchor: ANCHOR, lean: 0.85, hit: [0.14, 0.3, 0.86, 0.86], width: 0.45},
+  art: {size: 28, grid: [16, 4], cellOf: li => [8 + li, 0], anchor: [0.5, 0.5], lean: 0, hit: [0.04, 0.04, 0.96, 0.96], width: 0.8},
+  pins: {size: 20, grid: [16, 4], cellOf: li => [li, 0], anchor: [0.5, 0.5], lean: 0, hit: [0.04, 0.04, 0.96, 0.96], width: 0.85}
+};
+let facK = 1, fxAt = 0, fxTimer = 0;
+const fxStyle = () => { const st = FXSTYLE[S.mstyle] || FXSTYLE.draw; return Object.assign({}, st, {size: Math.round(st.size * facK)}); };
+const isFac = hit => !!FX && FX.isFac(hit);
+const fxKeep = () => isFac(selSite) ? selSite.site : null;
+// which places show at this zoom (the chosen symbol always does, picked out again if its country's layer changed)
+function facFilter() {
+  if (!FX) return;
+  const keep = fxKeep(); FX.update(keep);
+  if (keep && !selSite.layer.visible) { const h = FX.find(keep); if (h) { selSite = h; api.highlight(h); } }
 }
-const facGap = z => 2.9 * facK * Math.max(0, (4 - z) / 3);
-function facFilter() { if (!FAC) return; const gap = facGap(curZoom), keep = selSite && selSite.site; FAC.filter(s => LAYERS[s.li].on && (s.dm >= gap || s === keep)); }
+function facZoom() { if (!FX) return; clearTimeout(fxTimer); const now = performance.now(); if (now - fxAt > 120) { fxAt = now; facFilter(); } else fxTimer = setTimeout(() => { fxAt = performance.now(); facFilter(); }, 130); }
 // show what the marker style and the switches say: one drawing layer, or a pin or badge layer per kind
 function applyLayers() {
-  const draw = S.mstyle === 'draw';
-  LAYERS.forEach(L => { if (L.m) L.m.show(!draw && L.on); });
-  if (FAC) { facSpacing(); facFilter(); FAC.show(draw); }
-  if (selSite && !isMuni(selSite) && !LAYERS[selSite.site.li].on) { selSite = null; api.highlight(null); }
+  if (!FX) return;
+  const keep = fxKeep(); FX.rebuild();
+  if (keep) { const h = FX.find(keep); if (h) { selSite = h; api.highlight(h); facFilter(); } else closeCard(); }
 }
-LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); }; });
+if (FACILITIES) {
+LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); if (L.on) muniSoon(); }; });
 const setAll = b => { LAYERS.forEach(L => { L.on = b; $('L-' + L.k).checked = b; }); applyLayers(); };
 $('all-on').onclick = () => { setAll(true); refreshFacing(); };
 $('all-off').onclick = () => { setAll(false); refreshFacing(); closeCard(); };
+}
 
 function shade() {
   const sh = SHADES[S.shade];
@@ -158,28 +170,37 @@ function shade() {
   if (!api) return;
   api.repaint(sh ? id => { const r = rowsById.get(id), v = r && sh.get(r); if (v == null || Number.isNaN(v)) return NODATA; let i = 0; while (i < sh.breaks.length && v >= sh.breaks[i]) i++; return sh.cols[i]; } : null);
 }
-function styleMarkers() {
-  LAYERS.forEach((L, i) => { if (L.m) L.m.style(S.mstyle === 'art' ? BADGE(i) : PIN(i), S.mstyle === 'art' ? 30 : 15); });
-  applyLayers(); panelIcons();
-  // keep the chosen site picked out in the new style
-  if (selSite && api && !isMuni(selSite)) { const s = selSite.site, m = S.mstyle === 'draw' ? FAC : LAYERS[s.li].m; selSite = {layer: m, i: S.mstyle === 'draw' ? s.g : s.k, site: s}; api.highlight(selSite); }
-}
-const layerOf = hit => LAYERS[hit.site.li];
+function styleMarkers() { applyLayers(); panelIcons(); }const layerOf = hit => LAYERS[hit.site.li];
 
 /* ---------- readout, tooltip and card ---------- */
 const facingEl = $('facing'), tip = $('tip'), card = $('card');
 let lastFacing = null, selSite = null, selRow = null;
+const pct = v => v >= 10 ? Math.round(v) + '%' : v >= 0.1 ? v.toFixed(1) + '%' : v > 0 ? '<0.1%' : '0%';
+// the switched-on kind that takes most of a country's waste
 function siteCounts(id) {
-  const c = counts[id] || {};
-  const parts = LAYERS.filter(L => L.on && c[L.k]).map(L => `${c[L.k]} ${c[L.k] === 1 ? L.low : L.plural}`);
-  return parts.length ? parts.join(', ') : '';
+  const r = rowsById && rowsById.get(id); if (!r || !r.wg || !r.t) return '';
+  let bi = -1; LAYERS.forEach((L, i) => { if (L.on && r.t[i] > 0 && (bi < 0 || r.t[i] > r.t[bi])) bi = i; });
+  return bi < 0 ? '' : 'Biggest share of its waste: ' + LAYERS[bi].low + ', ' + pct(100 * r.t[bi] / r.wg);
 }
+// a facility symbol's place: a country, several nearby municipalities added up, or one municipality
+const munis = n => n.toLocaleString('en-GB') + (n === 1 ? ' municipality' : ' municipalities');
+function placeName(p) {
+  const r = rowsById.get(p.iso), cn = r ? nm(r) : p.iso;
+  if (p.level === 0) return cn;
+  if (p.level === 1) return p.whole ? p.a1 + ', ' + cn : p.name + ' and ' + (p.n - 1) + ' nearby, ' + cn;
+  return p.name + ', ' + cn;
+}
+const placeScope = p => p.level === 0 ? 'whole country' : p.level === 1 ? (p.whole ? 'all ' + munis(p.n) + ' of ' + p.a1 : munis(p.n) + (p.a1 ? ' in ' + p.a1 : '')) : 'one municipality' + (p.a1 ? ' in ' + p.a1 : '');
+// tonnes and share of waste generated sent to each kind of facility (tonnes and shares: SPOT's 2020 means); SPOT's
+// 2020 results split incineration out for China only, so elsewhere it reads 'not split out', not 0 t
+const flowAmount = (p, K, v) => !v && K.proc === 'P12ii' && p.iso !== 'CHN' ? 'Not split out <small></small>' : esc(tn(v)) + ' <small>' + esc(pct(p.wg ? 100 * v / p.wg : 0)) + '</small>';
+const flowList = (p, li) => `<dl class="stats flows">${LAYERS.map((K, i) => `<dt><i style="background:${K.c}"></i>${i === li ? '<b>' + esc(K.name) + '</b>' : esc(K.name)}</dt><dd>${flowAmount(p, K, p.t[i])}</dd>`).join('')}</dl>`;
 function refreshFacing() { if (lastFacing && !selRow) showFacing(lastFacing); }
 function showFacing(r) {
   lastFacing = r;
   if (selRow) return;
   const sc = siteCounts(r.id);
-  facingEl.innerHTML = `<span class="k">Facing you</span><b>${esc(nm(r))}</b>, ${esc(mt(r.em))} of plastic emitted a year (${esc(ord(ranks.get(r.id)))} of ${ranks.size})${sc ? '. Sample sites: ' + esc(sc) : ''}.<a href="${esc(profile(r))}">Open profile</a>`;
+  facingEl.innerHTML = `<span class="k">Facing you</span><b>${esc(nm(r))}</b>, ${esc(mt(r.em))} of plastic emitted a year (${esc(ord(ranks.get(r.id)))} of ${ranks.size})${sc ? '. ' + esc(sc) : ''}.<a href="${esc(profile(r))}">Open profile</a>`;
 }
 function stats(r) {
   return `<dl class="stats">
@@ -202,22 +223,24 @@ function closeCard() {
   if (api) { api.highlight(null); api.select(null); api.relayout(); facFilter(); }
 }
 function siteCard(hit) {
-  const L = layerOf(hit), s = hit.site, r = rowsById.get(s.iso);
+  const L = layerOf(hit), s = hit.site, p = s.p, r = rowsById.get(p.iso), li = LAYERS.indexOf(L);
   const cap = CREDIT + (L.fig1 ? FIG1 : '');
+  const what = p.level === 0 ? 'the country generates' : p.level === 1 ? 'its ' + munis(p.n) + ' generate' : 'the municipality generates';
   openCard(`<figure><img src="${artURL[L.k]}" alt=""><figcaption>${cap}</figcaption></figure>
-    <p class="kind"><i style="background:${L.c}"></i>${esc(L.one)}</p>
-    <h2>Sample site near ${esc(s.near || nm(r))}, ${esc(nm(r))}</h2>
-    <p class="warn">Not a real facility. Placed near a town to show how this layer would look.</p>
-    ${r ? stats(r) : ''}
-    <p class="real">With real data this card would give the facility's name, operator, capacity, year opened and source.</p>
+    <p class="kind"><i style="background:${L.c}"></i>${esc(L.one)} · ${esc(placeScope(p))}</p>
+    <h2>${esc(placeName(p))}</h2>
+    <p class="lead">About <b>${esc(tn(s.t))}</b> of waste a year, ${esc(pct(s.share))} of all the waste ${esc(what)}.</p>
+    <p class="flows-h">Where its waste goes, a year</p>
+    ${flowList(p, li)}
+    <p class="warn">A symbol, not a real facility. It stands at the middle of ${p.level === 0 ? 'the country' : p.level === 1 ? 'these municipalities' : 'the municipality'} and is sized by tonnes; SPOT models where waste goes, not where the facilities are.${p.level === 1 ? ' Zoom in to split them up.' : ''}</p>
+    <p class="real">SPOT's 2020 results, mean of model runs${p.level ? '; municipal tonnes are waste generated times the share sent there, so they are approximate' : ''}.</p>
     ${r ? `<a class="go" href="${esc(profile(r))}">Open ${esc(nm(r))}'s profile</a>` : ''}`);
-}
-function countryCard(r) {
-  const sc = siteCounts(r.id);
+}function countryCard(r) {
   openCard(`<p class="kind">Country, ${esc(ord(ranks.get(r.id)))} of ${ranks.size} by plastic emitted</p>
     <h2>${esc(nm(r))}</h2>
     ${stats(r)}
-    <p class="real">${sc ? 'Sample sites shown here: ' + esc(sc) + '.' : 'No sample sites shown here.'} 5–95% range of emissions: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}.</p>
+    ${r.t ? '<p class="flows-h">Where its waste goes, a year</p>' + flowList(r, -1) : ''}
+    <p class="real">5–95% range of emissions: ${esc(mt(r.lo))} to ${esc(mt(r.hi))}.</p>
     <a class="go" href="${esc(profile(r))}">Open the full profile</a>`);
 }
 const kg = v => v == null ? 'no data' : (v < 10 ? v.toFixed(1) : Math.round(v)) + ' kg';
@@ -243,8 +266,8 @@ const showSite = hit => isMuni(hit) ? muniCard(hit) : siteCard(hit);
 function showTip(hit, x, y) {
   if (!hit) { tip.hidden = true; return; }
   if (isMuni(hit)) { const s = hit.site, r = rowsById.get(s.iso); tip.innerHTML = `<b>${esc(s.name)}</b><span>${esc(s.a1 ? s.a1 + ', ' : '')}${esc(r ? nm(r) : s.iso)}. ${esc(tn(s.em))} a year, ${esc(kg(s.pc))} per person.</span>`; }
-  else { const L = layerOf(hit), s = hit.site, r = rowsById.get(s.iso);
-  tip.innerHTML = `<b>Sample ${esc(L.low)}</b><span>near ${esc(s.near || '')}${s.near ? ', ' : ''}${esc(r ? nm(r) : s.iso)}. Not a real site.</span>`; }
+  else { const L = layerOf(hit), s = hit.site;
+  tip.innerHTML = `<b>${esc(L.one)}</b><span>${esc(placeName(s.p))}. About ${esc(tn(s.t))} a year, ${esc(pct(s.share))} of its waste.</span>`; }
   tip.hidden = false;
   const rc = $('gstage').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
   let tx = x - rc.left + 14, ty = y - rc.top + 14;
@@ -266,24 +289,21 @@ function place(W, H) {
   facSize(pl.r);
   return pl;
 }
-// drawings shrink a little on small globes, and thin out more so a phone isn't covered
-let facK = 1;
-function facSize(r) {
-  if (!FAC) return;
-  const sz = Math.round(40 * Math.max(0.62, Math.min(1.1, r / 380)));
-  if (sz !== FAC.size) FAC.style(null, sz);
-  const k = (sz / r) / (40 / 387);
-  if (Math.abs(k - facK) > 0.04) { facK = k; facFilter(); }
-}
-
+// facility symbols shrink a little on small globes
+function facSize(r) { const k = Math.max(0.62, Math.min(1.1, r / 380)); if (Math.abs(k - facK) > 0.04) { facK = k; applyLayers(); } }
 /* ---------- start ---------- */
-// the site's own release values and world outline; facility sites are illustrative samples
+// the site's own release values and world outline, and the tonnes each country sends to each kind of facility
 const getJSON = path => fetch(path, {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(r.status + ' for ' + path); return r.json(); });
 const values = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));
+const processes = metric => getJSON('/api/values?' + new URLSearchParams({level: 'national', family: 'processes', metric}));
 // a rough area in square degrees (scaled by latitude), to pick a country's zoom
 const ringArea = ring => { let a = 0, la = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]); la += ring[i][1]; } return Math.abs(a / 2) * Math.cos(la / ring.length * Math.PI / 180); };
 const featArea = g => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).reduce((s, p) => s + ringArea(p[0]), 0);
-Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/globe/sample-sites.json'), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values)]).then(([geo, sites, em, burned, debris, perCap, uncol, noCol]) => {
+// the lakes and the chosen look load alongside the data, so the globe's first picture already has them and is painted once
+// (a slow look waits at most 4 s; the globe then starts without it and takes it when it comes)
+const WATER = getJSON('/static/assets/map_water.json').catch(() => null);
+const FIRST_LOOK = Promise.race([LOOKS[S.look]().catch(() => null), new Promise(ok => setTimeout(() => ok(undefined), 4000))]);
+Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values), WATER, FIRST_LOOK]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook]) => {
   const fin = Number.isFinite, of = d => new Map(d.rows.map(r => [r.id, r.v])), B = of(burned), D = of(debris), P = of(perCap), U = of(uncol), N = of(noCol);
   const mean = (m, id) => { const v = m.get(id); return v && fin(v.mean) ? v.mean : 0; };
   const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
@@ -295,21 +315,20 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
 
   ranks = new Map([...rows].sort((a, b) => b.em - a.em).map((x, k) => [x.id, k + 1]));
   rowsById = new Map(rows.map(r => [r.id, r]));
-  SITES = sites;
-  let total = 0;
+  // waste generated and the tonnes sent to each kind of facility, and the world totals for the panel
+  const WG = of(flows[0]), FL = flows.slice(1).map(of);
+  rows.forEach(r => { r.wg = mean(WG, r.id); r.t = FL.map(m => mean(m, r.id)); });
+  const big = t => t >= 1e9 ? (t / 1e9).toFixed(2) + ' Gt' : mt(t);
   LAYERS.forEach((L, li) => {
-    L.sites = sites.layers[L.k].map(([lon, lat, iso, near], k) => ({lon, lat, iso, near, li, k}));
-    L.sites.forEach(s => { s.g = ALL.length; ALL.push(s); const la = s.lat * Math.PI / 180, lo = s.lon * Math.PI / 180; s.u = [Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)]; s.rk = ((s.g * 2654435761) >>> 0) / 4294967296; });
-    L.sites.forEach(s => { const c = counts[s.iso] = counts[s.iso] || {}; c[L.k] = (c[L.k] || 0) + 1; });
-    total += L.sites.length;
-    $('n-' + L.k).textContent = L.sites.length.toLocaleString('en-GB') + ' sample sites';
+    const has = rows.filter(r => r.t[li] >= 1), tot = has.reduce((a, r) => a + r.t[li], 0);
+    if ($('n-' + L.k)) $('n-' + L.k).textContent = !has.length ? 'None in SPOT\'s results' : big(tot) + ' a year, ' + (has.length === 1 ? nm(has[0]) + ' only' : 'in ' + has.length + ' countries');
   });
   fireCountries = rows.filter(r => r.em >= 5000 && r.lon != null && r.burn >= 40000).length; fireNote();
   rows.filter(r => r.em >= 5000 && r.lon != null).sort((a, b) => nm(a).localeCompare(nm(b))).forEach(r => $('goto').add(new Option(nm(r), r.id)));
   const areas = AREAS; geo.features.forEach(f => areas.set(f.properties.id, (areas.get(f.properties.id) || 0) + f.properties.a));
   const msg = $('globe-msg');
   api = G.mount({
-    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
+    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: waterData || '/static/assets/map_water.json', look: preLook || null, outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
     zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5, spriteMax: 6, topLabels: 8, name: nm,
     on: {
       fail: t => { msg.textContent = t; msg.hidden = false; $('globe-cv').hidden = true; },
@@ -317,8 +336,8 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
       facing: showFacing,
       select: r => { if (!r) return; selRow = r; if (selSite) showSite(selSite); else countryCard(r); },
       free: b => { $('g-reset').hidden = !b; },
-      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; const was = facGap(curZoom); curZoom = z; if (facGap(z) !== was) facFilter(); muniSoon(); },
-      marker: hit => { tip.hidden = true; areaPick(); if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
+      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); muniSoon(); },
+      marker: hit => { tip.hidden = true; areaPick(); if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); facFilter(); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
       hover: (hit, x, y, th) => showTip(hit || areaHit(th), x, y),
       tile: th => { const hit = areaHit(th); if (!hit) return false; tip.hidden = true; selSite = hit; api.highlight(null); areaPick(th.hit.country, th.hit.id); api.select(th.hit.country); return true; },
       escape: BURST.add
@@ -326,10 +345,9 @@ Promise.all([getJSON('/static/assets/home_world.json'), getJSON('/static/assets/
   });
   if (!api) return;
   api.markerTexture(atlasCv);
-  LAYERS.forEach((L, i) => { L.m = api.addMarkers({id: L.k, sites: L.sites, cell: PIN(i), size: 15, visible: false}); });
-  FAC = api.addMarkers({id: 'fac', sites: ALL, size: 40, zoomPow: 0.55, zoomMax: 8, visible: false, upright: {grid: DRAW_GRID, cellOf: s => [LAYERS[s.li].art, 1], anchor: ANCHOR, lean: 0.85, hit: [0.14, 0.3, 0.86, 0.86]}});
-  styleMarkers(); api.relayout();
-  if (S.look !== 'painted') applyLook();
+  if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});
+  facFilter(); panelIcons(); api.relayout();
+  if (S.look !== 'painted' && !preLook) applyLook();
   muniSoon(); setInterval(muniWatch, 600);
   const art = () => { buildAtlas(); api.markerTexture(atlasCv); };
   if (artReady()) art(); else ART.addEventListener('load', art, {once: true});
@@ -371,6 +389,7 @@ function loadCountry(iso) {
     const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
     sites.sort((a, b) => (b.em || 0) - (a.em || 0));
     L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));
+    if (FX) FX.addCountry(iso, d.rows.map(q => { const u = {}; d.columns.forEach((c, i) => { u[c] = q[i]; }); u.a1 = u.area; return u; }));
     const placed = sites.filter(s => Number.isFinite(s.lon) && Number.isFinite(s.lat));
     if (placed.length && api) {
       L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: false});
@@ -387,7 +406,7 @@ function loadCountry(iso) {
 // load the countries in view once zoomed in and settled, nearest the middle first, two at a time
 let mLast = '';
 function muniWatch() {
-  if (!api || !S.muni || curZoom < 2.2 || document.hidden || !rowsById) return;
+  if (!api || !(S.muni || (FX && LAYERS.some(K => K.on))) || curZoom < 2.2 || document.hidden || !rowsById) return;
   const cv = $('globe-cv'), w = cv.clientWidth, h = cv.clientHeight, cx = w / 2, cy = h / 2, want = [];
   rowsById.forEach(r => {
     if (r.lon == null || MLAY.has(r.id) || MFAIL.has(r.id) || r.pop < 1000) return;

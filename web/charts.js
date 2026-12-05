@@ -62,6 +62,25 @@
       '<p class="mini-title">By source, % of plastic emissions</p>' + bar(sources, true);
   }
 
+  // Where municipal solid waste goes, best to worst (as in the Material flows
+  // chart), from the release's own shares of waste generated: the eight sum
+  // to 100%.
+  const WASTE_FATES = [
+    ['recy_pct_gen', 'Collected for recycling', COLOURS.recovered],
+    ['compost_pct_gen', 'Composting or AD', '#a3c98f'],
+    ['incin_pct_gen', 'Incineration', COLOURS.collected],
+    ['cont_disp_pct_gen', 'Controlled disposal', COLOURS.managed],
+    ['uncont_disp_pct_gen', 'Uncontrolled disposal', COLOURS.uncontrolled],
+    ['uncol_em_pct_gen', 'Uncollected', COLOURS.uncollected],
+    ['collection_em_pct_gen', 'Emitted during collection', '#d98fc2'],
+    ['litter_em_pct_gen', 'Littered', COLOURS.debris],
+  ];
+  function wasteFates(outputs) {
+    const parts = WASTE_FATES.map(([id, label, colour]) => ({label, value: outputs?.[id], colour}));
+    if (!parts.some(p => finite(p.value))) return '';
+    return '<p class="mini-title">Where the waste goes, % of waste generated</p>' + bar(parts, true);
+  }
+
   // ---------- Sankey of municipal solid waste ----------
   const SANKEY = [
     {id: 'P1', label: 'Generated', colour: COLOURS.ink},
@@ -242,7 +261,7 @@
     return parts;
   }
 
-  const api = {stat, sumMeans, tonnes, mass3, range3, emissionMix, sankey, sources, sourceLegend, donut, sourceParts, COLOURS, SANKEY};
+  const api = {stat, sumMeans, tonnes, mass3, range3, emissionMix, wasteFates, share, WASTE_FATES, sankey, sources, sourceLegend, donut, sourceParts, COLOURS, SANKEY};
   if (typeof window !== 'undefined') window.SPOTCharts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
