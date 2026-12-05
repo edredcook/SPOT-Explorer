@@ -100,6 +100,41 @@
   function cameraOf(base, t) { return {scale: base.scale * t.k, tx: base.tx * t.k + t.x, ty: base.ty * t.k + t.y}; }
   function transformFor(base, cam) { const k = cam.scale / base.scale; return {k, x: cam.tx - base.tx * k, y: cam.ty - base.ty * k}; }
   function invert(cam, x, y) { return [((x - cam.tx) / cam.scale) / RAD, (2 * Math.atan(Math.exp(-(y - cam.ty) / cam.scale)) - Math.PI / 2) / RAD]; }
+  // d3 keeps longitudes within ±180°, but a camera framing a country across
+  // the 180° meridian (the United States, Russia, Fiji) looks at longitudes
+  // past it, where the municipal squares are drawn. So for a view across the
+  // meridian (narrower than most of the world) the projection turns to the
+  // view's centre, and the countries, lakes and rivers land where the squares are.
+  function viewMercator(geo, cam, width) {
+    const west = -cam.tx / cam.scale / RAD, east = (width - cam.tx) / cam.scale / RAD, centre = (west + east) / 2;
+    if (!(west < -180 || east > 180) || east - west >= 270) return geo.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty]);
+    const turn = centre - 360 * Math.round(centre / 360);
+    return geo.geoMercator().rotate([-turn, 0]).scale(cam.scale).translate([cam.tx + cam.scale * centre * RAD, cam.ty]);
+  }
+  // A box of [west, south, east, north] whose longitudes may run past ±180°
+  // (a view across the date line), as one or two boxes within ±180°.
+  function worldBoxes(box) {
+    let [w, s0, e, n] = box;
+    if (!(e - w < 360)) return [[-180, s0, 180, n]];
+    const k = 360 * Math.round((w + e) / 720); w -= k; e -= k;
+    if (w < -180) return [[w + 360, s0, 180, n], [-180, s0, e, n]];
+    if (e > 180) return [[w, s0, 180, n], [-180, s0, e - 360, n]];
+    return [[w, s0, e, n]];
+  }
+  // Whether a point [lon, lat] is in a lake (or any polygon) of
+  // {geometry: MultiPolygon, box}, counting holes (islands) as outside.
+  function inPolygon(item, lon, lat) {
+    const b = item.box;
+    if (b && (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3])) return false;
+    let inside = false;
+    for (const rings of item.geometry.coordinates) for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  }
   // Bounds of a set of features. A shape crossing the 180° meridian falls back
   // to its largest part, so the view frames the main territory.
   function boundsOf(features, geo) {
@@ -380,8 +415,9 @@
     function boundsForIds(ids) { const f = featuresFor(ids); return f.length ? boundsOf(f, d3) : null; }
 
     // ---------- drawing ----------
+    const mercatorFor = cam => viewMercator(d3, cam, width);
     function projection(cam) {
-      const p = d3.geoMercator().scale(cam.scale).translate([cam.tx, cam.ty]);
+      const p = mercatorFor(cam);
       // Clip far-off shapes when zoomed in, so paths stay small and precise.
       if (cam.scale > base.scale * 4) p.clipExtent([[-width, -height], [2 * width, 2 * height]]);
       return p;
@@ -577,7 +613,8 @@
       ctx.lineJoin = 'round'; ctx.textBaseline = 'middle'; labelsShown = true;
       const cam = camera(), z = Math.log2(cam.scale * TAU / 256), boxes = [], named = new Map(), pad = 2;
       const free = b => b.x0 >= 2 && b.y0 >= 2 && b.x1 <= width - 2 && b.y1 <= height - 2 && !boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-      const at = item => [cam.tx + cam.scale * item.X, cam.ty + cam.scale * item.Y];
+      // Each name in the world copy nearest the view, which matters across the date line.
+      const mid = (width / 2 - cam.tx) / cam.scale, at = item => [cam.tx + cam.scale * (item.X + TAU * Math.round((mid - item.X) / TAU)), cam.ty + cam.scale * item.Y];
       // Keep names out from under the legend, the tools and the credit line.
       const area = chart.getBoundingClientRect();
       for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools')]) {
@@ -661,18 +698,45 @@
     // little only when zoomed right in.
     const RIVER_CLASSES = [{rank: 2, width: 1.1}, {rank: 4, width: .9}, {rank: 6, width: .75}, {rank: Infinity, width: .65}];
     const riverScale = z => Math.max(.5, Math.min(1.2, .5 + (z - 6) * .2));
-    let water = null, waterLoading = false, waterDrawn = null;
+    let water = null, waterLoading = false, waterDrawn = null, drawnLakes = [];
     const zoomOf = cam => Math.log2(cam.scale * TAU / 256);
     function loadWater() {
       if (water || waterLoading || !window.SPOTWater) return;
       waterLoading = true;
       window.SPOTWater.load().then(data => { water = data; drawWater(); }).catch(() => {}).finally(() => { waterLoading = false; });
     }
-    // The part of the world, as [west, south, east, north], between screen
-    // points (x0, y0) and (x1, y1) under a camera.
+    // The part of the world between screen points (x0, y0) and (x1, y1) under
+    // a camera, as one or two [west, south, east, north] boxes within ±180°.
     function boxBetween(cam, x0, y0, x1, y1) {
       const [w, s0] = invert(cam, x0, y1), [e, n] = invert(cam, x1, y0);
-      return [Math.max(-180, w), Math.max(-85, s0), Math.min(180, e), Math.min(85, n)];
+      return worldBoxes([w, Math.max(-85, s0), e, Math.min(85, n)]);
+    }
+    // The lakes or rivers to draw in any of the boxes (all of them with none), in their order.
+    function pickIn(list, z, boxes, extra) {
+      if (!boxes) return window.SPOTWater.pick(list, z, null, extra);
+      const keep = new Set(boxes.flatMap(box => window.SPOTWater.pick(list, z, box, extra)));
+      return list.filter(item => keep.has(item));
+    }
+    // Whether a municipal mark's point is in a drawn lake (a lake unit's own
+    // point is), worked out once for each set of marks and lakes.
+    let lakeMarks = null;
+    function onLake(m) {
+      if (!s.water || !drawnLakes.length) return false;
+      if (!lakeMarks || lakeMarks.marks !== s.marks || lakeMarks.lakes !== drawnLakes) {
+        const ids = new Set();
+        for (const mark of s.marks) {
+          const lon = ((mark.X / RAD + 180) % 360 + 360) % 360 - 180, lat = (2 * Math.atan(Math.exp(-mark.Y)) - Math.PI / 2) / RAD;
+          if (drawnLakes.some(lake => inPolygon(lake, lon, lat))) ids.add(mark.id);
+        }
+        lakeMarks = {marks: s.marks, lakes: drawnLakes, ids};
+      }
+      return lakeMarks.ids.has(m.id);
+    }
+    // The lake under a screen point, if any lake is drawn there.
+    function lakeAt(x, y) {
+      if (!s.water || !drawnLakes.length) return null;
+      const [lon, lat] = invert(camera(), x, y), wrapped = ((lon + 180) % 360 + 360) % 360 - 180;
+      return drawnLakes.find(lake => inPolygon(lake, wrapped, lat)) || null;
     }
     function waterStale() {
       if (!s.water || !waterDrawn) return Boolean(s.water && water);
@@ -690,13 +754,13 @@
       let lakes = water.lakes, rivers = water.rivers;
       if (z >= WATER_DETAIL_Z && water.detail) {
         const view = boxBetween(cam, -width * .25, -height * .25, width * 1.25, height * 1.25);
-        if (SW.hasDetail(view, water.detail)) { const d = SW.detail(); lakes = [...d.lakes.values()]; rivers = [...d.rivers.values()]; }
+        if (view.every(box => SW.hasDetail(box, water.detail))) { const d = SW.detail(); lakes = [...d.lakes.values()]; rivers = [...d.rivers.values()]; }
         // Until the finer squares arrive, the world's lakes and rivers stand in.
-        else SW.loadDetail(view, water.detail).then(fresh => { if (fresh && s.water) drawWater(); });
+        else Promise.all(view.map(box => SW.loadDetail(box, water.detail))).then(fresh => { if (fresh.some(Boolean) && s.water) drawWater(); });
       }
-      lakes = SW.pick(lakes, z, reach, LAKES_EARLY);
+      lakes = drawnLakes = pickIn(lakes, z, reach, LAKES_EARLY);
       const show = riverShow(z);
-      rivers = show > 0 ? SW.pick(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];
+      rivers = show > 0 ? pickIn(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];
       const path = d3.geoPath(projection(rendered)).digits(1), geometries = list => ({type: 'GeometryCollection', geometries: list.map(item => item.geometry)});
       const grow = riverScale(z);
       const parts = RIVER_CLASSES.map((c, i) => ({key: 'river-' + i, kind: 'river', width: c.width * grow, opacity: show,
@@ -789,6 +853,7 @@
         if (!(r >= .4)) continue;
         const x = cam.tx + cam.scale * m.X, y = cam.ty + cam.scale * m.Y;
         if (x + r < 0 || y + r < 0 || x - r > width || y - r > height) continue;
+        if (onLake(m)) continue;
         const mark = {x, y, r, row: m.row}; drawnMarks.push(mark);
         if (m.id === selectedId) selected = mark;
         ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
@@ -1021,6 +1086,9 @@
     }
     function targetAt(event) {
       const [x, y] = d3.pointer(event, svg.node());
+      // Lakes are water, not places: the release has a few lake units (Lake
+      // Michigan, split by state), and a click on a lake picks none of them.
+      if (s.level === 'municipal' && lakeAt(x, y)) return {kind: 'none', x, y};
       // A circle or pie wins over the area beneath it: it can reach past its unit.
       const mark = s.level === 'municipal' ? markAt(drawnMarks, x, y) : null;
       const unit = mark ? {position: 0, row: mark.row} : municipalAt(x, y);
@@ -1460,7 +1528,7 @@
       root: () => overlayRoot, countryLayer: () => countryLayer,
       path: () => rendered ? d3.geoPath(projection(rendered)) : null,
       projection: () => rendered ? projection(rendered) : null,
-      liveProjection: () => base ? d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty]) : null,
+      liveProjection: () => base ? mercatorFor(camera()) : null,
       zoomK: () => rendered ? camera().scale / rendered.scale : 1,
       invert: (x, y) => invert(camera(), x, y),
       features: featuresFor, allFeatures: () => geometry?.features || [], anchors: () => anchors, geometryReady: () => Boolean(geometry),
@@ -1582,7 +1650,7 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
-  const api = {WORLD, SCHEME_FIELDS, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+  const api = {WORLD, SCHEME_FIELDS, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

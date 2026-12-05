@@ -446,7 +446,7 @@ class HomeTests(unittest.TestCase):
         self.assertTrue(all(float(z) >= 3 for z in re.findall(r'river: ([0-9.]+)', tiers)), tiers)
         flat = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
         self.assertIn('RIVERS_FROM = 5.5, RIVERS_FULL = 6.8', flat)
-        self.assertIn("rivers = show > 0 ? SW.pick(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];", flat)
+        self.assertIn("rivers = show > 0 ? pickIn(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];", flat)
 
     def test_globe_starts_light(self):
         # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe
