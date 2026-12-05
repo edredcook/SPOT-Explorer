@@ -73,3 +73,22 @@ test('the key says the neighbours share its colours only while some show', () =>
   assert.equal(map.nearNote({...s, level: 'national'}), '');
   assert.equal(map.nearNote({...s, country: null}), '');
 });
+
+test('land borders keep the stretches two countries share, once each, and no coasts', () => {
+  const borders = map.landBorders(world.features);
+  const pairs = new Set(borders.map(b => b.ids.join('-')));
+  for (const pair of ['KEN-UGA', 'KEN-TZA', 'ETH-KEN', 'KEN-SOM', 'DEU-POL', 'ESP-FRA', 'CAN-USA']) assert.ok(pairs.has(pair), pair);
+  // Islands have no land borders.
+  for (const id of ['MDG', 'ISL', 'NZL', 'JPN']) assert.ok(!borders.some(b => b.ids.includes(id)), id);
+  // Kenya's coast (east of 39.5 E, south of 1.5 S) is not a border.
+  const kenya = borders.filter(b => b.ids.includes('KEN')).flatMap(b => b.line);
+  assert.ok(kenya.length > 100);
+  assert.ok(!kenya.some(([lon, lat]) => lon > 39.6 && lat < -2.2 && lat > -4.4));
+  // No stretch is drawn twice.
+  const seen = new Set();
+  for (const {line} of borders) for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1].join(), b = line[i].join(), key = a < b ? a + ' ' + b : b + ' ' + a;
+    assert.ok(!seen.has(key), 'segment drawn twice: ' + key);
+    seen.add(key);
+  }
+});

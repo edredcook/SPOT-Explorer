@@ -187,6 +187,41 @@
     }
     return boxes;
   }
+  // The land borders between countries, without their coasts: the stretches
+  // of outline two countries share, as [{ids: [a, b], line: [[lon, lat], ...]}],
+  // each stretch once. At Municipalities they are drawn over the municipal
+  // areas so each country's edge shows (Ed, 5 Dec 2026); the areas draw the coasts.
+  function landBorders(features) {
+    // Vertices as numbers (shared corners are the same coordinates), then
+    // each segment as one number, so this stays quick for the whole world.
+    const vertex = new Map(); let count = 0;
+    const at = c => { let row = vertex.get(c[0]); if (!row) vertex.set(c[0], row = new Map()); let v = row.get(c[1]); if (v === undefined) row.set(c[1], v = count++); return v; };
+    const rings = [], sides = new Map(), edge = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a;
+    for (const feature of features) {
+      const id = feature.properties?.spot_id, g = feature.geometry; if (!id || !g) continue;
+      for (const polygon of g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []) for (const ring of polygon) {
+        const ids = ring.map(at); rings.push([id, ring, ids]);
+        for (let i = 1; i < ring.length; i++) {
+          const k = edge(ids[i - 1], ids[i]), seen = sides.get(k);
+          if (seen === undefined) sides.set(k, id); else if (seen !== id && !(Array.isArray(seen) && seen.includes(id))) sides.set(k, Array.isArray(seen) ? [...seen, id] : [seen, id]);
+        }
+      }
+    }
+    const out = [];
+    for (const [id, ring, ids] of rings) {
+      let run = null;
+      for (let i = 1; i < ring.length; i++) {
+        const on = sides.get(edge(ids[i - 1], ids[i]));
+        // Each shared stretch is kept by the first of its countries by id, so it is drawn once.
+        const both = Array.isArray(on) ? [...on].sort() : null;
+        if (!both || both[0] !== id) { run = null; continue; }
+        const tag = both.join();
+        if (!run || run.tag !== tag) { run = {tag, ids: both, line: [ring[i - 1]]}; out.push(run); }
+        run.line.push(ring[i]);
+      }
+    }
+    return out.map(({ids, line}) => ({ids, line}));
+  }
   // The countries with land in a camera's view, nearest the middle first
   // (distance from the middle to the nearest land box, in projected radians;
   // 0 when the middle is over it), counting the world's copies either side.
@@ -328,7 +363,7 @@
     let fitted = {bounds: WORLD, padding: 8, align: 'top'}, minK = .8, firstFit = true;
     // Over the countries and the municipal squares: lakes and rivers, then the
     // hovered or chosen outlines, then circles and pies.
-    let overlay = null, overlayRoot = null, waterLayer = null, outlineLayer = null;
+    let overlay = null, overlayRoot = null, waterLayer = null, borderLayer = null, outlineLayer = null, borderLines = null, bordersDrawn = '';
     let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, roadsHost = null, reliefHost = null, relief = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
     // Compare places (mapcompare.js), once the map is built.
     let cmp = null;
@@ -468,7 +503,7 @@
       if (!stage) return false;
       const fit = s.level !== 'municipal' || !s.country, was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
       stage.classList.toggle('is-world-shaped', fit);
-      const h = fit && chart.clientWidth ? worldHeight(chart.clientWidth, overlays()) : null;
+      const h = fit && chart.clientWidth ? worldHeight(chart.clientWidth, overlays(false)) : null;
       if (h) stage.style.setProperty('--world-height', h + 'px');
       return was !== fit || (h ? h + 'px' : last) !== last;
     }
@@ -481,15 +516,16 @@
     const camera = () => cameraOf(base, transform);
     // What floats over the map, in map pixels. The legend is in the page flow
     // under the map on phones, so it only counts while it is absolute.
-    function overlays() {
+    function overlays(withCard = true) {
       const area = chart.getBoundingClientRect(), boxes = [];
-      // A docked place card counts too, unless it covers most of a phone's map anyway.
-      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools'), s.pinned?.docked ? popup : null]) {
+      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools')]) {
         if (!el || el.hidden || !el.offsetParent || getComputedStyle(el).position !== 'absolute') continue;
         const r = el.getBoundingClientRect();
-        if (el === popup && r.width > area.width * .45) continue;
         if (r.width && r.height) boxes.push({x0: r.left - area.left, x1: r.right - area.left, y0: r.top - area.top, y1: r.bottom - area.top});
       }
+      // A place's card counts too, as a strip down the left side.
+      const card = withCard && cardStrip();
+      if (card) boxes.push(card);
       return boxes;
     }
     function viewFor(bounds, padding = 36, align = 'middle') {
@@ -561,6 +597,7 @@
       tileHost.after(overlay.node());
       overlayRoot = overlay.append('g').attr('class', 'map-root');
       waterLayer = overlayRoot.append('g').attr('class', 'map-water');
+      borderLayer = overlayRoot.append('g').attr('class', 'map-borders');
       outlineLayer = overlayRoot.append('g').attr('class', 'map-outlines');
       symbolLayer = overlayRoot.append('g').attr('class', 'map-symbols');
       // Relief lies over the colours and the sea, under lakes, rivers and outlines.
@@ -621,7 +658,7 @@
     }
     function schedule() {
       if (frame !== null) return;
-      frame = requestAnimationFrame(() => { frame = null; applyRelative(); drawBasemap(); tiles?.update(); drawMunicipalSymbols(); positionPinned(); });
+      frame = requestAnimationFrame(() => { frame = null; applyRelative(); drawBasemap(); tiles?.update(); drawMunicipalSymbols(); });
     }
     function tileView() {
       if (s.level !== 'municipal' || !base || !width) return null;
@@ -928,9 +965,24 @@
     const OUTLINES = ['active', 'hover', 'selected'];
     function drawOutlines() {
       if (!outlineLayer || !paths) return;
+      drawBorders();
       const nodes = paths.nodes().filter(n => !n.classList.contains('map-country-tiled') && OUTLINES.some(c => n.classList.contains('map-country-' + c)));
       outlineLayer.selectAll('path').data(nodes).join('path').attr('d', n => n.getAttribute('d'))
         .attr('class', n => 'map-outline ' + OUTLINES.filter(c => n.classList.contains('map-country-' + c)).map(c => 'map-outline-' + c).join(' '));
+    }
+
+    // At Municipalities, the national borders of the countries whose
+    // municipalities show, over the areas, so each country's edge is clear.
+    function drawBorders() {
+      if (!borderLayer || !rendered) return;
+      const shown = new Set(s.level === 'municipal' && s.country ? [...(s.tileset?.available ? [s.country] : []), ...nearList().map(([id]) => id)] : []);
+      if (shown.size && !borderLines && geometry) borderLines = landBorders(geometry.features);
+      const lines = shown.size && borderLines ? borderLines.filter(b => b.ids.some(id => shown.has(id))).map(b => b.line) : [];
+      const drawn = [...shown].sort().join() + '|' + rendered.scale + '|' + rendered.tx + '|' + rendered.ty;
+      if (drawn === bordersDrawn) return;
+      bordersDrawn = drawn;
+      borderLayer.selectAll('path').data(lines.length ? [lines] : []).join('path').attr('class', 'map-border-national')
+        .attr('d', l => d3.geoPath(projection(rendered))({type: 'MultiLineString', coordinates: l}));
     }
 
     // ---------- colours ----------
@@ -1097,20 +1149,57 @@
       popup.innerHTML = popupHTML(target, false); popup.hidden = false; popup.classList.remove('pinned'); placePopup(x, y);
     }
     function hidePopup() { if (!s.pinned) popup.hidden = true; }
-    function pin(target, x, y) {
-      s.pinned = {...target, x, y, cam: camera()};
-      popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); placePopup(x, y);
+    // A clicked place's card docks in the map's top-left corner and the place
+    // is framed, or moved, clear of it: a card beside the place covered it on
+    // a laptop (Ed, 5 Dec 2026). On a phone the card sits under the map.
+    function pin(target) {
+      s.pinned = {...target, docked: true};
+      popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); dockCard(); revealCard();
       popup.querySelector('.popup-close')?.addEventListener('click', unpin);
       popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
       $('map-live').textContent = target.name + ': ' + (target.row ? popupWithUnit(target.stats?.mean, s.spec, C) : 'no released value') + ', ' + year + '.';
       const plastic = C.output(s.output).plastic && target.row;
       if (plastic || hasFacts(target)) showDetails(target, plastic);
     }
-    function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); }
-    function positionPinned() {
-      if (!s.pinned || !s.pinned.location) return;
-      const [x, y] = d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty])(s.pinned.location) || [];
-      if (finite(x) && finite(y)) placePopup(x, y);
+    function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); popup.style.maxHeight = ''; }
+    const cardFloats = () => getComputedStyle(popup).position === 'absolute';
+    // The card scrolls within the map's height, so it never covers the key.
+    function dockCard() {
+      if (!s.pinned) return;
+      const floats = cardFloats();
+      popup.style.left = popup.style.top = floats ? '8px' : '';
+      popup.style.maxHeight = floats && chart.clientHeight ? Math.max(160, chart.clientHeight - 16) + 'px' : '';
+    }
+    // The card in map pixels, as a strip down the left side (it grows as its
+    // details arrive); null when it does not float over the map.
+    function cardStrip() {
+      if (!s.pinned || popup.hidden || !popup.offsetParent || !cardFloats()) return null;
+      const r = popup.getBoundingClientRect(), area = chart.getBoundingClientRect();
+      if (!r.width || r.width > area.width * .45) return null;
+      return {x0: r.left - area.left, x1: r.right - area.left, y0: r.top - area.top, y1: area.height};
+    }
+    // The map holds still when a municipality is clicked, unless the place
+    // ({x0, y0, x1, y1} in map pixels, and the point clicked) is under the
+    // card: then it slides right, just clear of it.
+    function clearOfCard(box) {
+      const card = cardStrip(); if (!card || !box || !svg) return;
+      const area = chart.getBoundingClientRect(), tools = stage.querySelector('.map-tools')?.getBoundingClientRect();
+      const left = card.x1 + 16, right = (tools?.width ? tools.left - area.left : width) - 16;
+      let x0 = Math.max(box.x0, 0), x1 = Math.min(box.x1, width);
+      if (x0 >= card.x1 + 8 || right - left < 40) return;
+      // A place wider than the room beside the card keeps the part clicked in view.
+      if (x1 - x0 > right - left && finite(box.x)) { x0 = box.x - 20; x1 = box.x + 20; }
+      let dx = left - x0;
+      if (x1 + dx > right) dx = (left + right - x0 - x1) / 2;
+      if (dx > 0.5) flyTo(d3.zoomIdentity.translate(transform.x + dx, transform.y).scale(transform.k));
+    }
+    // On a phone, bring the card into sight under the map.
+    function revealCard() {
+      if (cardFloats() || popup.hidden) return;
+      requestAnimationFrame(() => {
+        const r = popup.getBoundingClientRect();
+        if (r.top > innerHeight - 120) chart.scrollIntoView({block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      });
     }
     // Facts about a pinned municipality or country, and the small charts for
     // plastic-emission outputs, from one fetch of the place's released means
@@ -1125,9 +1214,6 @@
         if (plastic && charts) charts.innerHTML = window.SPOTCharts ? window.SPOTCharts.emissionMix(details.outputs) : '';
         const facts = $('map-popup-facts');
         if (facts) facts.innerHTML = placeFacts(placeOf(target, details, entities), C, window.SPOTCharts);
-        // Taller now: keep it inside the map (a card docked in a corner stays put).
-        if (s.pinned.docked) return;
-        if (s.pinned.location) positionPinned(); else placePopup(s.pinned.x, s.pinned.y);
       } catch (error) {
         if (token !== hoverToken) return;
         if (charts) charts.innerHTML = plastic ? '<p class="popup-note">' + esc(error.message) + '</p>' : '';
@@ -1189,7 +1275,12 @@
       // While places are being chosen to compare (or with Shift), a click picks.
       if (cmp?.click(event, target)) return;
       if (target.kind === 'none') { unpin(); return; }
-      if (target.kind === 'municipality') { if (target.country === s.country) selectMunicipality(target.row, target.x, target.y, target.position); else selectNeighbourMunicipality(target); return; }
+      if (target.kind === 'municipality') {
+        // Where the municipality is drawn now, before anything changes, to keep it clear of its card.
+        target.box = target.position ? tiles?.unitBox(target.position, target.country === s.country ? '' : target.country) : null;
+        if (target.country === s.country) selectMunicipality(target.row, target.x, target.y, target.position, target.box); else selectNeighbourMunicipality(target);
+        return;
+      }
       if (target.kind === 'group') { goToGroup(target.id, 'click'); return; }
       if (target.kind === 'country' && !(s.level === 'municipal' && target.id === s.country)) goToCountry(target.id, 'click');
     }
@@ -1197,7 +1288,7 @@
     // the scale moves to it. The map holds still, as for any municipality.
     async function selectNeighbourMunicipality(target) {
       push(); unpin();
-      const {row, x, y, country} = target, location = invert(camera(), x, y);
+      const {row, x, y, country, box} = target, location = invert(camera(), x, y);
       setPlace({kind: 'municipality', id: row.id, name: row.name, country});
       options.onSelect?.(country);
       syncControls();
@@ -1206,16 +1297,16 @@
       const own = s.municipalRows.get(row.id) || row;
       tiles?.setSelection(s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0);
       paintTiles(); drawMunicipalSymbols();
-      pinAt({kind: 'municipality', id: own.id, name: own.name, area: own.admin_names?.[0], country, row: own, stats: own.stats, location}, x, y);
+      pinAt({kind: 'municipality', id: own.id, name: own.name, area: own.admin_names?.[0], country, row: own, stats: own.stats, location}, x, y, box);
       crumbs(); updateButtons();
     }
-    function selectMunicipality(row, x, y, position) {
+    function selectMunicipality(row, x, y, position, box) {
       push();
       setPlace({kind: 'municipality', id: row.id, name: row.name, country: s.country});
       const location = invert(camera(), x, y);
       tiles?.setSelection(position || (s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0));
       paintTiles(); drawMunicipalSymbols();
-      pinAt({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y);
+      pinAt({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y, box);
       crumbs(); updateButtons();
     }
 
@@ -1252,15 +1343,13 @@
       const own = s.level === 'municipal' && s.municipal?.country_id === s.country ? s.municipal.bounds : null;
       return viewFor(own || boundsForIds([s.country]) || WORLD);
     }
-    // A place's card is its pinned popup. After a click that flies, it docks in
-    // the top-left corner (an overlay, so the place is fitted clear of it) and
-    // offers the next step down.
-    function pinAt(target, x, y) { pin(target, x, y); addStep(target); }
-    function pinDocked(target) {
-      pin(target, 8, 8);
-      if (!s.pinned) return;
-      s.pinned.docked = true; popup.style.left = '8px'; popup.style.top = '8px';
-      addStep(target);
+    // A place's card is its pinned popup, docked in the top-left corner (an
+    // overlay, so a place flown to is fitted clear of it). It offers the next
+    // step down. A municipality clicked under it is moved clear.
+    function pinDocked(target) { pin(target); addStep(target); }
+    function pinAt(target, x, y, box) {
+      pinDocked(target);
+      clearOfCard(box ? {...box, x, y} : {x0: x - 20, x1: x + 20, y0: y - 20, y1: y + 20, x, y});
     }
     function addStep(target) {
       const label = stepFor(target.kind, s.level, C.outputAvailable(s.output, 'municipal')); if (!label) return;
@@ -1332,12 +1421,11 @@
       await refresh();
       const row = s.municipalRows?.get(result.id);
       const area = (await json('/api/municipal/meta').catch(() => null))?.countries?.find(c => c.id === result.country)?.areas?.find(a => a.id === result.area);
+      if (row) {
+        tiles?.setSelection(s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0); paintTiles(); drawMunicipalSymbols();
+        pinDocked({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats});
+      }
       flyTo(viewFor(area?.bounds || s.municipal?.bounds || boundsForIds([result.country]) || WORLD, 48));
-      if (row) setTimeout(() => {
-        const position = s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0;
-        tiles?.setSelection(position); paintTiles(); drawMunicipalSymbols();
-        pinAt({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
-      }, 700);
     }
     function resetAll() {
       s.history = []; unpin();
@@ -1675,7 +1763,7 @@
       geometry = data; featuresById = new Map();
       for (const f of data.features) { const id = f.properties?.spot_id; if (!id) continue; if (!featuresById.has(id)) featuresById.set(id, []); featuresById.get(id).push(f); }
       anchors = entityAnchors(data, d3);
-      landBoxesById = landBoxes(data.features, d3);
+      landBoxesById = landBoxes(data.features, d3); borderLines = null;
       drawCountries();
       if (s.level === 'municipal' && s.country) scheduleNear(0);
       cmp?.ready();
@@ -1692,14 +1780,14 @@
         // new fit with where the camera is now.
         if (fitted) fitted.view = null;
       }
-      refit(true);
+      dockCard(); refit(true);
     }
     function ensureSize() {
       if (chart.clientWidth && chart.clientHeight && (chart.clientWidth !== width || chart.clientHeight !== height)) {
         measure(); zoom?.scaleExtent([minK, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
         if (fitted) fitted.view = null;
       }
-      refit(true);
+      dockCard(); refit(true);
       cmp?.ready();
     }
     return {
@@ -1891,7 +1979,7 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
-  const api = {WORLD, SCHEME_FIELDS, landBoxes, countriesInView, nearNote, STYLES, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -121,9 +121,12 @@
     const featuresFor = ids => ids.flatMap(id => byId.get(id) || []);
     function ringsFor(key, ids) { if (!ringCache.has(key)) { if (ringCache.size > 60) ringCache.delete(ringCache.keys().next().value); ringCache.set(key, ringsOf(featuresFor(ids))); } return ringCache.get(key); }
     useWorld(o.geo);
+    let fineFeatures = null, landBorders = null;
+    const borderSets = new Map();
     const fine = fetch('/static/assets/world_boundaries.geojson', {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).then(geo => {
       if (!geo) return;
       geo.features = geo.features.filter(f => f.properties?.iso_a3 !== 'ATA');
+      fineFeatures = geo.features;
       useWorld(geo); outlines(); cmp?.refreshed();
     }).catch(() => {});
     // The country at a point: the globe's quick 0.25° grid first, then the outlines themselves.
@@ -293,7 +296,7 @@
         if (n.visible !== shown) { n.visible = shown; n.layer?.show(shown); }
       }
       const count = [...s.near.keys()].filter(nearShown).length;
-      if (count !== s.nearCount) { s.nearCount = count; legend(); relayout(); }
+      if (count !== s.nearCount) { s.nearCount = count; legend(); relayout(); outlines(); }
     }
     async function loadNear(id, spec, run) {
       const metric = C.source(spec), payload = await municipalValues(id, metric.id);
@@ -344,10 +347,25 @@
       if (kind === 'group') { const row = s.byId.get(id); return row?.members || membersOf(groupsById.get(id) || {}); }
       return [id];
     }
+    // At Municipalities, the national land borders of the countries whose
+    // municipalities show, over the areas (the Maps tab's rule, map.js drawBorders).
+    function bordersFor(ids) {
+      if (!fineFeatures) return null;
+      landBorders ||= M.landBorders(fineFeatures);
+      const key = [...new Set(ids)].sort().join();
+      if (!borderSets.has(key)) {
+        if (borderSets.size > 20) borderSets.delete(borderSets.keys().next().value);
+        const on = new Set(ids);
+        borderSets.set(key, landBorders.filter(b => b.ids.some(id => on.has(id))).map(b => b.line));
+      }
+      const lines = borderSets.get(key);
+      return lines.length ? lines : null;
+    }
     function outlines() {
       const sel = s.selected, selIds = sel?.kind === 'group' ? idsOf('group', sel.id) : sel?.kind === 'country' ? [sel.id] : null;
       api.outline('selected', selIds && !(s.level === 'municipal' && sel.kind === 'country') ? ringsFor('sel:' + sel.id + ':' + s.level, selIds) : null, {color: INK, width: 2.2, order: 2});
       api.outline('active', s.level === 'municipal' && s.country ? ringsFor(s.country, [s.country]) : null, {color: INK, width: 1.4, order: 1});
+      api.outline('borders', s.level === 'municipal' && s.country ? bordersFor([s.country, ...[...s.near.keys()].filter(nearShown)]) : null, {color: [0.15, 0.19, 0.24, 0.8], width: 1.3, order: 0});
       api.outline('hover', hovered ? ringsFor('h:' + hovered.kind + ':' + hovered.id, idsOf(hovered.kind, hovered.id)) : null, {color: INK, width: 1.6, order: 3});
       const cmpIds = picks.filter(p => p.kind !== 'municipality').flatMap(p => p.kind === 'group' ? idsOf('group', p.id) : [p.id]);
       api.outline('compare', cmpIds.length ? ringsFor('cmp:' + cmpIds.join(), cmpIds) : null, {color: [1, 1, 1, 1], width: 2.6, order: 4});
@@ -721,6 +739,23 @@
       atlas.classList.add('has-card'); relayout();
       // on a phone the card is a sheet along the bottom: bring the globe up above it
       if (!wide()) { const top = stage.getBoundingClientRect().top; if (top < 0 || top > innerHeight * .2) stage.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }
+      if (target.kind === 'municipality') clearOfCard(target.location);
+    }
+    // The globe holds still when a municipality is picked, unless the card now
+    // covers it (a card beside the place covered it on a laptop, Ed 5 Dec
+    // 2026): then the place turns to the middle of the clear part. The card
+    // is a strip down the left, or a sheet along the bottom on a phone.
+    function clearOfCard(location) {
+      if (!Array.isArray(location) || !location.every(finite)) return;
+      const check = () => {
+        if (!s.pinned || popup.hidden || s.selected?.location !== location) return;
+        const at = api.toScreen(location[0], location[1]); if (!at) return;
+        const sr = stage.getBoundingClientRect(), c = popup.getBoundingClientRect(), x = sr.left + at.x, y = sr.top + at.y, m = 32;
+        const under = x > c.left - m && x < c.right + m && (wide() || y > c.top - m);
+        if (under) api.flyTo(location[0], location[1], api.zoom);
+      };
+      // after the globe has moved over for the card (and, on a phone, the page has scrolled to it)
+      if (wide()) requestAnimationFrame(check); else setTimeout(check, 600);
     }
     function unpin() {
       const was = !!s.pinned;
