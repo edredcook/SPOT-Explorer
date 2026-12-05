@@ -17,8 +17,10 @@
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   // Land that shows no value: the Maps tab's pale grey, here under the globe's relief.
   const CLAY = '#dcdfd9';
-  // The street base map, as on the Maps tab (map.js): Esri Light Gray Canvas, no API key; Esri asks for its credit on the map.
+  // The street map, as on the Maps tab (map.js): Esri Light Gray Canvas under the colours and Esri World Transportation's
+  // roads (see-through) over them, no API key; Esri asks for its credit on the map.
   const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/', BASEMAP_MAX_ZOOM = 16;
+  const ROADS_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/';
   const BASEMAP_SOURCES = 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
   const LABEL_FONTS = {country: '600 11px Poppins, system-ui, sans-serif', capital: '600 13px Poppins, system-ui, sans-serif', city: '400 12px Poppins, system-ui, sans-serif', unit: '400 11px Poppins, system-ui, sans-serif'};
 
@@ -78,7 +80,7 @@
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: o.water !== false,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: 1, legendOpen: true, near: new Map(), nearCount: 0};
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
-    let cmp = null, muni = null, base = null, hovered = null, hoverToken = 0, picks = [];
+    let cmp = null, muni = null, base = null, roads = null, hovered = null, hoverToken = 0, picks = [];
 
     // ---------- the world's outlines ----------
     // The globe's own outline (home_world.json) at first; the Maps tab's finer boundaries (1:50m) once they load, for
@@ -530,15 +532,17 @@
 
     // ---------- the street base map: Esri's squares draped under the municipal areas, darkening the land's colours ----------
     function basemap() {
-      if (s.basemap && !base) base = api.addTiles({id: 'street', order: -1, blend: 'multiply', water: false, maxLevel: BASEMAP_MAX_ZOOM,
-        load: (z, x, y, signal) => new Promise((ok, no) => {
-          const img = new Image(); img.crossOrigin = 'anonymous'; img.decoding = 'async';
-          img.onload = () => ok(img); img.onerror = () => no(Error('base map'));
-          signal.addEventListener('abort', () => { img.src = ''; no(Object.assign(Error('aborted'), {name: 'AbortError'})); });
-          img.src = BASEMAP_URL + z + '/' + y + '/' + x;
-        }),
-        paint: img => img});
+      const esri = url => (z, x, y, signal) => new Promise((ok, no) => {
+        const img = new Image(); img.crossOrigin = 'anonymous'; img.decoding = 'async';
+        img.onload = () => ok(img); img.onerror = () => no(Error('base map'));
+        signal.addEventListener('abort', () => { img.src = ''; no(Object.assign(Error('aborted'), {name: 'AbortError'})); });
+        img.src = url + z + '/' + y + '/' + x;
+      });
+      if (s.basemap && !base) base = api.addTiles({id: 'street', order: -1, blend: 'multiply', water: false, maxLevel: BASEMAP_MAX_ZOOM, load: esri(BASEMAP_URL), paint: img => img});
+      // the roads lie over the colours and municipal areas, so they show however strong the colours are
+      if (s.basemap && !roads) roads = api.addTiles({id: 'roads', order: 3, water: false, maxLevel: BASEMAP_MAX_ZOOM, load: esri(ROADS_URL), paint: img => img});
       if (base) base.show(s.basemap);
+      if (roads) roads.show(s.basemap);
       atlas.classList.toggle('has-basemap', s.basemap);
       attribution();
     }

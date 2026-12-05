@@ -333,7 +333,7 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<span>Boundaries, lakes and rivers: Natural Earth</span>', home)
         self.assertIn('<span>Municipal borders: GADM</span>', home)
         credits = APP.test_client().get('/credits').get_data(as_text=True)
-        for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street base map on the globe'):
+        for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street map on the globe'):
             self.assertIn(text, credits)
 
     def test_map_look_and_layer_switches_sit_in_the_left_pane_on_both_pages(self):
@@ -364,6 +364,28 @@ class HomeTests(unittest.TestCase):
             self.assertNotIn(gone, panel)
         self.assertIn('populatePlaces(); wireSwitches(); syncSwitches(); syncControls();', explore)
         self.assertIn('setPlace(null); basemap(); syncSwitches();', explore)
+
+    def test_street_look_shows_roads_over_the_colours(self):
+        # Ed (5 Dec 2026): the street map showed nothing under the colours. Street keeps Esri's quiet
+        # Light Gray Canvas under them and lays Esri World Transportation's see-through roads over
+        # them (above lakes and outlines, under circles and names), on the Maps tab and the globe.
+        roads = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/'
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        self.assertIn(f"roads: '{roads}', roadsMax: 18", script)
+        self.assertIn("roadsHost.className = 'map-basemap map-roads'", script)
+        self.assertIn('overlay.node().after(roadsHost);', script)
+        self.assertLess(script.index('overlay.node().after(roadsHost);'), script.index('labelHost.before(symbolHost);'))
+        self.assertIn("layTiles(roadsHost, roadTiles, look.roads || null, look.roadsMax, 'roads/', view);", script)
+        globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        self.assertIn(f"const ROADS_URL = '{roads}';", globe)
+        self.assertIn("roads = api.addTiles({id: 'roads', order: 3, water: false,", globe)
+        self.assertIn('if (roads) roads.show(s.basemap);', globe)
+        policy = APP.test_client().get('/').headers['Content-Security-Policy']
+        self.assertIn('https://server.arcgisonline.com', policy.split('img-src', 1)[1].split(';', 1)[0])
+        credits = APP.test_client().get('/credits').get_data(as_text=True)
+        self.assertIn('World Light Gray Canvas Base; World Transportation; World Imagery', credits)
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn('.map-basemap:not(.map-labels)', save)  # the roads stay out of saved pictures, like the base maps
 
     def test_release_details_appear_once_per_page(self):
         # The page footer carries the citation, version and credits, so the home page has
