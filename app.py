@@ -17,6 +17,7 @@ from municipal_api import register_municipal
 from site_api import register_site
 from downloads import register_downloads
 from world_bank import BASIS, SCHEME as WB_SCHEME, add_world_bank_regions, basis as wb_basis
+from economy import add_gdp
 
 BASE = Path(__file__).resolve().parent
 FAMILIES = ('processes', 'coefficients', 'outputs')
@@ -29,6 +30,8 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     # World Bank regions are not in the release; their means are calculated
     # from the released country means (see world_bank.py).
     add_world_bank_regions(bundle)
+    # GDP is context from the World Bank, not a SPOT result (see economy.py).
+    add_gdp(bundle)
     entities = {row['id']: row for row in bundle['entities']}
     groups = {row['id']: row for row in bundle.get('groups', [])}
     geography = {**entities, **groups}
