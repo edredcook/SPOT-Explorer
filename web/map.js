@@ -273,7 +273,8 @@
     // The model year goes by the title; the release version is in the page footer.
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true,
+    // The map opens on Relief with place names, as the globe opens on its relief look (Ed, 5 Dec 2026).
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
@@ -1209,7 +1210,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true});
       setPlace(null);
       syncControls(); attribution(); drawWater(); refresh().then(() => flyTo(worldView()));
     }

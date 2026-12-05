@@ -315,6 +315,8 @@ class HomeTests(unittest.TestCase):
         for text in ("'Powered by '", 'https://www.esri.com', 'by Mapzen', "'/credits#src-terrain'", "'Map data: '", 'https://www.naturalearthdata.com', "s.level === 'municipal' && s.tileset?.available", 'https://gadm.org'):
             self.assertIn(text, line)
         self.assertIn('attribution(); refit();', script)
+        # it opens, and resets, on Relief with place names, as the globe opens on its relief look
+        self.assertEqual(script.count("style: 'choropleth', look: 'relief', colour: null, labels: true, water: true"), 2)
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
         self.assertIn(".map-relief,.map-attribution'", save)
         self.assertIn('municipal areas derived from GADM', save)
