@@ -336,6 +336,35 @@ class HomeTests(unittest.TestCase):
         for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street base map on the globe'):
             self.assertIn(text, credits)
 
+    def test_map_look_and_layer_switches_sit_in_the_left_pane_on_both_pages(self):
+        # Ed (5 Dec 2026): the Maps tab's styles in its left pane, as the globe has them, in harmony.
+        # Both panes: the look as a row of buttons, then switches for place names and lakes and rivers
+        # (and the globe's street map); both Layers panels keep only how the values are drawn.
+        html = APP.test_client().get('/').get_data(as_text=True)
+        pane = html[html.index('<aside class="analysis-controls map-controls"'):html.index('</aside>', html.index('map-controls'))]
+        for text in ('<h2 class="control-heading">Map look</h2>', 'data-look="plain"', 'data-look="relief" aria-pressed="true"', 'data-look="street"', 'data-look="satellite"',
+                     'id="map-colour"', '<h2 class="control-heading">On the map</h2>', 'id="map-labels-toggle" checked', 'id="map-water-toggle" checked'):
+            self.assertIn(text, pane)
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        panel = script[script.index('    function layersPanel() {'):script.index('    function wireLook() {')]
+        self.assertIn('<legend>Map style</legend>', panel)
+        for gone in ('Base map', 'Also show', 'map-look', 'map-labels-toggle', 'map-water-toggle'):
+            self.assertNotIn(gone, panel)
+        # on phones the pane sits above the map, so the look and switches move into the Layers panel there
+        self.assertIn("window.matchMedia('(max-width:600px)')", script)
+        self.assertIn('populatePlaces(); wire(); wireLook(); syncControls();', script)
+        globe = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
+        side = globe[globe.index('<h2>On the globe</h2>'):globe.index('</aside>')]
+        for ident in ('id="map-labels-toggle"', 'id="o-water" checked', 'id="map-basemap-toggle"'):
+            self.assertIn(ident, side)
+        self.assertLess(side.index('map-labels-toggle'), side.index('o-water'))
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        panel = explore[explore.index('    function layersPanel() {'):explore.index('    function setWater(b)')]
+        for gone in ('Background', 'map-basemap-toggle', 'map-labels-toggle', 'map-water-toggle'):
+            self.assertNotIn(gone, panel)
+        self.assertIn('populatePlaces(); wireSwitches(); syncSwitches(); syncControls();', explore)
+        self.assertIn('setPlace(null); basemap(); syncSwitches();', explore)
+
     def test_release_details_appear_once_per_page(self):
         # The page footer carries the citation, version and credits, so the home page has
         # no source line of its own, the Data tab no second citation block, and the bar

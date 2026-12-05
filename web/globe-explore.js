@@ -898,7 +898,7 @@
     function resetAll() {
       s.history = []; unpin();
       Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: true});
-      setPlace(null); basemap(); showNames();
+      setPlace(null); basemap(); syncSwitches(); showNames();
       syncControls(); refresh().then(() => api.resetTurning());
     }
     function fit() { const v = placeView(); if (v) flyView(v); else api.resetTurning(); }
@@ -1030,20 +1030,24 @@
       panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(M.STYLES).map(([key, label]) =>
         `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
         (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
-        '<p class="layers-note">With circles and pies, the land keeps the globe’s look (Globe look in the panel).</p>' +
-        '</fieldset><fieldset><legend>Background</legend>' +
-        `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
-        `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
-        `<label><input type="checkbox" id="map-water-toggle" ${s.water ? 'checked' : ''}> Lakes and rivers</label>` +
-        '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data. Lakes and rivers from Natural Earth.</p></fieldset>' +
+        '<p class="layers-note">With circles and pies, the land keeps the globe’s look (Globe look in the panel).</p></fieldset>' +
         (symbolStyle() ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; basemap(); });
-      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; showNames(); });
-      panel.querySelector('#map-water-toggle').addEventListener('change', e => { setWater(e.target.checked); o.onWater?.(s.water); });
       panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); api.kick(); });
     }
-    function setWater(b) { s.water = !!b; const t = $('map-water-toggle'); if (t) t.checked = s.water; }
+    function setWater(b) { s.water = !!b; }
+    // Place names and the street map are switches in the side panel, beside lakes and rivers (as the Maps tab has
+    // them in its pane); the Layers panel keeps only how the values are drawn.
+    function wireSwitches() {
+      $('map-labels-toggle')?.addEventListener('change', e => { s.labels = e.target.checked; showNames(); });
+      $('map-basemap-toggle')?.addEventListener('change', e => { s.basemap = e.target.checked; basemap(); });
+    }
+    function syncSwitches() {
+      const names = $('map-labels-toggle'), street = $('map-basemap-toggle');
+      if (names) names.checked = s.labels;
+      if (street) street.checked = s.basemap;
+      atlas.classList.toggle('has-names', s.labels);
+    }
     function togglePanel(button, panel) {
       const open = panel.hidden;
       for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
@@ -1111,7 +1115,7 @@
     });
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => relayout()); ['gx-head', 'gx-key'].forEach(id => $(id) && ro.observe($(id))); }
 
-    populatePlaces(); syncControls(); crumbs(); attribution(); showNames();
+    populatePlaces(); wireSwitches(); syncSwitches(); syncControls(); crumbs(); attribution(); showNames();
     // Compare places (mapcompare.js): the Maps tab's own, with the globe drawing the chosen places.
     const sr = () => stage.getBoundingClientRect();
     cmp = window.SPOTMapCompare?.create({
