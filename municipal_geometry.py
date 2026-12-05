@@ -147,6 +147,46 @@ def unwrap_geometry(geometry):
     return parts[0] if len(parts) == 1 else MultiPolygon(parts)
 
 
+# WGS84, for areas. Latitudes are mapped to authalic latitudes, so areas on
+# the sphere of the same surface area equal areas on the ellipsoid.
+_WGS84_A = 6378137.0
+_WGS84_E2 = (1 / 298.257223563) * (2 - 1 / 298.257223563)
+_WGS84_E = math.sqrt(_WGS84_E2)
+
+
+def _authalic_q(sin_lat):
+    import numpy as np
+    e, e2 = _WGS84_E, _WGS84_E2
+    return (1 - e2) * (sin_lat / (1 - e2 * sin_lat ** 2) - np.log((1 - e * sin_lat) / (1 + e * sin_lat)) / (2 * e))
+
+
+_Q_POLE = float(_authalic_q(1.0))
+AUTHALIC_RADIUS = _WGS84_A * math.sqrt(_Q_POLE / 2)
+
+
+def _ring_area(coordinates):
+    """Signed area (m²) of one lon/lat ring, edges straight in lon and latitude."""
+    import numpy as np
+    xy = np.asarray(coordinates, dtype=float)[:, :2]
+    if len(xy) < 4:
+        return 0.0
+    lam = np.radians(xy[:, 0])
+    beta = np.arcsin(np.clip(_authalic_q(np.sin(np.radians(xy[:, 1]))) / _Q_POLE, -1, 1))
+    d_lam, d_beta = np.diff(lam), np.diff(beta)
+    mid = (beta[1:] + beta[:-1]) / 2
+    # The integral of sin(beta) along each edge: sin(mean) * sinc(half the change).
+    return float(-(AUTHALIC_RADIUS ** 2) * np.sum(d_lam * np.sin(mid) * np.sinc(d_beta / (2 * np.pi))))
+
+
+def area_km2(geometry):
+    """Area on the WGS84 ellipsoid of a lon/lat polygon or multipolygon, in km²."""
+    total = 0.0
+    for polygon in polygon_parts(geometry):
+        total += abs(_ring_area(polygon.exterior.coords))
+        total -= sum(abs(_ring_area(ring.coords)) for ring in polygon.interiors)
+    return max(total, 0.0) / 1e6
+
+
 def circular_bounds(bounds):
     """Smallest longitude interval covering polygon-part intervals.
 
@@ -240,6 +280,7 @@ class GeoStore:
         self.selection_png = None
         self.paint_store = None
         self.manifest = None
+        self.areas = {}
         try:
             manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
             database = self.root / 'geometry.sqlite'
@@ -315,6 +356,28 @@ class GeoStore:
                     'SELECT native_id, area FROM features WHERE country=? ORDER BY native_id', (country,))]
         except sqlite3.Error as exc:
             raise FileNotFoundError('Municipal geometry is unavailable.') from exc
+
+    def unit_areas(self, country):
+        """Native ID -> area in km² for one country's units, from the prepared shapes.
+
+        Read straight from the database, so the shapes kept for map clicks and
+        tiles stay cached. Areas are small, so every country's are kept.
+        """
+        with self.lock:
+            if country in self.areas:
+                return self.areas[country]
+        if not self.metadata(country).get('available'):
+            raise FileNotFoundError('Municipal geometry is unavailable.')
+        from shapely import from_wkb
+        try:
+            with closing(sqlite3.connect((self.root / 'geometry.sqlite').as_uri() + '?mode=ro', uri=True)) as connection:
+                rows = connection.execute('SELECT native_id, geom FROM features WHERE country=?', (country,)).fetchall()
+        except sqlite3.Error as exc:
+            raise FileNotFoundError('Municipal geometry is unavailable.') from exc
+        areas = {native_id: area_km2(from_wkb(blob)) for native_id, blob in rows}
+        with self.lock:
+            self.areas[country] = areas
+        return areas
 
     def inspect(self, country, lon, lat, area=None):
         with self.lock:
