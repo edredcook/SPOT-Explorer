@@ -285,6 +285,26 @@ class HomeTests(unittest.TestCase):
         # deck.gl is served from the site itself, so scripts stay same-origin only.
         self.assertIn("script-src 'self';", response.headers['Content-Security-Policy'])
 
+    def test_map_base_looks_are_allowed_and_credited(self):
+        # The Maps tab's Street and Satellite looks are Esri tiles (images); its
+        # Relief look fetches Terrain Tiles on AWS and shades them on the page.
+        response = APP.test_client().get('/')
+        policy = response.headers['Content-Security-Policy']
+        self.assertIn('img-src', policy)
+        self.assertIn('https://server.arcgisonline.com', policy.split('img-src', 1)[1].split(';', 1)[0])
+        connect = policy.split('connect-src', 1)[1].split(';', 1)[0]
+        for source in ("'self'", 'https://elevation-tiles-prod.s3.amazonaws.com', 'https://s3.amazonaws.com'):
+            self.assertIn(source, connect)
+        html = response.get_data(as_text=True)
+        self.assertIn('/static/relief.js', html)
+        self.assertLess(html.index('/static/relief.js'), html.index('/static/map.js'))
+        credits = APP.test_client().get('/credits').get_data(as_text=True)
+        for text in ('Esri World Imagery', 'Vantor', 'Terrain Tiles', 'Geological Survey'):
+            self.assertIn(text, credits)
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        for url in ('World_Light_Gray_Base/MapServer/tile/', 'World_Imagery/MapServer/tile/'):
+            self.assertIn(url, script)
+
     def test_release_details_appear_once_per_page(self):
         # The page footer carries the citation, version and credits, so the home page has
         # no source line of its own, the Data tab no second citation block, and the bar
