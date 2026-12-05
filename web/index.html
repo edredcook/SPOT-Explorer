@@ -149,10 +149,13 @@
       <div class="plot-heading">
         <h1 id="map-chart-title">Plastic emissions</h1>
         <span id="map-edition" class="plot-edition"></span>
-        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
-          <span>Compare places</span><span class="cmp-new" hidden>New</span>
-        </button>
+        <div class="cmp-head">
+          <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+            <span>Compare places</span><span class="cmp-new" hidden>New</span>
+          </button>
+          <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
+        </div>
       </div>
       <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Map level"></nav>
       <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>

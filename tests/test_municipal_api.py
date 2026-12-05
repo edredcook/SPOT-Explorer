@@ -142,6 +142,19 @@ class MunicipalAPITests(unittest.TestCase):
         for path in bad:
             self.assertEqual(self.client.get(path).status_code, 400, path)
 
+    def test_area_is_one_unit_or_the_sum_of_a_countrys_units(self):
+        geometry = self.app.extensions['municipal_geometry']
+        with patch.object(geometry, 'unit_areas', return_value={'BRA.1.1_1': 12.3456, 'BRA.1.2_1': 100.0}):
+            unit = self.client.get('/api/municipal/area?id=BRA.1.1_1')
+            self.assertEqual(unit.status_code, 200)
+            self.assertEqual(unit.get_json(), {'id': 'BRA.1.1_1', 'area_km2': 12.35, 'units': 1})
+            self.assertEqual(self.client.get('/api/municipal/area?id=BRA').get_json()['area_km2'], 112.3)
+            for path in ('/api/municipal/area?id=BRA.9.9_9', '/api/municipal/area?id=ZZZ', '/api/municipal/area?id=',
+                         '/api/municipal/area', '/api/municipal/area?id=BRA&id=ABW', '/api/municipal/area?id=BRA&country=BRA'):
+                self.assertEqual(self.client.get(path).status_code, 400, path)
+        with patch.object(geometry, 'unit_areas', side_effect=FileNotFoundError()):
+            self.assertEqual(self.client.get('/api/municipal/area?id=BRA').status_code, 503)
+
     def test_different_municipal_release_cannot_be_mixed_with_national(self):
         store = self.app.extensions['municipal_store']
         payload = store.country('ABW', ['plas_em'])

@@ -864,7 +864,7 @@
 
     // ---------- popup ----------
     function statsTable(stats, spec) {
-      const cell = v => esc(finite(v) ? C.format(v, spec.kind) : '–');
+      const cell = v => esc(finite(v) ? popupNumber(v, spec.kind, C) : '–');
       if (stats.region) return '<p class="popup-note">' + esc(C.REGION_NOTE) + '</p>';
       if (stats.calculated) return '<p class="popup-note">Calculated from the released mean and population. The release has no percentiles for this unit.</p>';
       // The quartile columns appear only when the release has them (the
@@ -879,13 +879,17 @@
       const code = kind === 'municipality' ? target.id : kind === 'country' ? target.id : '';
       let body = '';
       if (!target.row) body = '<p class="popup-note">' + esc(target.note || 'No released value here.') + '</p>';
-      else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
-      else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Released as debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Open burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
-      else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
+      else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(popupWithUnit(target.row.extra?.coverage, {kind: 'pct'}, C)) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
+      else if (s.style === 'composition') body = '<p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Released as debris ' + esc(popupNumber(target.row.extra?.debris, spec.kind, C)) + '</span><span><i style="background:' + BURNED + '"></i>Open burned ' + esc(popupNumber(target.row.extra?.burned, spec.kind, C)) + '</span></p>';
+      else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + '</p>' + statsTable(stats, spec);
       let hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
       if (cmp && !pinnedView) hint = cmp.hint(target, hint);
-      const profileId = kind === 'municipality' ? target.country : target.id;
-      const actions = pinnedView ? '<div class="popup-actions">' + (kind !== 'group' || groupsById.has(profileId) ? '<button type="button" class="popup-profile" data-profile="' + esc(profileId) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '') + '</div><div class="popup-charts" id="map-popup-charts"></div>' : '';
+      // A pinned municipality or country shows facts about the place; only
+      // countries and regions link to their profile.
+      const facts = pinnedView && hasFacts(target) ? '<div class="popup-facts" id="map-popup-facts">' + placeFacts(placeOf(target, null), C) + '</div>' : '';
+      const profile = kind === 'country' || (kind === 'group' && groupsById.has(target.id)) ? '<button type="button" class="popup-profile" data-profile="' + esc(target.id) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '';
+      // Buttons first, so they stay in view above the facts.
+      const actions = pinnedView ? '<div class="popup-actions">' + profile + '</div><div class="popup-charts" id="map-popup-charts"></div>' + facts : '';
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
         '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
         (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
@@ -906,8 +910,9 @@
       popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); placePopup(x, y);
       popup.querySelector('.popup-close')?.addEventListener('click', unpin);
       popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
-      $('map-live').textContent = target.name + ': ' + (target.row ? C.withUnit(target.stats?.mean, s.spec) : 'no released value') + ', ' + year + '.';
-      if (C.output(s.output).plastic && target.row) miniCharts(target);
+      $('map-live').textContent = target.name + ': ' + (target.row ? popupWithUnit(target.stats?.mean, s.spec, C) : 'no released value') + ', ' + year + '.';
+      const plastic = C.output(s.output).plastic && target.row;
+      if (plastic || hasFacts(target)) showDetails(target, plastic);
     }
     function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); }
     function positionPinned() {
@@ -915,24 +920,48 @@
       const [x, y] = d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty])(s.pinned.location) || [];
       if (finite(x) && finite(y)) placePopup(x, y);
     }
-    // Small charts for plastic-emission outputs, from the release's own
-    // percentage outputs (each set sums to 100%).
-    async function miniCharts(target) {
-      const box = $('map-popup-charts'); if (!box) return;
-      box.innerHTML = '<p class="popup-note">Loading emission details…</p>';
-      const token = ++hoverToken;
+    // Facts about a pinned municipality or country, and the small charts for
+    // plastic-emission outputs, from one fetch of the place's released means
+    // (and its area, measured from the released boundaries).
+    const hasFacts = target => target.kind === 'municipality' || target.kind === 'country';
+    function placeOf(target, details) {
+      const municipal = target.kind === 'municipality', row = target.row, entity = entities.get(target.id);
+      return {population: municipal ? row?.population : entity?.population, rural: municipal ? row?.rural_share : entity?.rural_share,
+        settlement: municipal ? row?.urban_class_2 : null, area: details?.area, outputs: details?.outputs, loading: !details};
+    }
+    const placeCache = new Map();
+    function placeDetails(target) {
+      const id = target.id;
+      if (!placeCache.has(id)) {
+        if (placeCache.size > 24) placeCache.delete(placeCache.keys().next().value);
+        const means = target.kind === 'municipality'
+          ? json('/api/municipal/unit?' + new URLSearchParams({id})).then(p => Object.fromEntries(Object.entries(p.row.values).map(([k, v]) => [k, v.mean])))
+          : json('/api/profile?' + new URLSearchParams({entity: id})).then(p => Object.fromEntries(Object.entries(p.outputs).map(([k, v]) => [k, v.Mean])));
+        // A missing area (no prepared boundaries) leaves the other facts in place.
+        const area = hasFacts(target) ? json('/api/municipal/area?' + new URLSearchParams({id})).then(p => p.area_km2, () => null) : null;
+        placeCache.set(id, Promise.all([means, area]).then(([outputs, km2]) => ({outputs, area: km2}))
+          .catch(error => { placeCache.delete(id); throw error; }));
+      }
+      return placeCache.get(id);
+    }
+    async function showDetails(target, plastic) {
+      const charts = $('map-popup-charts'), token = ++hoverToken;
+      if (plastic && charts) charts.innerHTML = '<p class="popup-note">Loading emission details…</p>';
       try {
-        let outputs;
-        if (target.kind === 'municipality') {
-          const payload = await json('/api/municipal/unit?' + new URLSearchParams({id: target.id}));
-          outputs = Object.fromEntries(Object.entries(payload.row.values).map(([k, v]) => [k, v.mean]));
-        } else {
-          const profile = await json('/api/profile?' + new URLSearchParams({entity: target.id}));
-          outputs = Object.fromEntries(Object.entries(profile.outputs).map(([k, v]) => [k, v.Mean]));
-        }
+        const details = await placeDetails(target);
         if (token !== hoverToken || !s.pinned || s.pinned.id !== target.id) return;
-        box.innerHTML = window.SPOTCharts ? window.SPOTCharts.emissionMix(outputs) : '';
-      } catch (error) { if (token === hoverToken) box.innerHTML = '<p class="popup-note">' + esc(error.message) + '</p>'; }
+        if (plastic && charts) charts.innerHTML = window.SPOTCharts ? window.SPOTCharts.emissionMix(details.outputs) : '';
+        const facts = $('map-popup-facts');
+        if (facts) facts.innerHTML = placeFacts(placeOf(target, details), C, window.SPOTCharts);
+        // Taller now: keep it inside the map (a card docked in a corner stays put).
+        if (s.pinned.docked) return;
+        if (s.pinned.location) positionPinned(); else placePopup(s.pinned.x, s.pinned.y);
+      } catch (error) {
+        if (token !== hoverToken) return;
+        if (charts) charts.innerHTML = plastic ? '<p class="popup-note">' + esc(error.message) + '</p>' : '';
+        const facts = $('map-popup-facts');
+        if (facts) facts.innerHTML = '<p class="popup-note">' + esc(error.message) + '</p>';
+      }
     }
 
     // ---------- pointer ----------
@@ -1418,7 +1447,58 @@
     };
   }
 
-  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  // ---------- place facts (pinned popup) ----------
+  // Shares show one decimal place in the popup; a small share never shows as 0.
+  const oneDp = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  function popupNumber(value, kind, C) {
+    if (kind !== 'pct' || !finite(value) || value === 0) return C.format(value, kind);
+    return Math.abs(value) < .05 ? '< 0.1' : oneDp.format(value);
+  }
+  function popupWithUnit(value, spec, C) {
+    if (spec?.kind !== 'pct') return C.withUnit(value, spec);
+    const text = popupNumber(value, 'pct', C);
+    return text === 'Unavailable' ? text : text + '%';
+  }
+  // Three significant figures: the prepared boundaries are simplified for
+  // display, so areas are not given more precisely than that.
+  function sig3(value) {
+    if (!finite(value)) return 'Unavailable';
+    if (value === 0) return '0';
+    return value.toLocaleString('en-GB', {maximumSignificantDigits: 3});
+  }
+  // Degree of Urbanisation classes of the unit (UN Statistical Commission
+  // method), as the release codes them.
+  const SETTLEMENT = {30: 'City', 23: 'Dense town', 22: 'Semi-dense town', 21: 'Suburban or peri-urban area',
+    13: 'Village', 12: 'Dispersed rural area', 11: 'Mostly uninhabited area'};
+  // `place`: population and rural share (0–1) are known at once; the settlement
+  // class for municipalities only; `area` (km²), `outputs` (released means by
+  // output ID) and `loading` arrive with the details. Returns HTML.
+  function placeFacts(place, C, charts) {
+    const o = place.outputs || {}, pop = place.population, loading = place.loading;
+    const wait = text => loading ? '…' : text;
+    const share = v => finite(v) ? popupNumber(v, 'pct', C) + '%' : wait('Unavailable');
+    const mass = v => finite(v) ? C.format(v, 'mass') + ' <span>t/year</span>' : wait('Unavailable');
+    const rate = (v, unit) => finite(v) ? C.format(v, 'rate') + ' ' + unit : '';
+    const area = place.area, density = finite(area) && area > 0 && finite(pop) ? pop / area : null;
+    const settled = [SETTLEMENT[place.settlement], finite(place.rural) ? popupNumber(place.rural * 100, 'pct', C) + '% rural' : ''].filter(Boolean).join(' · ');
+    const cells = [
+      ['Population', finite(pop) ? Math.round(pop).toLocaleString('en-GB') : 'Unavailable', settled],
+      ['Area', finite(area) ? sig3(area) + ' km²' : wait('Unavailable'), finite(density) ? (density < 10 ? oneDp.format(density) : Math.round(density).toLocaleString('en-GB')) + ' people/km²' : ''],
+      ['Waste generated', mass(o.wg), rate(o.wg_per_cap, 'kg/person/day')],
+      ['Collection coverage', share(o.col_cov_pct_gen_exc_lit), ''],
+      ['Open burned', share(o.open_burn_MSW_pct_gen), finite(o.open_burn_MSW) ? C.format(o.open_burn_MSW, 'mass') + ' t/year' : ''],
+      ['Waste pickers', finite(o.WP_no) ? C.format(o.WP_no, 'people') : wait('Unavailable'), finite(o.recy_inform_pct_recy) ? 'Informal: ' + popupNumber(o.recy_inform_pct_recy, 'pct', C) + '% of recycling' : ''],
+      ['Plastic waste generated', mass(o.pwg), rate(o.pwg_per_cap, 'kg/person/day')],
+      ['Plastic emissions', mass(o.plas_em), rate(o.plas_em_per_cap, 'kg/person/year')],
+    ];
+    // Values are formatted numbers with at most a <span> unit; labels and
+    // notes are escaped.
+    return '<dl class="popup-kv">' + cells.map(([label, value, sub]) => '<div><dt>' + esc(label) + '</dt><dd>' +
+      value + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</dd></div>').join('') + '</dl>' +
+      (charts && place.outputs ? charts.wasteFates(o) : '');
+  }
+
+  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
