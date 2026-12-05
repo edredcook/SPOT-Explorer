@@ -73,7 +73,7 @@ function mountGlobe(geo, rows, ranks) {
     }).catch(() => { if (MUNI.current === h) show('Its figures could not be loaded.'); });
   }
   api = G.mount({
-    canvas: cv, stage: $('gstage'), observe: sec, labels: $('glabels'), geo, rows, settings: S, reduce, name: nm, atlas: '/static/assets/globe/litter-atlas.png', water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/',
+    canvas: cv, stage: $('gstage'), observe: sec, labels: $('glabels'), geo, rows, settings: S, reduce, name: nm, atlas: '/static/assets/globe/litter-atlas.png', water: WATER_DATA || '/static/assets/map_water.json', outline: '/static/assets/globe/outline/',
     zoom: {min: 0.6, max: 10, wheel: 'pinch'}, spriteMax: 2.2,
     // wide: a huge globe looming in from the top right, clear of the copy; narrow: a big globe off to the right
     place(W, H) {
@@ -306,13 +306,16 @@ function mountDrift() {
   resize(); sync();
 }
 
+let WATER_DATA = null;
 const fontsReady = (document.fonts && document.fonts.load) ? Promise.all([document.fonts.load('600 14px Poppins'), document.fonts.load('700 15px Poppins')]).catch(() => null) : Promise.resolve();
 fontsReady.then(() => { try { mountFlow(); } catch (e) { console.error(e); } });
 try { mountDrift(); } catch (e) { console.error(e); }
 // the site's own release values and world outline (the same Natural Earth outline as the 3D skyline)
 const api = path => fetch(path, {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(r.status + ' for ' + path); return r.json(); });
 const values = metric => api('/api/values?' + new URLSearchParams({level: 'national', family: 'outputs', metric}));
-Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em')]).then(([geo, em, burned, debris]) => {
+const WATER = api('/static/assets/map_water.json').catch(() => null);
+Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em'), WATER]).then(([geo, em, burned, debris, water]) => {
+  WATER_DATA = water;
   const burnOf = new Map(burned.rows.map(r => [r.id, r.v.mean])), debOf = new Map(debris.rows.map(r => [r.id, r.v.mean])), fin = Number.isFinite;
   const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
     const at = geo.labels[r.id] || [];

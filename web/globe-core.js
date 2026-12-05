@@ -10,6 +10,10 @@
    Reset view; the wheel and zoom buttons ease (zoomSmooth); detailed outline squares send only their own patch of the texture.
    Later on 4 Dec 2026: lakes stay on top of tile layers (lakeCut paints them over municipal areas; a click there picks nothing),
    and rivers widen at deep zoom.
+   5 Dec 2026: rivers stay hidden on the world and country views and fade in from 3x (riverA), as hairlines that thicken only
+   close up; the first picture is painted once with its lakes and look (o.water and o.look given as loaded data), not three times;
+   the glow and rim are skipped once the globe fills the view; the sea's shine fades out from 2x to 3x and the land is then lit
+   more cheaply (Lambert); repaints of a detailed square draw only that part of the pictures and lakes.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -156,16 +160,19 @@ function paintEarth(geo, w, fill, into, water, look, detail, partial) {
 function paintLand(P, feats, box) {
   const {g, sg, w, h, fill, look, water, img} = P;
   const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
+  // a whole-earth picture laid over the canvas; within a box only that part of it is drawn (far less work when a square repaints)
+  let blit = im => g.drawImage(im, 0, 0, w, h);
   if (box) {
     const x0 = Math.floor(X(box[0])), y0 = Math.floor(Y(box[3])), x1 = Math.ceil(X(box[2])), y1 = Math.ceil(Y(box[1]));
     for (const c of [g, sg]) { c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip(); }
+    blit = im => { const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, kx = iw / w, ky = ih / h; g.drawImage(im, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0); };
   }
-  if (img) g.drawImage(img, 0, 0, w, h);
+  if (img) blit(img);
   else {
     const sea = g.createLinearGradient(0, 0, 0, h);
     [[0, '#0c3262'], [0.28, '#1556a1'], [0.5, '#1b66b8'], [0.72, '#1556a1'], [1, '#0c3262']].forEach(([o, c]) => sea.addColorStop(o, c));
     g.fillStyle = sea; g.fillRect(0, 0, w, h);
-    if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; g.drawImage(look.sea, 0, 0, w, h); g.restore(); }
+    if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; blit(look.sea); g.restore(); }
   }
   sg.fillStyle = '#fff'; sg.fillRect(0, 0, w, h);
   const all = new Path2D(), per = [];
@@ -180,10 +187,10 @@ function paintLand(P, feats, box) {
     else { g.fillStyle = (fill && id && fill(id)) || landGreen(id || '_'); g.fill(p, 'evenodd'); }
     sg.fillStyle = '#000'; sg.fill(p, 'evenodd');
   }
-  if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; g.drawImage(look.relief, 0, 0, w, h); g.restore(); }
+  if (look.relief && !img) { g.save(); g.clip(all, 'evenodd'); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.reliefK != null ? look.reliefK : 0.85; blit(look.relief); g.restore(); }
   if (water && water.lakes.length && !img) {
     const lp = new Path2D();
-    for (const lake of water.lakes) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
+    for (const lake of water.lakes) if (!box || (lake.box[0] < box[2] && lake.box[2] > box[0] && lake.box[1] < box[3] && lake.box[3] > box[1])) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
     g.fillStyle = '#1f6cbd'; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
   }
   if (box) { g.restore(); sg.restore(); }
@@ -192,16 +199,21 @@ function paintLand(P, feats, box) {
 /* ---------- lakes and rivers: Natural Earth (public domain), the SPOT site's web/assets/map_water.json (tools/prepare_water.py) ----------
    Each lake and river keeps Natural Earth's suggested zoom (min). The globe shows only the largest (min 2) at zoom 1, those
    up to 2.1 from zoom 1.3, up to 3 from zoom 1.8 and up to 4.7 from zoom 2.8 (WATER_TIERS), so smaller ones join as you
-   zoom in. Rivers are hairlines at zoom 1 and thicken as you zoom in (riverK). Coordinates arrive as
+   zoom in. Rivers wait for closer views (riverA, WATER_TIERS river) and thicken as you zoom in (riverK). Coordinates arrive as
    whole-number steps: x0, y0, then the change to each next point, in 1/scale degrees. */
-const WATER_TIERS = [{min: 2, zoom: 0}, {min: 2.1, zoom: 1.3}, {min: 3, zoom: 1.8}, {min: 4.7, zoom: 2.8}];
-// river width (x the rank widths below, in px) by globe zoom: about half a pixel at zoom 1, full width from zoom 3.5, and up to
-// 1.7 times that by 7.5x, so they still read over municipal areas
-const riverK = z => Math.max(0.5, Math.min(1, 0.5 + (z - 1) * 0.2)) * (1 + 0.7 * Math.max(0, Math.min(1, (z - 3.5) / 4)));
+// river: the zoom from which that tier's rivers show. Rivers are left off the world and country views (riverA): they fade in
+// from 3x and the smaller ones join later
+const WATER_TIERS = [{min: 2, zoom: 0, river: 3}, {min: 2.1, zoom: 1.3, river: 3.4}, {min: 3, zoom: 1.8, river: 3.9}, {min: 4.7, zoom: 2.8, river: 4.6}];
+// river width (x the rank widths below, in px) by globe zoom: hairlines (about half a pixel) as they fade in at 3x, full width by
+// 6x and up to 1.6 times that by 10x, so they still read over municipal areas close up
+const riverK = z => 0.55 + 0.45 * Math.max(0, Math.min(1, (z - 3) / 3)) + 0.6 * Math.max(0, Math.min(1, (z - 6) / 4));
+// how much rivers show: none below 3x (world and country views), fading in to full by 4.5x
+const riverA = z => { const u = Math.max(0, Math.min(1, (z - 3) / 1.5)); return u * u * (3 - 2 * u); };
 function decodeWater(p) {
   const sc = p.scale, top = WATER_TIERS[WATER_TIERS.length - 1].min;
   const line = flat => { const out = []; let x = 0, y = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; out.push([x / sc, y / sc]); } return out; };
-  return {lakes: p.lakes.filter(r => r[0] <= top).map(([min, name, parts]) => ({min, name, polys: parts.map(rings => rings.map(line))})),
+  const boxOf = polys => { let w = 180, e = -180, s = 90, n = -90; for (const rings of polys) for (const [lo, la] of rings[0]) { if (lo < w) w = lo; if (lo > e) e = lo; if (la < s) s = la; if (la > n) n = la; } return [w, s, e, n]; };
+  return {lakes: p.lakes.filter(r => r[0] <= top).map(([min, name, parts]) => { const polys = parts.map(rings => rings.map(line)); return {min, name, polys, box: boxOf(polys)}; }),
     rivers: p.rivers.filter(r => r[0] <= top).map(([min, rank, name, parts]) => ({min, rank, name, lines: parts.map(line)}))};
 }
 
@@ -263,12 +275,25 @@ function mount(o) {
   // flames, smoke and litter stop growing on screen beyond o.spriteMax (deep zoom)
   const SPRMAX = o.spriteMax || Infinity;
   const caps = renderer.capabilities, TEXW = caps.maxTextureSize >= 4096 && Math.max(innerWidth, innerHeight) >= 700 ? 4096 : 2048;
-  let curFill = o.fill, water = null;
-  const paint = paintEarth(o.geo, TEXW, o.fill, null, null, look);
+  // lakes given as data (o.water) and the look (o.look) go into the first picture, so it is painted and sent to the graphics card
+  // once (each full repaint of the 4096 px picture and its upload stalled the globe for a moment as it started)
+  let curFill = o.fill, water = o.water && typeof o.water === 'object' && o.water.lakes && o.water.rivers ? decodeWater(o.water) : null;
+  const paint = paintEarth(o.geo, TEXW, o.fill, null, water, look);
   const mapTex = new T.CanvasTexture(paint.map), specTex = new T.CanvasTexture(paint.spec);
   mapTex.anisotropy = Math.min(8, caps.getMaxAnisotropy());
-  const earth = new T.Mesh(new T.SphereGeometry(1, 256, 128), new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22}));
+  const phongMat = new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22});
+  const earth = new T.Mesh(new T.SphereGeometry(1, 256, 128), phongMat);
   spin.add(earth);
+  // the sea's shine is a highlight on the whole globe; zoomed in it is barely seen, so it fades out from 2x to 3x and the land
+  // is then lit per vertex (Lambert), which costs far less on every pixel of a screen-filling globe
+  const lambMat = new T.MeshLambertMaterial({map: mapTex});
+  let specBase = 0x41607e;
+  function earthShine() {
+    const k = 1 - Math.max(0, Math.min(1, (zoom - 2) / 1));
+    phongMat.specular.setHex(specBase).multiplyScalar(k);
+    const m = k > 0 && specBase ? phongMat : lambMat;
+    if (earth.material !== m) { earth.material = m; need = Math.max(need, 2); }
+  }
   const VS = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
   const glowC = {value: new T.Vector3(0.32, 0.6, 1.0)}, rimC = {value: new T.Vector3(0.5, 0.75, 1.0)};
   const glow = new T.Mesh(new T.SphereGeometry(1.16, 64, 48), new T.ShaderMaterial({uniforms: {uC: glowC}, side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
@@ -444,31 +469,34 @@ function mount(o) {
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('aSide', new T.Float32BufferAttribute(SD, 3)); geo.setIndex(IX);
     return geo;
   }
-  function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom; }); }
+  function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom && (!w.river || riverA(zoom) > 0); }); }
   function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, outDetail()); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
   // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
-  function setLook(lk) {
+  // painted: the picture already has this look (mount's o.look), so only the lights, lines and glow follow it
+  function setLook(lk, painted) {
     look = lk || null; const L = look || {};
-    paintWater(); TL.forEach(Ly => Ly.api.redraw()); // lakes in the tile layers follow the look
+    if (!painted) { paintWater(); TL.forEach(Ly => Ly.api.redraw()); } // lakes in the tile layers follow the look
     amb.intensity = L.ambient != null ? L.ambient : 0.5; sun.intensity = L.sun != null ? L.sun : 0.62;
-    earth.material.shininess = L.shine != null ? L.shine : 22; earth.material.specular.setHex(L.shine === 0 ? 0x000000 : 0x41607e);
+    phongMat.shininess = L.shine != null ? L.shine : 22; specBase = L.shine === 0 ? 0x000000 : 0x41607e; earthShine();
     const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkU.value.set(ink[0], ink[1], ink[2], ink[3]);
     const gc = L.glow || [0.32, 0.6, 1.0]; glowC.value.set(gc[0], gc[1], gc[2]); rimC.value.set(Math.min(1, gc[0] + 0.18), Math.min(1, gc[1] + 0.15), 1.0);
     need = 2; kick();
   }
-  function addWater(payload) {
-    if (water || !payload || !payload.lakes || !payload.rivers) return;
-    water = decodeWater(payload);
+  // payload: water.json's contents. Given to mount as data, its lakes were painted in with the first picture (painted)
+  function addWater(payload, painted) {
+    if (WM.length || !payload || !payload.lakes || !payload.rivers) return;
+    water = water || decodeWater(payload);
     WATER_TIERS.forEach((t, i) => {
       const lo = i ? WATER_TIERS[i - 1].min : -Infinity, inTier = x => x.min > lo && x.min <= t.min;
       const rivers = water.rivers.filter(inTier).flatMap(r => r.lines.map(pts => ({pts, w: r.rank <= 2 ? 1.25 : r.rank <= 4 ? 1 : 0.8})));
       const shores = water.lakes.filter(inTier).flatMap(l => l.polys.flatMap(rings => rings.map(pts => ({pts, w: 1}))));
-      for (const [list, mat, R] of [[rivers, rvMat, RR - 0.00005], [shores, olMat, RR]]) {
+      for (const [list, mat, R, river] of [[rivers, rvMat, RR - 0.00005, true], [shores, olMat, RR, false]]) {
         if (!list.length) continue;
-        const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: t.zoom});
+        const m = new T.Mesh(ribbons(list, R), mat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m); WM.push({m, zoom: river ? t.river : t.zoom, river});
       }
     });
-    paintWater(); showWater(); lakesChanged(); need = 2; kick();
+    if (!painted) paintWater();
+    showWater(); lakesChanged(); need = 2; kick();
   }
 
   // flames: one crisp animated flame sprite per fire site. Every style is pre-drawn as a 16-frame loop in one atlas (rows = styles)
@@ -998,7 +1026,11 @@ function mount(o) {
     const lineK = Math.max(rPx, 0.8 * H / (2 * tanC) / (camera.position.z - 1));
     // country lines widen from about 1.1 to 2.6 px as you zoom in, so they stand out from municipal borders
     olMat.uniforms.uHW.value = (0.55 + 0.75 * Math.max(0, Math.min(1, (zoom - 1.5) / 2.5))) / lineK;
-    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = Math.min(1, 0.9 * k / 0.8); } showWater();
+    { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = riverA(zoom) * Math.min(1, 0.9 * k / 0.8); } showWater();
+    // the glow and the rim show only at the globe's edge: once the globe fills the view, skip them (two passes over every pixel)
+    const edge = Math.max(Math.hypot(pl.cx, pl.cy), Math.hypot(W - pl.cx, pl.cy), Math.hypot(pl.cx, H - pl.cy), Math.hypot(W - pl.cx, H - pl.cy)) > rPx * 0.995;
+    glow.visible = rim.visible = edge;
+    earthShine();
     const px = H * dpr / (2 * tanC), sk = zoom > SPRMAX ? Math.pow(SPRMAX, 1 - SPRZ) / zoom : Math.pow(zoom, -SPRZ);
     flameMat.uniforms.uPx.value = px * sk; flameMat.uniforms.uAsp.value = W / H; flameMat.uniforms.uR.value = rPx / (H / 2); smokeMat.uniforms.uPx.value = px * sk; litMat.uniforms.uPx.value = px * sk; starMat.uniforms.uDpr.value = dpr;
     zk = Math.pow(zoom, 0.4);
@@ -1190,7 +1222,7 @@ function mount(o) {
     readout(t);
     if (on.frame) on.frame(t);
     // keep frames smooth: step the resolution down if draws are slow
-    if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 34 && dpr > 1.5) { dpr = 1.5; resize(); } } }
+    if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 24 && dpr > 1.5) { dpr = 1.5; resize(); } } }
     if (need > 0) need--;
     inFrame = false;
     if (!raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
@@ -1213,9 +1245,11 @@ function mount(o) {
   new IntersectionObserver(es => { inView = es[0].isIntersecting; kick(); }, {threshold: 0.02}).observe(o.observe || stage);
   document.addEventListener('visibilitychange', kick);
   const ro = new ResizeObserver(resize); ro.observe(stage);
+  if (look) setLook(look, true);
   resize();
   if (on.ready) on.ready();
-  if (o.water) (typeof o.water === 'string' ? fetch(o.water).then(r => r.ok ? r.json() : null) : Promise.resolve(o.water)).then(addWater).catch(() => {});
+  if (o.water && typeof o.water === 'object') addWater(o.water, true);
+  else if (o.water) fetch(o.water).then(r => r.ok ? r.json() : null).then(p => addWater(p)).catch(() => {});
 
   return {
     T, scene, spin, camera, renderer, ll, cols, byId,

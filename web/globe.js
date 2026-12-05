@@ -1,4 +1,6 @@
 'use strict';
+// Facility symbols are shelved (5 Dec 2026): their code stays below, off. tools/build_globe_explorer.py FACILITIES brings them back.
+const FACILITIES = false;
 // Globe explorer. Built from the globe-layers preview by tools/build_globe_explorer.py; the globe itself is the shared core (globe-core.js).
 {
 const $ = id => document.getElementById(id);
@@ -11,7 +13,7 @@ const ppl = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' bn' : n >= 1e6 ? (n / 1e6).
 const ord = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
 const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';
 const wide = () => innerWidth >= 900;
-const S = {fire: true, fstyle: 'blaze', smoke: 'grey', litter: true, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
+const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
 const fmtX = m => '\u00d7' + (m < 0.995 ? m.toFixed(2) : m < 9.95 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m));
 let fireCountries = 0;
 const CREDIT = 'Illustration: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>';
@@ -51,7 +53,7 @@ function drawPin(g, L, x0, y0) {
   g.restore();
 }
 // Angeliki's facility drawings: row 0 plain (cards, badges), row 1 standing on a base plate in the layer colour (globe)
-const ART = new Image(); ART.src = '/static/assets/globe/facility-drawings.png';
+const ART = new Image(); if (FACILITIES) ART.src = '/static/assets/globe/facility-drawings.png';
 const artURL = {};
 const artReady = () => ART.complete && ART.naturalWidth > 0;
 function buildAtlas() {
@@ -82,7 +84,7 @@ buildAtlas();
 /* ---------- the panel ---------- */
 let api = null, ranks = null, rowsById = null;
 LAYERS.forEach(L => { L.on = true; });
-$('fac').innerHTML = LAYERS.map(L => `<label class="lay" style="--c:${L.c}"><img class="ic" data-pin="${L.k}" alt="" src="${L.pin}"><span class="nm">${esc(L.name)}<small id="n-${L.k}">Loading…</small></span><input type="checkbox" id="L-${L.k}" checked><span class="sw"></span></label>`).join('');
+if ($('fac')) $('fac').innerHTML = LAYERS.map(L => `<label class="lay" style="--c:${L.c}"><img class="ic" data-pin="${L.k}" alt="" src="${L.pin}"><span class="nm">${esc(L.name)}<small id="n-${L.k}">Loading…</small></span><input type="checkbox" id="L-${L.k}" checked><span class="sw"></span></label>`).join('');
 G.FIRE_KEYS.forEach(k => $('o-fstyle').add(new Option(G.FIRE[k].name, k, false, k === S.fstyle)));
 Object.keys(G.SMOKE_ST).forEach(k => $('o-smoke').add(new Option(G.SMOKE_ST[k].name, k, false, k === S.smoke)));
 $('o-fstyle').onchange = e => { S.fstyle = e.target.value; api && api.refresh('fstyle'); };
@@ -149,10 +151,13 @@ function applyLayers() {
   if (!FX) return;
   const keep = fxKeep(); FX.rebuild();
   if (keep) { const h = FX.find(keep); if (h) { selSite = h; api.highlight(h); facFilter(); } else closeCard(); }
-}LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); if (L.on) muniSoon(); }; });
+}
+if (FACILITIES) {
+LAYERS.forEach(L => { $('L-' + L.k).onchange = e => { L.on = e.target.checked; applyLayers(); refreshFacing(); if (L.on) muniSoon(); }; });
 const setAll = b => { LAYERS.forEach(L => { L.on = b; $('L-' + L.k).checked = b; }); applyLayers(); };
 $('all-on').onclick = () => { setAll(true); refreshFacing(); };
 $('all-off').onclick = () => { setAll(false); refreshFacing(); closeCard(); };
+}
 
 function shade() {
   const sh = SHADES[S.shade];
@@ -294,7 +299,11 @@ const processes = metric => getJSON('/api/values?' + new URLSearchParams({level:
 // a rough area in square degrees (scaled by latitude), to pick a country's zoom
 const ringArea = ring => { let a = 0, la = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]); la += ring[i][1]; } return Math.abs(a / 2) * Math.cos(la / ring.length * Math.PI / 180); };
 const featArea = g => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).reduce((s, p) => s + ringArea(p[0]), 0);
-Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values)]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol]) => {
+// the lakes and the chosen look load alongside the data, so the globe's first picture already has them and is painted once
+// (a slow look waits at most 4 s; the globe then starts without it and takes it when it comes)
+const WATER = getJSON('/static/assets/map_water.json').catch(() => null);
+const FIRST_LOOK = Promise.race([LOOKS[S.look]().catch(() => null), new Promise(ok => setTimeout(() => ok(undefined), 4000))]);
+Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values), WATER, FIRST_LOOK]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook]) => {
   const fin = Number.isFinite, of = d => new Map(d.rows.map(r => [r.id, r.v])), B = of(burned), D = of(debris), P = of(perCap), U = of(uncol), N = of(noCol);
   const mean = (m, id) => { const v = m.get(id); return v && fin(v.mean) ? v.mean : 0; };
   const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
@@ -312,14 +321,14 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   const big = t => t >= 1e9 ? (t / 1e9).toFixed(2) + ' Gt' : mt(t);
   LAYERS.forEach((L, li) => {
     const has = rows.filter(r => r.t[li] >= 1), tot = has.reduce((a, r) => a + r.t[li], 0);
-    $('n-' + L.k).textContent = !has.length ? 'None in SPOT\'s results' : big(tot) + ' a year, ' + (has.length === 1 ? nm(has[0]) + ' only' : 'in ' + has.length + ' countries');
+    if ($('n-' + L.k)) $('n-' + L.k).textContent = !has.length ? 'None in SPOT\'s results' : big(tot) + ' a year, ' + (has.length === 1 ? nm(has[0]) + ' only' : 'in ' + has.length + ' countries');
   });
   fireCountries = rows.filter(r => r.em >= 5000 && r.lon != null && r.burn >= 40000).length; fireNote();
   rows.filter(r => r.em >= 5000 && r.lon != null).sort((a, b) => nm(a).localeCompare(nm(b))).forEach(r => $('goto').add(new Option(nm(r), r.id)));
   const areas = AREAS; geo.features.forEach(f => areas.set(f.properties.id, (areas.get(f.properties.id) || 0) + f.properties.a));
   const msg = $('globe-msg');
   api = G.mount({
-    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: '/static/assets/map_water.json', outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
+    canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: waterData || '/static/assets/map_water.json', look: preLook || null, outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
     zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5, spriteMax: 6, topLabels: 8, name: nm,
     on: {
       fail: t => { msg.textContent = t; msg.hidden = false; $('globe-cv').hidden = true; },
@@ -336,9 +345,9 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   });
   if (!api) return;
   api.markerTexture(atlasCv);
-  FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});
+  if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});
   facFilter(); panelIcons(); api.relayout();
-  if (S.look !== 'painted') applyLook();
+  if (S.look !== 'painted' && !preLook) applyLook();
   muniSoon(); setInterval(muniWatch, 600);
   const art = () => { buildAtlas(); api.markerTexture(atlasCv); };
   if (artReady()) art(); else ART.addEventListener('load', art, {once: true});
@@ -397,7 +406,7 @@ function loadCountry(iso) {
 // load the countries in view once zoomed in and settled, nearest the middle first, two at a time
 let mLast = '';
 function muniWatch() {
-  if (!api || !(S.muni || LAYERS.some(K => K.on)) || curZoom < 2.2 || document.hidden || !rowsById) return;
+  if (!api || !(S.muni || (FX && LAYERS.some(K => K.on))) || curZoom < 2.2 || document.hidden || !rowsById) return;
   const cv = $('globe-cv'), w = cv.clientWidth, h = cv.clientHeight, cx = w / 2, cy = h / 2, want = [];
   rowsById.forEach(r => {
     if (r.lon == null || MLAY.has(r.id) || MFAIL.has(r.id) || r.pop < 1000) return;
