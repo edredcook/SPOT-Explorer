@@ -275,6 +275,30 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         response.add_etag()
         return response.make_conditional(request)
 
+    @app.get('/api/municipal/area')
+    @handled
+    def municipal_area():
+        # Area (km²) of one municipality, or of a country as the sum of its
+        # municipalities, measured on the WGS84 ellipsoid from the prepared
+        # released boundaries. Only the number leaves the server.
+        for key in request.args:
+            if key != 'id' or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use the id selector once.')
+        place = request.args.get('id', '')
+        country = place.split('.', 1)[0]
+        if not place or len(place) > 160 or country not in countries:
+            raise ValueError('Select a recognised country or municipality.')
+        areas = geometry.unit_areas(country)
+        if place == country:
+            value, units = sum(areas.values()), len(areas)
+        elif place in areas:
+            value, units = areas[place], 1
+        else:
+            raise ValueError('Select a recognised country or municipality.')
+        response = jsonify(id=place, area_km2=float(f'{value:.4g}'), units=units)
+        response.headers['Cache-Control'] = 'public, max-age=3600'
+        return response
+
     GLOBE_METRICS = ('plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col')
     # Where each unit's waste goes, for the globe's facility symbols: waste generated
     # (t a year) and the shares sent to each kind of facility. Appended after lon and lat.

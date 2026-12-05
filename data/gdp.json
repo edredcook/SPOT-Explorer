@@ -1,0 +1,850 @@
+{
+ "title": "GDP in 2020 for the SPOT countries and territories",
+ "year": 2020,
+ "unit": "current US$",
+ "source": "World Bank, World Development Indicators: GDP (current US$), NY.GDP.MKTP.CD, and Population, total, SP.POP.TOTL. CC BY 4.0.",
+ "via": [
+  "https://raw.githubusercontent.com/datasets/gdp/main/data/gdp.csv",
+  "https://raw.githubusercontent.com/datasets/population/main/data/population.csv"
+ ],
+ "retrieved": "2026-12-05",
+ "note": "GDP per person is GDP divided by the World Bank population. Places with no World Bank GDP for 2020 (Taiwan, North Korea, Yemen, Eritrea, South Sudan and some territories among them) are left out.",
+ "countries": {
+  "ABW": {
+   "gdp": 2461056053,
+   "population": 108587
+  },
+  "AFG": {
+   "gdp": 19955929052,
+   "population": 39068979
+  },
+  "AGO": {
+   "gdp": 58512033806,
+   "population": 33451132
+  },
+  "ALB": {
+   "gdp": 15241458745,
+   "population": 2528480
+  },
+  "AND": {
+   "gdp": 2891001149,
+   "population": 77380
+  },
+  "ARE": {
+   "gdp": 357161776271,
+   "population": 9401038
+  },
+  "ARG": {
+   "gdp": 385740508437,
+   "population": 45191965
+  },
+  "ARM": {
+   "gdp": 12641698583,
+   "population": 2961500
+  },
+  "ASM": {
+   "gdp": 721000000,
+   "population": 49761
+  },
+  "ATG": {
+   "gdp": 1411637037,
+   "population": 91846
+  },
+  "AUS": {
+   "gdp": 1333336461648,
+   "population": 25649248
+  },
+  "AUT": {
+   "gdp": 434397601558,
+   "population": 8916864
+  },
+  "AZE": {
+   "gdp": 42693000000,
+   "population": 10093121
+  },
+  "BDI": {
+   "gdp": 3188355944,
+   "population": 12617036
+  },
+  "BEL": {
+   "gdp": 529694473502,
+   "population": 11538604
+  },
+  "BEN": {
+   "gdp": 15686741884,
+   "population": 13070169
+  },
+  "BFA": {
+   "gdp": 17725010533,
+   "population": 21478690
+  },
+  "BGD": {
+   "gdp": 373979442362,
+   "population": 166298024
+  },
+  "BGR": {
+   "gdp": 70490478088,
+   "population": 6550696
+  },
+  "BHR": {
+   "gdp": 35837632979,
+   "population": 1472204
+  },
+  "BHS": {
+   "gdp": 10363200000,
+   "population": 395863
+  },
+  "BIH": {
+   "gdp": 20226038370,
+   "population": 3299349
+  },
+  "BLR": {
+   "gdp": 61371673345,
+   "population": 9379952
+  },
+  "BLZ": {
+   "gdp": 2047284600,
+   "population": 390812
+  },
+  "BMU": {
+   "gdp": 6887364000,
+   "population": 64382
+  },
+  "BOL": {
+   "gdp": 42313784081,
+   "population": 11816299
+  },
+  "BRA": {
+   "gdp": 1476107231310,
+   "population": 208660842
+  },
+  "BRB": {
+   "gdp": 5403246950,
+   "population": 281698
+  },
+  "BRN": {
+   "gdp": 12005799654,
+   "population": 447404
+  },
+  "BTN": {
+   "gdp": 2457604334,
+   "population": 770006
+  },
+  "BWA": {
+   "gdp": 14960251608,
+   "population": 2365894
+  },
+  "CAF": {
+   "gdp": 2326720900,
+   "population": 5026628
+  },
+  "CAN": {
+   "gdp": 1655686966882,
+   "population": 38028638
+  },
+  "CHE": {
+   "gdp": 756096180222,
+   "population": 8638167
+  },
+  "CHL": {
+   "gdp": 254103710483,
+   "population": 19370624
+  },
+  "CHN": {
+   "gdp": 14996414166715,
+   "population": 1411100000
+  },
+  "CIV": {
+   "gdp": 63027852805,
+   "population": 28915449
+  },
+  "CMR": {
+   "gdp": 40773241177,
+   "population": 26210558
+  },
+  "COD": {
+   "gdp": 46691989749,
+   "population": 95989998
+  },
+  "COG": {
+   "gdp": 11468687464,
+   "population": 5752791
+  },
+  "COL": {
+   "gdp": 270348342541,
+   "population": 50629997
+  },
+  "COM": {
+   "gdp": 1225039197,
+   "population": 802163
+  },
+  "CPV": {
+   "gdp": 1821565614,
+   "population": 514679
+  },
+  "CRI": {
+   "gdp": 62806591555,
+   "population": 5034320
+  },
+  "CUB": {
+   "gdp": 107352000000,
+   "population": 11176354
+  },
+  "CUW": {
+   "gdp": 2534327598,
+   "population": 155482
+  },
+  "CYM": {
+   "gdp": 5655357984,
+   "population": 68684
+  },
+  "CYP": {
+   "gdp": 25555082267,
+   "population": 1302247
+  },
+  "CZE": {
+   "gdp": 251109660603,
+   "population": 10697858
+  },
+  "DEU": {
+   "gdp": 3941398957074,
+   "population": 83160871
+  },
+  "DJI": {
+   "gdp": 3144136197,
+   "population": 1105188
+  },
+  "DMA": {
+   "gdp": 528944444,
+   "population": 67573
+  },
+  "DNK": {
+   "gdp": 355631021932,
+   "population": 5831404
+  },
+  "DOM": {
+   "gdp": 78546672407,
+   "population": 11008300
+  },
+  "DZA": {
+   "gdp": 164873415325,
+   "population": 44042091
+  },
+  "ECU": {
+   "gdp": 95865473000,
+   "population": 17546065
+  },
+  "EGY": {
+   "gdp": 383817841547,
+   "population": 109315124
+  },
+  "ESP": {
+   "gdp": 1289783836971,
+   "population": 47359424
+  },
+  "EST": {
+   "gdp": 31820771494,
+   "population": 1329522
+  },
+  "ETH": {
+   "gdp": 98676811062,
+   "population": 118917671
+  },
+  "FIN": {
+   "gdp": 270000311606,
+   "population": 5529543
+  },
+  "FJI": {
+   "gdp": 4227719873,
+   "population": 914963
+  },
+  "FRA": {
+   "gdp": 2647926055110,
+   "population": 67601110
+  },
+  "FRO": {
+   "gdp": 3271813312,
+   "population": 52561
+  },
+  "FSM": {
+   "gdp": 372902700,
+   "population": 110916
+  },
+  "GAB": {
+   "gdp": 15342236164,
+   "population": 2322539
+  },
+  "GBR": {
+   "gdp": 2724001478305,
+   "population": 66740000
+  },
+  "GEO": {
+   "gdp": 16010869216,
+   "population": 3722716
+  },
+  "GHA": {
+   "gdp": 70008243860,
+   "population": 31887809
+  },
+  "GIN": {
+   "gdp": 14088693743,
+   "population": 13371183
+  },
+  "GMB": {
+   "gdp": 1812170891,
+   "population": 2515733
+  },
+  "GNB": {
+   "gdp": 1705062170,
+   "population": 2013255
+  },
+  "GNQ": {
+   "gdp": 9893816008,
+   "population": 1716468
+  },
+  "GRC": {
+   "gdp": 191362985555,
+   "population": 10698599
+  },
+  "GRD": {
+   "gdp": 1043411111,
+   "population": 116341
+  },
+  "GRL": {
+   "gdp": 3089625554,
+   "population": 56367
+  },
+  "GTM": {
+   "gdp": 77719468248,
+   "population": 17357325
+  },
+  "GUM": {
+   "gdp": 5916000000,
+   "population": 162158
+  },
+  "GUY": {
+   "gdp": 5471256595,
+   "population": 807481
+  },
+  "HKG": {
+   "gdp": 344943149590,
+   "population": 7481000
+  },
+  "HND": {
+   "gdp": 23352232484,
+   "population": 10119640
+  },
+  "HRV": {
+   "gdp": 57959824238,
+   "population": 3914206
+  },
+  "HTI": {
+   "gdp": 14508222518,
+   "population": 11243848
+  },
+  "HUN": {
+   "gdp": 158468487754,
+   "population": 9670419
+  },
+  "IDN": {
+   "gdp": 1059054842698,
+   "population": 274814866
+  },
+  "IMN": {
+   "gdp": 6684225641,
+   "population": 84064
+  },
+  "IND": {
+   "gdp": 2674851578587,
+   "population": 1402617695
+  },
+  "IRL": {
+   "gdp": 436009027819,
+   "population": 5039747
+  },
+  "IRN": {
+   "gdp": 280934329280,
+   "population": 87723443
+  },
+  "IRQ": {
+   "gdp": 180898797517,
+   "population": 42116605
+  },
+  "ISL": {
+   "gdp": 22034665041,
+   "population": 366463
+  },
+  "ISR": {
+   "gdp": 410908899711,
+   "population": 9215100
+  },
+  "ITA": {
+   "gdp": 1907481094079,
+   "population": 59438851
+  },
+  "JAM": {
+   "gdp": 15000214216,
+   "population": 2830739
+  },
+  "JOR": {
+   "gdp": 47931770986,
+   "population": 10865228
+  },
+  "JPN": {
+   "gdp": 5189197543645,
+   "population": 126261000
+  },
+  "KAZ": {
+   "gdp": 171082365861,
+   "population": 19482117
+  },
+  "KEN": {
+   "gdp": 100657505751,
+   "population": 52217334
+  },
+  "KGZ": {
+   "gdp": 8270468614,
+   "population": 6726596
+  },
+  "KHM": {
+   "gdp": 34818073901,
+   "population": 16725474
+  },
+  "KIR": {
+   "gdp": 220909307,
+   "population": 126099
+  },
+  "KNA": {
+   "gdp": 883922222,
+   "population": 46870
+  },
+  "KOR": {
+   "gdp": 1744070276373,
+   "population": 51836239
+  },
+  "KWT": {
+   "gdp": 111045470606,
+   "population": 4400267
+  },
+  "LAO": {
+   "gdp": 18981805250,
+   "population": 7346533
+  },
+  "LBN": {
+   "gdp": 31712128254,
+   "population": 5702398
+  },
+  "LBR": {
+   "gdp": 3176126300,
+   "population": 5149463
+  },
+  "LBY": {
+   "gdp": 46854285441,
+   "population": 7045399
+  },
+  "LCA": {
+   "gdp": 1521740741,
+   "population": 178250
+  },
+  "LIE": {
+   "gdp": 6405870210,
+   "population": 38901
+  },
+  "LKA": {
+   "gdp": 84335574372,
+   "population": 21919000
+  },
+  "LSO": {
+   "gdp": 2053699864,
+   "population": 2235727
+  },
+  "LTU": {
+   "gdp": 57412038533,
+   "population": 2810369
+  },
+  "LUX": {
+   "gdp": 73670782100,
+   "population": 630419
+  },
+  "LVA": {
+   "gdp": 33379927435,
+   "population": 1900449
+  },
+  "MAC": {
+   "gdp": 25280064168,
+   "population": 685400
+  },
+  "MAR": {
+   "gdp": 121353645057,
+   "population": 36584208
+  },
+  "MCO": {
+   "gdp": 6730733231,
+   "population": 38050
+  },
+  "MDA": {
+   "gdp": 11530746234,
+   "population": 2635130
+  },
+  "MDG": {
+   "gdp": 13051441204,
+   "population": 28953556
+  },
+  "MDV": {
+   "gdp": 3712604583,
+   "population": 502118
+  },
+  "MEX": {
+   "gdp": 1121064767169,
+   "population": 126799054
+  },
+  "MHL": {
+   "gdp": 241800000,
+   "population": 42706
+  },
+  "MKD": {
+   "gdp": 12361036914,
+   "population": 1856124
+  },
+  "MLI": {
+   "gdp": 20698560939,
+   "population": 21713836
+  },
+  "MLT": {
+   "gdp": 16404655808,
+   "population": 515490
+  },
+  "MMR": {
+   "gdp": 79006113643,
+   "population": 53016522
+  },
+  "MNE": {
+   "gdp": 4734192593,
+   "population": 626590
+  },
+  "MNG": {
+   "gdp": 13312981429,
+   "population": 3327204
+  },
+  "MNP": {
+   "gdp": 866000000,
+   "population": 47528
+  },
+  "MOZ": {
+   "gdp": 14235420174,
+   "population": 30783688
+  },
+  "MRT": {
+   "gdp": 8260567357,
+   "population": 4600131
+  },
+  "MUS": {
+   "gdp": 11566111138,
+   "population": 1266014
+  },
+  "MWI": {
+   "gdp": 11769313598,
+   "population": 19533888
+  },
+  "MYS": {
+   "gdp": 337456163961,
+   "population": 33889558
+  },
+  "NAM": {
+   "gdp": 10583748542,
+   "population": 2728762
+  },
+  "NCL": {
+   "gdp": 9454629468,
+   "population": 284176
+  },
+  "NER": {
+   "gdp": 13648332190,
+   "population": 23717613
+  },
+  "NGA": {
+   "gdp": 598586817817,
+   "population": 213996181
+  },
+  "NIC": {
+   "gdp": 12726422432,
+   "population": 6565267
+  },
+  "NLD": {
+   "gdp": 932560861701,
+   "population": 17441500
+  },
+  "NOR": {
+   "gdp": 382252517922,
+   "population": 5379475
+  },
+  "NPL": {
+   "gdp": 33433659301,
+   "population": 28966574
+  },
+  "NRU": {
+   "gdp": 124685688,
+   "population": 11643
+  },
+  "NZL": {
+   "gdp": 213318129989,
+   "population": 5072400
+  },
+  "OMN": {
+   "gdp": 75909492848,
+   "population": 4522497
+  },
+  "PAK": {
+   "gdp": 300425609818,
+   "population": 235001746
+  },
+  "PAN": {
+   "gdp": 57059846500,
+   "population": 4293261
+  },
+  "PER": {
+   "gdp": 201409694756,
+   "population": 32838579
+  },
+  "PHL": {
+   "gdp": 361751145452,
+   "population": 112081264
+  },
+  "PLW": {
+   "gdp": 258985859,
+   "population": 17792
+  },
+  "PNG": {
+   "gdp": 23848447850,
+   "population": 9815746
+  },
+  "POL": {
+   "gdp": 605914237904,
+   "population": 37515748
+  },
+  "PRI": {
+   "gdp": 103130900000,
+   "population": 3281591
+  },
+  "PRT": {
+   "gdp": 229618773423,
+   "population": 10297081
+  },
+  "PRY": {
+   "gdp": 35432178068,
+   "population": 6603739
+  },
+  "PSE": {
+   "gdp": 15531700000,
+   "population": 4803269
+  },
+  "PYF": {
+   "gdp": 5574821989,
+   "population": 279209
+  },
+  "QAT": {
+   "gdp": 144411363352,
+   "population": 2794148
+  },
+  "ROU": {
+   "gdp": 250624575872,
+   "population": 19265250
+  },
+  "RUS": {
+   "gdp": 1493075894362,
+   "population": 145245148
+  },
+  "RWA": {
+   "gdp": 10487146253,
+   "population": 13065837
+  },
+  "SAU": {
+   "gdp": 767951200000,
+   "population": 31552510
+  },
+  "SDN": {
+   "gdp": 27034593750,
+   "population": 46789231
+  },
+  "SEN": {
+   "gdp": 24530513038,
+   "population": 16789219
+  },
+  "SGP": {
+   "gdp": 351226533656,
+   "population": 5685807
+  },
+  "SLB": {
+   "gdp": 1536143428,
+   "population": 744498
+  },
+  "SLE": {
+   "gdp": 6688307706,
+   "population": 7912558
+  },
+  "SLV": {
+   "gdp": 24921190000,
+   "population": 6234673
+  },
+  "SMR": {
+   "gdp": 1544713785,
+   "population": 34770
+  },
+  "SOM": {
+   "gdp": 8628000000,
+   "population": 16651191
+  },
+  "SRB": {
+   "gdp": 55874017669,
+   "population": 6899126
+  },
+  "STP": {
+   "gdp": 471229485,
+   "population": 217435
+  },
+  "SUR": {
+   "gdp": 2911807496,
+   "population": 612317
+  },
+  "SVK": {
+   "gdp": 107732602896,
+   "population": 5458827
+  },
+  "SVN": {
+   "gdp": 53384760135,
+   "population": 2102419
+  },
+  "SWE": {
+   "gdp": 544265668452,
+   "population": 10353442
+  },
+  "SWZ": {
+   "gdp": 4134677810,
+   "population": 1192729
+  },
+  "SXM": {
+   "gdp": 1236428101,
+   "population": 41008
+  },
+  "SYC": {
+   "gdp": 1382551752,
+   "population": 98462
+  },
+  "SYR": {
+   "gdp": 12501503673,
+   "population": 21049429
+  },
+  "TCA": {
+   "gdp": 918387000,
+   "population": 44386
+  },
+  "TCD": {
+   "gdp": 14932897821,
+   "population": 17224679
+  },
+  "TGO": {
+   "gdp": 7486031562,
+   "population": 7788054
+  },
+  "THA": {
+   "gdp": 500274927779,
+   "population": 71641484
+  },
+  "TJK": {
+   "gdp": 8133963551,
+   "population": 9749310
+  },
+  "TKM": {
+   "gdp": 27350527268,
+   "population": 6949912
+  },
+  "TLS": {
+   "gdp": 2162619200,
+   "population": 1326053
+  },
+  "TON": {
+   "gdp": 506571487,
+   "population": 105704
+  },
+  "TTO": {
+   "gdp": 20888515184,
+   "population": 1366725
+  },
+  "TUN": {
+   "gdp": 42491780918,
+   "population": 11974057
+  },
+  "TUR": {
+   "gdp": 733628247119,
+   "population": 83384680
+  },
+  "TUV": {
+   "gdp": 52302515,
+   "population": 10399
+  },
+  "TZA": {
+   "gdp": 66068737786,
+   "population": 60972798
+  },
+  "UGA": {
+   "gdp": 37600368242,
+   "population": 44457152
+  },
+  "UKR": {
+   "gdp": 156617722013,
+   "population": 44680014
+  },
+  "URY": {
+   "gdp": 53559354501,
+   "population": 3398968
+  },
+  "USA": {
+   "gdp": 21375281000000,
+   "population": 331578104
+  },
+  "UZB": {
+   "gdp": 70127127133,
+   "population": 33586372
+  },
+  "VCT": {
+   "gdp": 864566667,
+   "population": 103526
+  },
+  "VEN": {
+   "gdp": 42837965907,
+   "population": 28444077
+  },
+  "VIR": {
+   "gdp": 4229000000,
+   "population": 106290
+  },
+  "VNM": {
+   "gdp": 346615738538,
+   "population": 98079191
+  },
+  "VUT": {
+   "gdp": 1017403363,
+   "population": 298858
+  },
+  "WSM": {
+   "gdp": 868884903,
+   "population": 211944
+  },
+  "XKO": {
+   "gdp": 7734497456,
+   "population": 1790151
+  },
+  "ZAF": {
+   "gdp": 337974655408,
+   "population": 60562381
+  },
+  "ZMB": {
+   "gdp": 18137764931,
+   "population": 19059395
+  },
+  "ZWE": {
+   "gdp": 31979753645,
+   "population": 15526888
+  }
+ }
+}
