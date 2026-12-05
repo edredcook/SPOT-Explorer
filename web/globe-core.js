@@ -937,7 +937,8 @@ function mount(o) {
       for (let dz = 1; dz <= Math.min(t.z, 8) && !found; dz++) {
         const f = 2 ** dz, a = TREC.get(t.Ly.id + '/' + (t.z - dz) + '/' + Math.floor(t.x / f) + '/' + Math.floor(t.y / f));
         if (a && (a.state === 'ready' || a.state === 'empty')) { found = true; a.used = now; if (a.state === 'ready') show.add(a); }
-        else if (a && a.state === 'loading' && dz <= 3) coming = true;
+        // a coarser square on its way stays wanted, or the next pass would cancel it and fetch it again, forever
+        else if (a && a.state === 'loading' && dz <= 3) { coming = true; a.used = now; wanted.add(a.key); }
       }
       if (!found) for (let k = 0; k < 4; k++) { const c = TREC.get(t.Ly.id + '/' + (t.z + 1) + '/' + (t.x * 2 + (k & 1)) + '/' + (t.y * 2 + (k >> 1))); if (c && c.state === 'ready') { c.used = now; show.add(c); } }
       // nothing to show here yet: first fetch a square three levels coarser (one for 64 of these), so the area fills in quickly, then sharpens
