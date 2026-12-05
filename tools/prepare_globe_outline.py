@@ -19,7 +19,11 @@ Columns count from 180W and rows from 90S, as for the water squares
 each line or ring stored as x0, y0 then the change to each next point.
 Countries are matched to SPOT ids through the Maps tab's own crosswalk
 (web/assets/world_boundaries.geojson, by Natural Earth GU_A3 code), so the
-fill colours match the rest of the globe.
+fill colours match the rest of the globe. The 1:10m map units split a few
+countries that the 1:50m boundaries keep whole (Somalia and Puntland, Iraq and
+Iraqi Kurdistan, mainland Netherlands, Norway and Syria under codes of their
+own): those take their country's id (ADM0_A3) and join its land, so they are
+coloured and have no border inside, as on the Maps tab.
 
 No statistical value is read or written. The download is pinned by SHA256 and
 cached under ignored qa-artifacts/map-source.
@@ -94,24 +98,43 @@ def parts(geometry, kind):
 
 
 def crosswalk():
-    """Natural Earth GU_A3 code -> SPOT id, from the Maps tab's prepared boundaries."""
+    """Natural Earth codes -> SPOT ids, from the Maps tab's prepared boundaries: by map unit (GU_A3), and by country
+    (ADM0_A3, where all its units have one id) for the 1:10m units the 1:50m boundaries do not split out."""
     boundaries = json.loads((ASSETS / "world_boundaries.geojson").read_text(encoding="utf-8"))
-    out = {}
+    units, countries = {}, {}
     for feature in boundaries["features"]:
         p = feature["properties"]
         if p.get("spot_id"):
-            out[p["gu_a3"]] = p["spot_id"]
-    return out
+            units[p["gu_a3"]] = p["spot_id"]
+            countries.setdefault(p["adm0_a3"], set()).add(p["spot_id"])
+    return units, {code: next(iter(found)) for code, found in countries.items() if len(found) == 1}
 
 
-def build(cache=CACHE, assets=ASSETS):
-    collection, ids = source(cache), crosswalk()
-    countries = []
-    for feature in collection["features"]:
+def countries_of(features, units, countries):
+    """[(SPOT id or None, land)] for the map units: a unit the crosswalk does not name takes its country's id (the unit named
+    by the country's own code, else the one id all its units share) and joins the land of that country's named unit, if it
+    has one (Puntland and Somalia together; Iraqi Kurdistan with Iraq)."""
+    groups, home = {}, {}
+    for feature in features:
+        p = feature["properties"]
+        if p["GU_A3"] in units:
+            home.setdefault((p["ADM0_A3"], units[p["GU_A3"]]), p["GU_A3"])
+    for feature in features:
+        p = feature["properties"]
         geometry = shape(feature["geometry"])
         if not geometry.is_valid:
             geometry = geometry.buffer(0)
-        countries.append((ids.get(feature["properties"]["GU_A3"]), geometry))
+        if p["GU_A3"] in units:
+            key, spot = p["GU_A3"], units[p["GU_A3"]]
+        else:
+            spot = units.get(p["ADM0_A3"]) or countries.get(p["ADM0_A3"])
+            key = home.get((p["ADM0_A3"], spot), (p["ADM0_A3"], spot)) if spot else p["GU_A3"]
+        groups.setdefault(key, (spot, []))[1].append(geometry)
+    return [(spot, shapes[0] if len(shapes) == 1 else unary_union(shapes)) for spot, shapes in groups.values()]
+
+
+def build(cache=CACHE, assets=ASSETS):
+    countries = countries_of(source(cache)["features"], *crosswalk())
 
     # Every coast and border once: the union of all outlines, less the artificial
     # edges along 180 degrees and the South Pole.
@@ -168,7 +191,7 @@ def build(cache=CACHE, assets=ASSETS):
                    "license_url": "https://www.naturalearthdata.com/about/terms-of-use/",
                    "lines": f"Unique coasts and borders, Shapely simplify {LINE_TOL} degrees; closed rings under {MIN_LINE} degrees across left out",
                    "fill": f"Shapely simplify {FILL_TOL} degrees; parts under {MIN_FILL} square degrees left out; cut {PAD} degrees beyond each square",
-                   "ids": "SPOT ids through web/assets/world_boundaries.geojson (GU_A3 code); null where no SPOT result"},
+                   "ids": "SPOT ids through web/assets/world_boundaries.geojson (GU_A3 code, else the country's ADM0_A3 code, joined to its land); null where no SPOT result"},
         "scale": 10 ** DECIMALS, "cell": CELL,
         "encoding": "Whole numbers of 1/scale degrees; each line or ring is x0, y0 then the change to each next point",
         "squares": dict(sorted(squares.items())),

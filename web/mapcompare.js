@@ -6,6 +6,8 @@
 // Shift-click starts it from the map. The grid saves through the standard
 // Save bar (save.js) and its link (?compare=) opens it again. map.js draws
 // the map and calls in here; nothing changes until someone presses the button.
+// The globe (globe-explore.js) uses it too: it draws the chosen places itself
+// (ctx.mark) and says when a link is for it (ctx.linked).
 (function () {
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -192,7 +194,7 @@
     const groupAnchors = new Map(), lands = new Map();
     let lifts = null, badges = null, points = new Map(), noteTimer = null, fly = null, lastWidth = 0;
     // A link that opens a comparison, used once the map is ready.
-    let pending = ['maps', 'world-map'].includes(location.hash.slice(1)) ? new URLSearchParams(location.search).get('compare') : null;
+    let pending = (ctx.linked ? ctx.linked() : ['maps', 'world-map'].includes(location.hash.slice(1))) ? new URLSearchParams(location.search).get('compare') : null;
 
     const keyNow = () => s.level === 'regional' ? 'regional:' + s.scheme : s.level;
     function noun(key = st.key || keyNow()) {
@@ -249,6 +251,9 @@
       return true;
     }
     function draw(fresh) {
+      // A page that draws its own map (the globe) is told what to show: the
+      // chosen places, numbered, while the map shows (none with the grid open).
+      if (ctx.mark) { ctx.mark({picks: st.view === 'map' ? st.picks.map((p, i) => ({...p, n: i + 1})) : [], fresh, anchor: anchorOf, fill: fillOf, members: membersOf}); return; }
       if (!layers()) return;
       const path = ctx.path(), projection = ctx.projection(), onMap = st.view === 'map' && path;
       const areas = onMap && s.level !== 'municipal' ? st.picks.filter(p => p.kind !== 'municipality') : [];

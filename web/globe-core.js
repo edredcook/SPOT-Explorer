@@ -14,6 +14,10 @@
    close up; the first picture is painted once with its lakes and look (o.water and o.look given as loaded data), not three times;
    the glow and rim are skipped once the globe fills the view; the sea's shine fades out from 2x to 3x and the land is then lit
    more cheaply (Lambert); repaints of a detailed square draw only that part of the pictures and lakes.
+   5 Dec 2026 (afternoon), for the Maps tab's ways on the globe (globe-explore.js): on.tap (the page takes taps first), countryAt and
+   lonLatAt (what is under a point), toScreen, outline (highlight lines: hover, chosen place, places to compare), getView and
+   setView (Back), radius, and tile layers that can sit under others (def.order) and darken what is under them (def.blend 'multiply',
+   for the street base map).
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -245,6 +249,7 @@ function idGrid(geo) {
    o.water: lakes and rivers, as water.json's url or its parsed contents (left out: none); settings.water false hides them, then refresh('water')
    o.outline: folder of the detailed coasts and borders (web/assets/globe/outline/), loaded square by square once zoomed in (left out: coarse only)
    o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y, tileHit|null), frame(t),
+         tap(ev) -> false to let the core handle a tap (tiles, then the nearest country); anything else and the page has handled it,
          tile({layer, hit, lon, lat}, ev) -> false to let the tap through to the country (a tap on a tile layer: see addTiles),
          escape(x, y, dx, dy, size, sprite, rot, vr) -> true if the page takes a litter piece flying off the globe (client px; litter above about x4)} */
 function mount(o) {
@@ -768,6 +773,7 @@ function mount(o) {
   // coarser square showing while finer ones load, and loads only inside its bounds, above its minZoom and once a pinch
   // has settled. Few squares are kept (fewer on touch screens), and their pixels are dropped once on the graphics card.
   // def: {id, bounds: [w, s, e, n], water (false keeps the layer over lakes), minZoom (globe zoom; fades in over the next 25%), maxLevel (tile level cap, 12),
+  //       order (layers with a lower order draw first, under the others; default 0), blend ('multiply': unlit, darkens what is under it),
   //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
   //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
   //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity}
@@ -804,8 +810,10 @@ function mount(o) {
     }
     for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) { const a = j * m + i, c = a + m; IX.push(a, c, a + 1, a + 1, c, c + 1); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(UV, 2)); g.setIndex(IX);
-    const mat = new T.MeshLambertMaterial({transparent: true, depthWrite: false, opacity: Ly.fade * Ly.opacity});
-    const mesh = new T.Mesh(g, mat); mesh.renderOrder = 1.5 + z * 0.001; mesh.visible = false; mesh.frustumCulled = false; spin.add(mesh);
+    // def.blend 'multiply': unlit, and darkens what is under it (a light grey street map over the coloured land)
+    const mult = Ly.def.blend === 'multiply', mat = mult ? new T.MeshBasicMaterial({transparent: true, depthWrite: false, opacity: Ly.fade * Ly.opacity, blending: T.MultiplyBlending, premultipliedAlpha: true})
+      : new T.MeshLambertMaterial({transparent: true, depthWrite: false, opacity: Ly.fade * Ly.opacity});
+    const mesh = new T.Mesh(g, mat); mesh.renderOrder = 1.5 + (Ly.def.order || 0) * 0.1 + z * 0.001; mesh.visible = false; mesh.frustumCulled = false; spin.add(mesh);
     return mesh;
   }
   // lakes stay on top: municipal areas often run across lakes (nobody lives there), so each square's lakes (the same Natural
@@ -997,6 +1005,25 @@ function mount(o) {
     return null;
   }
 
+  // highlight lines (globe-explore.js: the hovered place, the chosen one, places to compare): outline(key, rings, style) draws the rings
+  // ([[lon, lat], ...]) as ribbons over the coasts and borders, style {color: [r, g, b, a], width: CSS px, order}; outline(key, null)
+  // takes them away. A ring list is built into lines once and kept (by the list itself) for the next time it is shown
+  const HL = new Map(), HLGEO = new WeakMap();
+  const hlMat = (c, w) => new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}, uInk: {value: new T.Vector4(c[0], c[1], c[2], c[3] != null ? c[3] : 1)}}, transparent: true, depthWrite: false, depthTest: false, vertexShader: olMat.vertexShader, fragmentShader: olMat.fragmentShader});
+  function outline(key, rings, style) {
+    const old = HL.get(key);
+    if (old) { spin.remove(old.mesh); old.mesh.material.dispose(); HL.delete(key); }
+    if (rings && rings.length) {
+      let geo = HLGEO.get(rings); if (!geo) { geo = ribbons(rings.map(r => ({pts: r, w: 1})), 1.0006); HLGEO.set(rings, geo); }
+      const st = style || {}, mesh = new T.Mesh(geo, hlMat(st.color || [0.09, 0.15, 0.23, 1], st.width || 2));
+      mesh.renderOrder = 3.5 + (st.order || 0) * 0.01; mesh.frustumCulled = false; spin.add(mesh);
+      HL.set(key, {mesh, width: st.width || 2}); hlWidth();
+    }
+    need = 2; kick();
+  }
+  let hlK = 1;
+  function hlWidth() { HL.forEach(h => { h.mesh.material.uniforms.uHW.value = h.width / 2 / hlK; }); }
+
   // labels for the biggest emitters, plus the selected one
   const TOP = box ? [...cols].sort((a, b) => b.em - a.em).slice(0, o.topLabels != null ? o.topLabels : 8) : [];
   TOP.forEach(c => { c.lab = document.createElement('span'); c.lab.className = 'glab'; c.lab.textContent = (o.name || (r => r.name))(c.r); box.appendChild(c.lab); });
@@ -1004,7 +1031,7 @@ function mount(o) {
 
   // view, camera, interaction
   const OMEGA = 4.5 * Math.PI / 180;
-  let theta = o.theta != null ? o.theta : -Math.PI / 2 - 12 * Math.PI / 180, W = 0, H = 0, rPx = 1, zoom = 1, labMin = 40, labMax = 1e9, paused = o.paused != null ? o.paused : reduce, pinned = null, drag = null, raf = 0, last = 0, inView = true, frames = 0, riseAt = 0, hold = false;
+  let theta = o.theta != null ? o.theta : -Math.PI / 2 - 12 * Math.PI / 180, W = 0, H = 0, rPx = 1, plR = 1, zoom = 1, labMin = 40, labMax = 1e9, paused = o.paused != null ? o.paused : reduce, pinned = null, drag = null, raf = 0, last = 0, inView = true, frames = 0, riseAt = 0, hold = false;
   const gaps = [];
   function resize() {
     W = stage.clientWidth; H = stage.clientHeight; if (!W || !H) return;
@@ -1015,7 +1042,7 @@ function mount(o) {
   function place() {
     if (!W || !H) return;
     const pl = o.place ? o.place(W, H) : {r: Math.min(W, H) * 0.42, cx: W / 2, cy: H / 2};
-    rPx = pl.r * zoom; labMin = pl.labMin != null ? pl.labMin : 40; labMax = pl.labMax != null ? pl.labMax : W - 40;
+    plR = pl.r; rPx = pl.r * zoom; labMin = pl.labMin != null ? pl.labMin : 40; labMax = pl.labMax != null ? pl.labMax : W - 40;
     let alpha = Math.atan(rPx / (H / 2) * TANH); tanC = TANH;
     if (1 / Math.sin(alpha) < DMIN) { alpha = Math.asin(1 / DMIN); tanC = Math.tan(alpha) * (H / 2) / rPx; }
     camera.fov = 2 * Math.atan(tanC) * 180 / Math.PI; camera.position.set(0, 0, 1 / Math.sin(alpha)); camera.aspect = W / H;
@@ -1026,6 +1053,7 @@ function mount(o) {
     const lineK = Math.max(rPx, 0.8 * H / (2 * tanC) / (camera.position.z - 1));
     // country lines widen from about 1.1 to 2.6 px as you zoom in, so they stand out from municipal borders
     olMat.uniforms.uHW.value = (0.55 + 0.75 * Math.max(0, Math.min(1, (zoom - 1.5) / 2.5))) / lineK;
+    hlK = lineK; hlWidth();
     { const k = riverK(zoom); rvMat.uniforms.uHW.value = 0.5 * Math.max(k, 0.8) / lineK; rvMat.uniforms.uA.value = riverA(zoom) * Math.min(1, 0.9 * k / 0.8); } showWater();
     // the glow and the rim show only at the globe's edge: once the globe fills the view, skip them (two passes over every pixel)
     const edge = Math.max(Math.hypot(pl.cx, pl.cy), Math.hypot(W - pl.cx, pl.cy), Math.hypot(pl.cx, H - pl.cy), Math.hypot(W - pl.cx, H - pl.cy)) > rPx * 0.995;
@@ -1060,9 +1088,25 @@ function mount(o) {
     back = {u: reduce ? 1 : 0, q0: Q.clone(), q1: natural(th, new T.Quaternion()), th, z0: zoom, z1: 1}; free = null; zGoal = null; hold = false; if (on.free) on.free(false); need = 2; kick();
   }
   // turn to face a place (and zoom), then hold still there
+  // How far from the middle of the view, in px, a point `theta` radians round the globe from it sits at zoom z, in place()'s
+  // perspective (zoomed in, the camera comes close, so the middle is drawn far larger than rPx says); globe-explore.js fits
+  // places with it. Past the horizon it is the globe's edge.
+  function spanAt(theta, z) {
+    if (!H) return 0;
+    const r = plR * z; let alpha = Math.atan(r / (H / 2) * TANH), tc = TANH;
+    if (1 / Math.sin(alpha) < DMIN) { alpha = Math.asin(1 / DMIN); tc = Math.tan(alpha) * (H / 2) / r; }
+    const D = 1 / Math.sin(alpha), t = Math.min(theta, Math.acos(1 / D));
+    return Math.sin(t) / (D - Math.cos(t)) / tc * H / 2;
+  }
   function flyTo(lon, lat, z) {
     const ph = (lon + 180) * D2R, q1 = new T.Quaternion().setFromAxisAngle(AX, lat * D2R).multiply(new T.Quaternion().setFromAxisAngle(AY, Math.PI / 2 - ph));
     back = {u: reduce ? 1 : 0, q0: Q.clone(), q1, th: null, z0: zoom, z1: z != null ? Math.max(ZMIN, Math.min(ZMAX, z)) : zoom, hold: true}; free = null; zGoal = null; goFree(); need = 2; kick();
+  }
+  // the view as it is (getView) and back to it (setView), for the page's Back button
+  const getView = () => ({q: Q.toArray(), zoom});
+  function setView(v, instant) {
+    if (!v || !v.q) return;
+    back = {u: reduce || instant ? 1 : 0, q0: Q.clone(), q1: new T.Quaternion().fromArray(v.q), th: null, z0: zoom, z1: Math.max(ZMIN, Math.min(ZMAX, v.zoom || zoom)), hold: true}; free = null; zGoal = null; goFree(); need = 2; kick();
   }
   function facing(c) { return v3.copy(c.n).applyQuaternion(Q).z; }
   function updateCols(dt, live) {
@@ -1109,6 +1153,7 @@ function mount(o) {
     const hit = pickMarker(ev.clientX, ev.clientY);
     if (hit) { if (on.marker) on.marker(hit, ev); return; }
     if (on.marker) on.marker(null, ev);
+    if (on.tap && on.tap(ev) !== false) return;
     const th = on.tile ? pickTiles(ev.clientX, ev.clientY) : null;
     if (th && on.tile(th, ev) !== false) return;
     const c = pickCountry(ev); if (c) select(c);
@@ -1271,7 +1316,14 @@ function mount(o) {
     repaint(fill) { curFill = fill; paintWater(); need = 2; kick(); },
     setLook,
     markerTexture, addMarkers, highlight, pickMarker, project,
-    addTiles, pickTiles,
+    addTiles, pickTiles, outline, getView, setView,
+    get radius() { return rPx; },
+    get scale() { return spanAt(1e-4, zoom) / 1e-4; }, spanAt,
+    // what is under client point (x, y): {lon, lat} (lonLatAt), and the country there by the 0.25 degree grid (countryAt: {id, lon, lat}), or null off the globe
+    lonLatAt(x, y) { const rc = cv.getBoundingClientRect(); spin.updateMatrixWorld(true); camera.updateMatrixWorld(); const h = hitLL(x - rc.left, y - rc.top); return h ? {lon: h.lon, lat: h.lat} : null; },
+    countryAt(x, y) { const h = this.lonLatAt(x, y); if (!h) return null; const k = MG.at(h.lon, h.lat), f = k && o.geo.features[k - 1]; return {id: f ? f.properties.id : null, lon: h.lon, lat: h.lat}; },
+    // canvas px of a place, or null on the far side
+    toScreen: projLL,
     // countries under the view, by the coarse outline: an n x n grid of screen points (default 7) -> [{id, n (points), d (px from the
     // middle)}], nearest the middle first. Unlike a country's label point, this finds big countries whose middle is off screen
     inView(n) {

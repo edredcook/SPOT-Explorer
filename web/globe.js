@@ -82,7 +82,7 @@ function panelIcons() { document.querySelectorAll('img[data-pin]').forEach(im =>
 buildAtlas();
 
 /* ---------- the panel ---------- */
-let api = null, ranks = null, rowsById = null;
+let api = null, ranks = null, rowsById = null, EX = null;
 LAYERS.forEach(L => { L.on = true; });
 if ($('fac')) $('fac').innerHTML = LAYERS.map(L => `<label class="lay" style="--c:${L.c}"><img class="ic" data-pin="${L.k}" alt="" src="${L.pin}"><span class="nm">${esc(L.name)}<small id="n-${L.k}">Loading…</small></span><input type="checkbox" id="L-${L.k}" checked><span class="sw"></span></label>`).join('');
 G.FIRE_KEYS.forEach(k => $('o-fstyle').add(new Option(G.FIRE[k].name, k, false, k === S.fstyle)));
@@ -90,7 +90,7 @@ Object.keys(G.SMOKE_ST).forEach(k => $('o-smoke').add(new Option(G.SMOKE_ST[k].n
 $('o-fstyle').onchange = e => { S.fstyle = e.target.value; api && api.refresh('fstyle'); };
 $('o-smoke').onchange = e => { S.smoke = e.target.value; api && api.refresh('smoke'); };
 $('o-fire').onchange = e => { S.fire = e.target.checked; api && api.refresh('fire'); };
-$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); };
+$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };
 $('o-litter').onchange = e => { S.litter = e.target.checked; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };
 const fireNote = () => { const m = G.mult(S.fireI), w = fireCountries ? ', in the ' + fireCountries + ' countries burning at least 40,000 t' : ''; $('fire-note').textContent = (m < 0.97 ? 'About one small fire for every ' + (Math.round(75 / m) * 1000).toLocaleString('en-GB') + ' t burned' : m > 1.03 ? 'One fire for every 75,000 t burned, drawn bigger (' + fmtX(m) + ')' : 'One small fire for every 75,000 t burned') + w; };
 [['o-fi', 'fireI'], ['o-li', 'litI']].forEach(([id, k]) => {
@@ -110,13 +110,11 @@ const LOOKS = {
   night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: 0.45, ink: [0.62, 0.74, 0.98, 0.26], glow: [0.2, 0.34, 0.8], ambient: 1.05, sun: 0, shine: 0}))
 };
 let lookSeq = 0;
-function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[k]().then(lk => { if (n === lookSeq) { api.setLook(lk); MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade')); } }).catch(() => {}); }
+function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[k]().then(lk => { if (n === lookSeq) { api.setLook(lk); if (EX) EX.looked(); MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade')); } }).catch(() => {}); }
 const segHooks = {
   look: () => applyLook(),
   amount: () => api && api.refresh('amount'),
   mstyle: () => styleMarkers(),
-  shade: () => shade(),
-  mshow: () => { if (isMuni(selSite)) closeCard(); muniShow(); }
 };
 document.querySelectorAll('.seg').forEach(g => {
   const k = g.dataset.k, bs = [...g.querySelectorAll('button')];
@@ -159,17 +157,6 @@ $('all-on').onclick = () => { setAll(true); refreshFacing(); };
 $('all-off').onclick = () => { setAll(false); refreshFacing(); closeCard(); };
 }
 
-function shade() {
-  const sh = SHADES[S.shade];
-  $('ramp').hidden = !sh;
-  if (sh) {
-    $('ramp-bar').innerHTML = sh.cols.map(c => `<i style="background:${c}"></i>`).join('');
-    $('ramp-ticks').innerHTML = ['0', ...sh.breaks].map(b => `<span>${b}</span>`).join('');
-    $('ramp-unit').textContent = sh.unit + '. Grey: no data.';
-  }
-  if (!api) return;
-  api.repaint(sh ? id => { const r = rowsById.get(id), v = r && sh.get(r); if (v == null || Number.isNaN(v)) return NODATA; let i = 0; while (i < sh.breaks.length && v >= sh.breaks[i]) i++; return sh.cols[i]; } : null);
-}
 function styleMarkers() { applyLayers(); panelIcons(); }const layerOf = hit => LAYERS[hit.site.li];
 
 /* ---------- readout, tooltip and card ---------- */
@@ -219,7 +206,7 @@ function openCard(html) {
   if (api) api.relayout();
 }
 function closeCard() {
-  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null; areaPick();
+  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null;
   if (api) { api.highlight(null); api.select(null); api.relayout(); facFilter(); }
 }
 function siteCard(hit) {
@@ -278,6 +265,8 @@ function showTip(hit, x, y) {
 
 /* ---------- where the globe sits ---------- */
 function place(W, H) {
+  // with the Maps tab's ways on (globe-explore.js): clear of the panel, the heading, the tools, the key and a place's card
+  if (EX) { const p = EX.place(W, H); facSize(p.r); return p; }
   let pl;
   if (wide()) {
     const pr = $('panel').getBoundingClientRect(), sr = $('gstage').getBoundingClientRect(), left = pr.right - sr.left + 12;
@@ -303,7 +292,7 @@ const featArea = g => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'Mult
 // (a slow look waits at most 4 s; the globe then starts without it and takes it when it comes)
 const WATER = getJSON('/static/assets/map_water.json').catch(() => null);
 const FIRST_LOOK = Promise.race([LOOKS[S.look]().catch(() => null), new Promise(ok => setTimeout(() => ok(undefined), 4000))]);
-Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values), WATER, FIRST_LOOK]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook]) => {
+Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values), WATER, FIRST_LOOK, getJSON('/api/meta')]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook, meta]) => {
   const fin = Number.isFinite, of = d => new Map(d.rows.map(r => [r.id, r.v])), B = of(burned), D = of(debris), P = of(perCap), U = of(uncol), N = of(noCol);
   const mean = (m, id) => { const v = m.get(id); return v && fin(v.mean) ? v.mean : 0; };
   const rows = em.rows.filter(r => fin(r.v.mean)).map(r => {
@@ -324,7 +313,6 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
     if ($('n-' + L.k)) $('n-' + L.k).textContent = !has.length ? 'None in SPOT\'s results' : big(tot) + ' a year, ' + (has.length === 1 ? nm(has[0]) + ' only' : 'in ' + has.length + ' countries');
   });
   fireCountries = rows.filter(r => r.em >= 5000 && r.lon != null && r.burn >= 40000).length; fireNote();
-  rows.filter(r => r.em >= 5000 && r.lon != null).sort((a, b) => nm(a).localeCompare(nm(b))).forEach(r => $('goto').add(new Option(nm(r), r.id)));
   const areas = AREAS; geo.features.forEach(f => areas.set(f.properties.id, (areas.get(f.properties.id) || 0) + f.properties.a));
   const msg = $('globe-msg');
   api = G.mount({
@@ -335,165 +323,32 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
       ready: () => { msg.hidden = true; },
       facing: showFacing,
       select: r => { if (!r) return; selRow = r; if (selSite) showSite(selSite); else countryCard(r); },
-      free: b => { $('g-reset').hidden = !b; },
-      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); muniSoon(); },
-      marker: hit => { tip.hidden = true; areaPick(); if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); facFilter(); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
-      hover: (hit, x, y, th) => showTip(hit || areaHit(th), x, y),
-      tile: th => { const hit = areaHit(th); if (!hit) return false; tip.hidden = true; selSite = hit; api.highlight(null); areaPick(th.hit.country, th.hit.id); api.select(th.hit.country); return true; },
+      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); if (EX) EX.zoomed(); },
+      marker: hit => { tip.hidden = true; if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); facFilter(); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
+      hover: (hit, x, y) => showTip(hit, x, y),
+      // clicks and taps go the Maps tab's way (globe-explore.js); the circles, pies and names over the globe follow it
+      tap: ev => EX ? EX.tap(ev) : false,
+      frame: () => { if (EX) EX.frame(); },
       escape: BURST.add
     }
   });
   if (!api) return;
+  // the Maps tab's ways on the globe: Detail, Place, the key, cards, Compare, styles, base map and place names
+  if (window.SPOTGlobeExplore && window.d3 && window.SPOTMap && window.SPOTCatalog) {
+    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, paused: () => pauseBtn.textContent === 'Play', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
+    catch (e) { EX = null; msg.textContent = 'The globe\'s map controls did not start (' + e.message + ').'; msg.hidden = false; }
+  }
   api.markerTexture(atlasCv);
   if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});
   facFilter(); panelIcons(); api.relayout();
   if (S.look !== 'painted' && !preLook) applyLook();
-  muniSoon(); setInterval(muniWatch, 600);
   const art = () => { buildAtlas(); api.markerTexture(atlasCv); };
   if (artReady()) art(); else ART.addEventListener('load', art, {once: true});
-  if (S.shade !== 'off') shade();
-  $('goto').onchange = e => {
-    const r = rowsById.get(e.target.value); if (!r) return;
-    const z = Math.max(1.3, Math.min(5.5, 5.2 - 1.1 * Math.log10((areas.get(r.id) || 10) + 1)));
-    selSite = null; api.highlight(null); api.flyTo(r.lon, r.lat, z); api.select(r.id); $('g-reset').hidden = false;
-  };
 }).catch(err => { $('globe-msg').textContent = 'The data files did not load (' + err.message + ').'; });
 
-/* ---------- municipalities: real 2020 figures at approximate positions ---------- */
-function muniRamp() {
-  const sh = SHADES.pc;
-  $('m-bar').innerHTML = sh.cols.map(c => `<i style="background:${c}"></i>`).join('');
-  $('m-ticks').innerHTML = ['0', ...sh.breaks].map(b => `<span style="transform:translateX(-50%)">${b}</span>`).join('').replace('style="transform:translateX(-50%)">0', 'style="transform:none">0');
-}
-muniRamp();
-// one country's municipalities at a time, from the site's municipal results, placed at the municipal maps' label points
-const MNEED = new Set(), MFAIL = new Set();
-let mBusy = 0, mTimer = 0;
-const MCOLS = ['id', 'name', 'a1', 'pop', 'em', 'burn', 'deb', 'pc', 'cov', 'nocol', 'lon', 'lat'];
-function muniNote() {
-  const n = [...MLAY.values()].reduce((s, L) => s + L.shown, 0), k = [...MLAY.values()].filter(L => L.shown).length;
-  $('m-note').textContent = n ? n.toLocaleString('en-GB') + ' municipalities shown, in ' + k + (k === 1 ? ' country' : ' countries') : 'Appear as you zoom in to a country';
-}
-function loadCountry(iso) {
-  if (MLAY.has(iso)) return MLAY.get(iso).ready;
-  const L = {shown: 0, sites: [], m: null};
-  // the municipal maps' own areas (map pictures of which unit owns each pixel, coloured here), where the country has them.
-  // Their tile set loads alongside the figures; they show once the figures are in
-  let area = null;
-  if (api && window.SPOTGlobeMunicipal) {
-    L.areaPending = true;
-    area = SPOTGlobeMunicipal.layer(api, {country: iso, colour: id => { const s = L.byId && L.byId.get(id); return s ? mColour(s) : null; }, minZoom: 2.2, visible: false});
-    L.areaReady = area.ready.then(a => { L.area = a; L.areaPending = false; if (a && L.byId) L.shown = Math.max(L.shown, a.tileset.ids.length); muniShow(); muniNote(); return a; });
-  }
-  L.ready = getJSON('/api/municipal/globe?country=' + encodeURIComponent(iso)).then(d => {
-    const sites = d.rows.map(q => { const s = {iso}; MCOLS.forEach((c, i) => { s[c] = q[i]; }); return s; });
-    sites.sort((a, b) => (b.em || 0) - (a.em || 0));
-    L.sites = sites; L.byId = new Map(sites.map(s => [s.id, s]));
-    if (FX) FX.addCountry(iso, d.rows.map(q => { const u = {}; d.columns.forEach((c, i) => { u[c] = q[i]; }); u.a1 = u.area; return u; }));
-    const placed = sites.filter(s => Number.isFinite(s.lon) && Number.isFinite(s.lat));
-    if (placed.length && api) {
-      L.m = api.addMarkers({id: 'muni:' + iso, sites: placed, dots: {color: mColour, size: mSize, edge: S.look === 'night' ? '#f4f1ea' : 'shade', alpha: 0.9}, minZoom: 2.4, zoomPow: 0.45, zoomMax: 30, visible: false});
-      L.m.pts.renderOrder = 7; L.shown = placed.length;
-    }
-    if (area) area.recolour();
-    if (L.area) L.shown = Math.max(L.shown, L.area.tileset.ids.length);
-    muniShow(); muniNote();
-    return L;
-  }).catch(e => { MLAY.delete(iso); MFAIL.add(iso); if (area) area.remove(); throw e; });
-  MLAY.set(iso, L);
-  return L.ready;
-}
-// load the countries in view once zoomed in and settled, nearest the middle first, two at a time
-let mLast = '';
-function muniWatch() {
-  if (!api || !(S.muni || (FX && LAYERS.some(K => K.on))) || curZoom < 2.2 || document.hidden || !rowsById) return;
-  const cv = $('globe-cv'), w = cv.clientWidth, h = cv.clientHeight, cx = w / 2, cy = h / 2, want = [];
-  rowsById.forEach(r => {
-    if (r.lon == null || MLAY.has(r.id) || MFAIL.has(r.id) || r.pop < 1000) return;
-    const p = api.project(api.ll(r.lon, r.lat), 1);
-    if (!p.front || p.x < -w * 0.35 || p.x > w * 1.35 || p.y < -h * 0.35 || p.y > h * 1.35) return;
-    want.push([Math.hypot(p.x - cx, p.y - cy), r.id]);
-  });
-  // and big countries whose middle is off screen but whose land is in view
-  if (api.inView) api.inView(7).forEach(v => { const r = rowsById.get(v.id); if (r && !MLAY.has(r.id) && !MFAIL.has(r.id) && r.pop >= 1000 && !want.some(x => x[1] === r.id)) want.push([v.d, r.id]); });
-  want.sort((a, b) => a[0] - b[0]);
-  // only once the view has held still for a moment, so flying across the world loads nothing on the way
-  const key = want.slice(0, 3).map(x => x[1]).join() + '@' + Math.round(curZoom * 4);
-  if (key !== mLast) { mLast = key; return; }
-  for (const [, iso] of want) {
-    if (mBusy >= 2) break;
-    mBusy++; loadCountry(iso).catch(() => {}).finally(() => { mBusy--; });
-  }
-}
-const muniSoon = () => { clearTimeout(mTimer); mTimer = setTimeout(muniWatch, 250); };
-// areas where a country has them (dots otherwise), or dots everywhere
-function muniShow() {
-  MLAY.forEach(L => { const areas = S.mshow === 'areas' && !!(L.area || L.areaPending); if (L.m) L.m.show(S.muni && !areas); if (L.area) L.area.show(S.muni && S.mshow === 'areas' && !!L.byId); });
-}
-// the chosen area, outlined in orange
-let areaSel = null;
-function areaPick(iso, id) {
-  if (areaSel && (areaSel.iso !== iso || areaSel.id !== id)) { const A = MLAY.get(areaSel.iso); if (A && A.area) A.area.select(null); }
-  areaSel = id ? {iso, id} : null;
-  if (id) { const A = MLAY.get(iso); if (A && A.area) A.area.select(id); }
-}
-const areaHit = th => { const h = th && th.hit, L = h && MLAY.get(h.country), s = L && L.byId && L.byId.get(h.id); return s ? {layer: {id: 'muni:' + h.country}, i: -1, site: s, area: true} : null; };
-$('o-muni').onchange = e => { S.muni = e.target.checked; muniShow(); if (!S.muni && isMuni(selSite)) closeCard(); if (S.muni) muniSoon(); };
-const findIn = $('mfind'), findList = $('mfind-list');
-let found = [], findSeq = 0, findTimer = 0;
-function goCountry(iso) {
-  const r = rowsById.get(iso); if (!r || r.lon == null) return;
-  const z = Math.max(1.3, Math.min(5.5, 5.2 - 1.1 * Math.log10((areaOf(iso) || 10) + 1)));
-  closeCard(); selSite = null; api.highlight(null); api.flyTo(r.lon, r.lat, z); api.select(r.id); $('g-reset').hidden = false;
-  if ([...$('goto').options].some(o => o.value === iso)) $('goto').value = iso;
-}
-function goMuni(res) {
-  findList.hidden = true; findIn.value = res.name;
-  if (!S.muni) { S.muni = true; $('o-muni').checked = true; muniShow(); }
-  loadCountry(res.country).then(L => (L.areaReady || Promise.resolve()).then(() => L)).then(L => {
-    const s = L.sites.find(x => x.id === res.id);
-    if (!s) { goCountry(res.country); return; }
-    const i = L.m ? L.m.sites.indexOf(s) : -1, hit = {layer: L.m, i, site: s};
-    if (S.mshow === 'areas' && L.area && L.area.has(s.id)) {
-      const ah = {layer: {id: 'muni:' + res.country}, i: -1, site: s, area: true}, r = rowsById.get(res.country);
-      selSite = ah; api.highlight(null); areaPick(res.country, s.id);
-      if (s.lon != null) api.flyTo(s.lon, s.lat, 9); else if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4);
-      api.select(res.country); muniCard(ah); $('g-reset').hidden = false;
-      $('goto').value = [...$('goto').options].some(o => o.value === res.country) ? res.country : '';
-      return;
-    }
-    if (i >= 0) { selSite = hit; api.highlight(hit); api.flyTo(s.lon, s.lat, 14); }
-    else { selSite = null; api.highlight(null); const r = rowsById.get(res.country); if (r && r.lon != null) api.flyTo(r.lon, r.lat, 4); }
-    api.select(res.country); muniCard(hit); $('g-reset').hidden = false;
-    $('goto').value = [...$('goto').options].some(o => o.value === res.country) ? res.country : '';
-  }).catch(() => goCountry(res.country));
-}
-findIn.oninput = () => {
-  clearTimeout(findTimer);
-  const q = findIn.value.trim();
-  if (q.length < 2) { findList.hidden = true; return; }
-  findTimer = setTimeout(() => {
-    const n = ++findSeq;
-    getJSON('/api/search?' + new URLSearchParams({q})).then(d => {
-      if (n !== findSeq) return;
-      found = d.results.filter(x => (x.kind === 'country' && rowsById.has(x.id)) || x.kind === 'municipality').slice(0, 10);
-      findList.innerHTML = found.length ? found.map((x, i) => x.kind === 'country'
-        ? `<li><button type="button" data-i="${i}">${esc(x.name)}<small>Country or territory</small></button></li>`
-        : `<li><button type="button" data-i="${i}">${esc(x.name)}<small>${esc(x.area ? x.area + ', ' : '')}${esc(x.country_name)}</small></button></li>`).join('')
-        : '<li><small style="padding:7px 8px;display:block">No place by that name</small></li>';
-      findList.hidden = false;
-    }).catch(() => { findList.innerHTML = '<li><small style="padding:7px 8px;display:block">Search is not available just now</small></li>'; findList.hidden = false; });
-  }, 220);
-};
-findList.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; const x = found[+b.dataset.i]; if (!x) return; if (x.kind === 'country') { findList.hidden = true; findIn.value = x.name; goCountry(x.id); } else goMuni(x); };
-findIn.onkeydown = e => { if (e.key === 'Enter') { const b = findList.querySelector('button[data-i]'); if (b) { e.preventDefault(); b.click(); } } if (e.key === 'Escape') findList.hidden = true; };
-document.addEventListener('click', e => { if (!e.target.closest('.find')) findList.hidden = true; });
 
 const pauseBtn = $('g-pause');
 pauseBtn.onclick = () => { if (!api) return; const p = api.pause(); pauseBtn.textContent = p ? 'Play' : 'Pause'; };
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) pauseBtn.textContent = 'Play';
-$('z-in').onclick = () => api && api.zoomBy(1.5);
-$('z-out').onclick = () => api && api.zoomBy(1 / 1.5);
-$('g-reset').onclick = () => { if (!api) return; closeCard(); $('goto').value = ''; api.resetTurning(); $('g-reset').hidden = true; };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) closeCard(); });
 }
