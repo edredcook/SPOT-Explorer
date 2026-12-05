@@ -884,7 +884,8 @@
       // countries and regions link to their profile.
       const facts = pinnedView && hasFacts(target) ? '<div class="popup-facts" id="map-popup-facts">' + placeFacts(placeOf(target, null), C) + '</div>' : '';
       const profile = kind === 'country' || (kind === 'group' && groupsById.has(target.id)) ? '<button type="button" class="popup-profile" data-profile="' + esc(target.id) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '';
-      const actions = pinnedView ? '<div class="popup-charts" id="map-popup-charts"></div>' + facts + '<div class="popup-actions">' + profile + '</div>' : '';
+      // Buttons first, so they stay in view above the facts.
+      const actions = pinnedView ? '<div class="popup-actions">' + profile + '</div><div class="popup-charts" id="map-popup-charts"></div>' + facts : '';
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
         '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
         (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
@@ -947,7 +948,8 @@
         if (plastic && charts) charts.innerHTML = window.SPOTCharts ? window.SPOTCharts.emissionMix(details.outputs) : '';
         const facts = $('map-popup-facts');
         if (facts) facts.innerHTML = placeFacts(placeOf(target, details), C, window.SPOTCharts);
-        // Taller now: keep it inside the map.
+        // Taller now: keep it inside the map (a card docked in a corner stays put).
+        if (s.pinned.docked) return;
         if (s.pinned.location) positionPinned(); else placePopup(s.pinned.x, s.pinned.y);
       } catch (error) {
         if (token !== hoverToken) return;
