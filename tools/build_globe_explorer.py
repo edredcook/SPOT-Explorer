@@ -165,10 +165,10 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
   </div>
 </section>''')
 foot = cut(body, '<footer class="foot gut">', '</footer>')
+# The map's sources are credited under the key, for what is shown at the time (globe-explore.js
+# attribution()), so the footer only gives the release and the way to the full list.
 body = body.replace(foot, '''<footer class="foot gut">
   <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
-  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>
-  <span>Relief, sea floor, satellite and night images: NASA (Visible Earth, Blue Marble, Earth at Night)</span>
   <a href="/credits">Credits and sources</a>
 </footer>''')
 
@@ -690,7 +690,6 @@ html = rep(html, """        <li><b>Turn it and zoom in.</b> Drag or flick the gl
 html = rep(html, cut(html, '        <li><b>Municipalities.</b>', '</li>\n'), "        <li><b>Municipalities.</b> Choose Municipalities under Detail, then click a country: its municipalities appear with their borders, coloured as on the municipal maps. Click one for its figures, or find it with Search.</li>\n")
 html = rep(html, ' Shade countries by plastic emitted per person or by the share of waste that is not collected.', '')
 html = rep(html, cut(html, '      <h3>Where waste goes</h3>', '</p>\n'), '')
-html = rep(html, '  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>\n', '  <span>Boundaries, lakes, rivers and place names: Natural Earth; municipal areas: GADM; street base map (when on): Esri</span>\n')
 
 js = rep(js, "let api = null, ranks = null, rowsById = null;", "let api = null, ranks = null, rowsById = null, EX = null;")
 js = rep(js, "$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); };", "$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };")

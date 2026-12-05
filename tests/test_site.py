@@ -305,6 +305,35 @@ class HomeTests(unittest.TestCase):
         for url in ('World_Light_Gray_Base/MapServer/tile/', 'World_Imagery/MapServer/tile/'):
             self.assertIn(url, script)
 
+    def test_map_layer_providers_are_credited_on_the_maps(self):
+        # Each map credits what it shows under the map: Esri's base maps ("Powered by
+        # Esri" and the service's sources), Terrain Tiles (Mapzen, with the full list on
+        # /credits), NASA for the globe's looks, Natural Earth always, GADM when municipal
+        # areas are drawn. Saved maps leave the line out; their caption names the sources.
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        line = script[script.index('    function attribution() {'):script.index('    function togglePanel(')]
+        for text in ("'Powered by '", 'https://www.esri.com', 'by Mapzen', "'/credits#src-terrain'", "'Map data: '", 'https://www.naturalearthdata.com', "s.level === 'municipal' && s.tileset?.available", 'https://gadm.org'):
+            self.assertIn(text, line)
+        self.assertIn('attribution(); refit();', script)
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn(".map-relief,.map-attribution'", save)
+        self.assertIn('municipal areas derived from GADM', save)
+        globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        line = globe[globe.index('    const LOOK_CREDITS'):globe.index('    // ---------- the key ----------')]
+        for text in ("relief: ['Relief and sea floor: ', 'NASA Visible Earth'", "satellite: ['Satellite: ', 'NASA Blue Marble'", "night: ['Night lights: ', 'NASA Earth at Night'",
+                     "'Powered by '", "'Map data: '", "s.level === 'municipal' && s.country", 'https://gadm.org'):
+            self.assertIn(text, line)
+        self.assertIn('looked() { attribution(); api.kick(); },', globe)
+        page = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
+        self.assertIn('<p id="map-attribution-line" class="map-attribution"></p>', page)
+        self.assertNotIn('NASA (Visible Earth', page)  # said under the key, for the look shown, not again in the footer
+        home = (ROOT / 'web' / 'home-globe.html').read_text(encoding='utf-8')
+        self.assertIn('<span>Boundaries, lakes and rivers: Natural Earth</span>', home)
+        self.assertIn('<span>Municipal borders: GADM</span>', home)
+        credits = APP.test_client().get('/credits').get_data(as_text=True)
+        for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street base map on the globe'):
+            self.assertIn(text, credits)
+
     def test_release_details_appear_once_per_page(self):
         # The page footer carries the citation, version and credits, so the home page has
         # no source line of its own, the Data tab no second citation block, and the bar
@@ -433,7 +462,7 @@ class HomeTests(unittest.TestCase):
             self.assertIn(asset, assets)
         self.assertNotIn('data-k="mshow"', panel)
         self.assertIn('window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour', explore)
-        self.assertIn('municipal areas: GADM', html)
+        self.assertIn("if (s.level === 'municipal' && s.country) el.append(', ', link('https://gadm.org', 'GADM'));", explore)  # credited under the key while shown
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         for name in ('function addTiles(def)', 'function pickTiles(clientX, clientY)', 'on.tile(th, ev)'):
             self.assertIn(name, core)
