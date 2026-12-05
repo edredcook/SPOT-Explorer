@@ -230,6 +230,21 @@ class PageTests(unittest.TestCase):
         self.assertNotIn('<select id="map-resolution">', html)
         self.assertNotIn('Country / territory</label>', html)
 
+    def test_reset_sits_at_the_top_beside_the_trail_and_detail_has_no_label(self):
+        # Ed (5 Dec 2026): the small "Detail" cell is unnecessary, and Reset is important enough to sit at the top,
+        # not at the foot of the side pane. Same on the Maps tab and the Globe page.
+        import re
+        client = APP.test_client()
+        for url, label in (('/', 'Reset map'), ('/globe', 'Reset globe')):
+            html = client.get(url).get_data(as_text=True)
+            bar = re.search(r'<div class="map-where-bar">(.*?)</div>\s*<div id="map-status"', html, re.S)
+            self.assertIsNotNone(bar, url)
+            self.assertIn('id="map-reset-all"', bar.group(1), url)
+            self.assertIn(label + '</button>', bar.group(1), url)
+            self.assertEqual(html.count('id="map-reset-all"'), 1, url)
+            self.assertNotIn('map-detail-label', html, url)
+            self.assertIn('class="map-detail" role="group" aria-label="Detail"', html, url)
+
     def test_credits_page_names_the_illustrator_and_loads_its_assets(self):
         client = APP.test_client()
         response = client.get('/credits')

@@ -208,14 +208,13 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-field{display:flex;flex-direction:column;gap:4px}
 .gx-profile{margin-top:8px;align-self:flex-start;border:1px solid #9fb2c7;border-radius:7px;background:transparent;color:#fff;font-size:13px;font-weight:600;padding:6px 12px;min-height:36px}
 .gx-profile:hover{background:rgba(255,255,255,.1)}
-.gx-reset{border:0;background:none;padding:2px 0;color:var(--link);text-decoration:underline;text-underline-offset:3px;font-size:13px}
-.panel .gx-foot{border-top:0;padding-top:0;margin-top:auto}
-/* the heading over the globe: what is shown, Compare places, Detail and the trail (white, as above the flat map) */
+/* the heading over the globe: what is shown, Compare places, Detail, the trail and Reset globe (white, as above the flat map) */
 .gx-head{position:absolute;z-index:4;top:16px;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 60px);max-width:860px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px 9px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px}
 .gx-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .gx-title h2{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
 .gx-title .cmp-head{margin-left:auto}
 .gx-head .map-detail button{min-height:32px;padding:3px 11px}
+.gx-head .map-reset-all{min-height:32px}
 .gx-head .map-status{margin:-2px 0 0}
 /* the Maps tab's tools down the right of the globe, and their search and layers panels */
 .gstage .map-tools{top:16px;right:max(3vw,16px,env(safe-area-inset-right,0px));z-index:5}

@@ -560,7 +560,7 @@ html = rep(html, '<script src="/static/globe.js" defer></script>\n', '<script sr
 html = rep(html, '<section class="atlas" id="atlas" aria-label="Globe of plastic emissions">', '<section class="atlas map-main" id="atlas" aria-label="Globe of plastic emissions">')
 html = rep(html, 'aria-label="Turning globe of SPOT\'s 2020 results. Switch on fires to show where plastic is open burned and litter where debris is emitted. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."',
            'aria-label="Turning globe of SPOT\'s 2020 results, coloured like the Maps tab. Click a place to go to it and open its card; use Search to find a place by name. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."')
-# the heading over the globe, as above the flat map: what is shown, Compare places, then Detail and the trail
+# the heading over the globe, as above the flat map: what is shown, Compare places, then Detail, the trail and Reset globe
 html = rep(html, '  <div class="gstage" id="gstage">\n', """  <div class="gx-head" id="gx-head">
     <div class="gx-title">
       <h2 id="map-chart-title">Plastic emissions</h2>
@@ -574,13 +574,13 @@ html = rep(html, '  <div class="gstage" id="gstage">\n', """  <div class="gx-hea
       </div>
     </div>
     <div class="map-where-bar">
-      <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
-        <span id="map-detail-label" class="map-detail-label">Detail</span>
+      <div id="map-resolution" class="map-detail" role="group" aria-label="Detail" data-value="national">
         <button type="button" data-level="regional" aria-pressed="false">Regions</button>
         <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
         <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
       </div>
       <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+      <button id="map-reset-all" type="button" class="map-reset-all" title="Reset all choices: the whole world, plastic emissions, by country"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 13.2A7.5 7.5 0 1 0 6.8 6.6L4.5 8.9"/><path d="M4.5 4.4v4.5H9"/></svg>Reset globe</button>
     </div>
     <div id="map-status" class="map-status" role="status" aria-live="polite"></div>
   </div>
@@ -678,7 +678,8 @@ html = rep(html, """    <div class="grp look">
 html = rep(html, '<h2>SPOT results, 2020 <span class="tag real">Real data</span></h2>', '<h2>On the globe</h2>')
 html = rep(html, cut(html, '      <div class="shade">\n', '      </div>\n      <details class="fx">'), '      <details class="fx">')
 html = rep(html, cut(html, '    <div class="grp">\n      <h2>Municipalities', '    </div>\n    <div class="grp goto">'), '    <div class="grp goto">')
-html = rep(html, cut(html, '    <div class="grp goto">', '    </div>\n  </aside>'), '    <div class="grp gx-foot"><button id="map-reset-all" type="button" class="gx-reset">Reset all choices</button></div>\n  </aside>')
+# Reset sits at the top, beside Detail and the trail, as on the Maps tab (Ed, 5 Dec 2026)
+html = rep(html, cut(html, '    <div class="grp goto">', '    </div>\n  </aside>'), '  </aside>')
 html = rep(html, """<div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>""",
            """<div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p></div>""")
 html = rep(html, """<p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p>""",
@@ -743,14 +744,13 @@ css += r"""/* ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the glob
 .gx-field{display:flex;flex-direction:column;gap:4px}
 .gx-profile{margin-top:8px;align-self:flex-start;border:1px solid #9fb2c7;border-radius:7px;background:transparent;color:#fff;font-size:13px;font-weight:600;padding:6px 12px;min-height:36px}
 .gx-profile:hover{background:rgba(255,255,255,.1)}
-.gx-reset{border:0;background:none;padding:2px 0;color:var(--link);text-decoration:underline;text-underline-offset:3px;font-size:13px}
-.panel .gx-foot{border-top:0;padding-top:0;margin-top:auto}
-/* the heading over the globe: what is shown, Compare places, Detail and the trail (white, as above the flat map) */
+/* the heading over the globe: what is shown, Compare places, Detail, the trail and Reset globe (white, as above the flat map) */
 .gx-head{position:absolute;z-index:4;top:16px;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 60px);max-width:860px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px 9px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px}
 .gx-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .gx-title h2{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
 .gx-title .cmp-head{margin-left:auto}
 .gx-head .map-detail button{min-height:32px;padding:3px 11px}
+.gx-head .map-reset-all{min-height:32px}
 .gx-head .map-status{margin:-2px 0 0}
 /* the Maps tab's tools down the right of the globe, and their search and layers panels */
 .gstage .map-tools{top:16px;right:max(3vw,16px,env(safe-area-inset-right,0px));z-index:5}
