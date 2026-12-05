@@ -126,8 +126,15 @@ textarea{width:100%;resize:vertical}
 
 /* Map */
 .map-main{padding:14px 16px 12px}
-.map-breadcrumb{display:flex;align-items:center;gap:6px;font-size:12px;min-height:22px;flex-wrap:wrap}
-.map-breadcrumb button{border:0;background:none;padding:2px 0;color:var(--blue-ink);text-decoration:underline;text-underline-offset:3px;font-size:12px}
+/* Detail (what the colours show) beside the trail (where you are). */
+.map-where-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;flex-shrink:0}
+.map-detail{display:flex;align-items:center;border:1px solid #a9b6c4;border-radius:8px;overflow:hidden;background:#fff}
+.map-detail-label{font-size:12px;font-weight:600;color:var(--muted);padding:0 8px 0 10px}
+.map-detail button{border:0;border-left:1px solid var(--line);background:#fff;min-height:36px;padding:4px 12px;font-size:13px;font-weight:500;color:var(--ink)}
+.map-detail button:hover{background:#eef2f6}
+.map-detail button[aria-pressed=true]{background:var(--ink);color:#fff}
+.map-breadcrumb{display:flex;align-items:center;gap:6px;font-size:13px;min-height:22px;flex-wrap:wrap}
+.map-breadcrumb button{border:0;background:none;padding:6px 0;color:var(--blue-ink);text-decoration:underline;text-underline-offset:3px;font-size:13px}
 .map-breadcrumb [aria-current]{font-weight:600}
 .crumb-sep{color:var(--muted)}
 .map-status,.compare-status{font-size:12px;padding:2px 0;flex-shrink:0;color:var(--blue-ink)}
@@ -220,7 +227,11 @@ textarea{width:100%;resize:vertical}
 .popup-split{display:flex;gap:12px;font-size:12px;margin-top:2px}
 .popup-split i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
 .popup-hint{font-size:11px;color:var(--blue-ink);margin-top:4px;font-weight:500}
-.popup-actions{margin-top:8px}
+.popup-actions{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.popup-step{border:0;background:var(--ink);color:#fff;border-radius:6px;padding:7px 12px;font-size:12px;font-weight:600;min-height:32px}
+.popup-step:hover{background:var(--mast-hover)}
+/* At Municipalities before a country is picked. */
+.map-prompt{position:absolute;z-index:7;top:10px;left:50%;transform:translateX(-50%);max-width:calc(100% - 140px);margin:0;padding:7px 14px;border-radius:999px;background:var(--ink);color:#fff;font-size:13px;font-weight:500;text-align:center;box-shadow:var(--shadow);pointer-events:none}
 .popup-profile{border:1px solid var(--line-strong);background:#fff;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:500}
 .popup-profile:hover{background:#eef2f6}
 .popup-charts{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
@@ -662,6 +673,8 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .map-legend.is-folded .legend-head{margin:-4px -2px -4px 0}
   .map-tools{flex-direction:row;top:8px;right:8px;gap:2px;padding:3px}
   .map-tool{width:34px;height:34px}
+  .map-detail{width:100%}.map-detail button{flex:1 1 auto;padding:4px 6px}
+  .map-prompt{top:52px;left:8px;right:8px;transform:none;max-width:none}
   .map-tool-gap{width:1px;height:auto;margin:4px 2px}
   .map-popover{top:56px;right:8px;left:8px;width:auto;max-width:none;max-height:calc(100% - 64px)}
   .cmp-grid-head h2{font-size:22px}

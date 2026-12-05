@@ -104,13 +104,9 @@
     <aside class="analysis-controls map-controls" aria-label="Map choices">
       <section class="control-group">
         <h2 class="control-heading">Where</h2>
-        <div class="control">
-          <label for="map-resolution">Level</label>
-          <select id="map-resolution">
-            <option value="regional">Regions</option>
-            <option value="national" selected>Countries and territories</option>
-            <option value="municipal">Municipalities</option>
-          </select>
+        <div id="map-place-control" class="control">
+          <label for="map-place">Go to</label>
+          <select id="map-place"></select>
         </div>
         <div id="map-grouping-control" class="control" hidden>
           <label for="map-grouping">Grouping</label>
@@ -118,10 +114,6 @@
             <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
             <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
           </select>
-        </div>
-        <div id="map-place-control" class="control">
-          <label for="map-place">Country / territory</label>
-          <select id="map-place"></select>
         </div>
       </section>
       <section class="control-group">
@@ -157,7 +149,15 @@
           <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
         </div>
       </div>
-      <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Map level"></nav>
+      <div class="map-where-bar">
+        <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
+          <span id="map-detail-label" class="map-detail-label">Detail</span>
+          <button type="button" data-level="regional" aria-pressed="false">Regions</button>
+          <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
+          <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+        </div>
+        <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+      </div>
       <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>
       <div class="map-stage" id="map-stage">
         <div id="world-map-chart" class="world-map-chart" aria-busy="true"></div>
@@ -181,7 +181,7 @@
           <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
           </button>
-          <button id="map-fit" type="button" class="map-tool" aria-label="Fit the selected place" title="Fit selection">
+          <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
           </button>
           <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
@@ -196,6 +196,7 @@
         </div>
         <div id="map-layers-panel" class="map-popover map-layers-panel" role="dialog" aria-label="Map style and layers" hidden></div>
 
+        <p id="map-prompt" class="map-prompt" hidden></p>
         <div id="map-popup" class="map-popup" hidden></div>
         <div id="map-legend" class="map-legend"></div>
         <p id="map-attribution-line" class="map-attribution"></p>

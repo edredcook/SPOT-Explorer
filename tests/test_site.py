@@ -216,6 +216,20 @@ class PageTests(unittest.TestCase):
         self.assertEqual(html.count('class="site-foot"'), 4)  # home, profile, relationships, data
         self.assertIn('data-app-foot', html)
 
+    def test_maps_tab_has_a_detail_switch_beside_the_trail_and_a_go_to_menu(self):
+        # Detail (what the colours show) is a three-way switch above the map,
+        # beside the trail; Go to moves the map. The old Level menu is gone.
+        html = APP.test_client().get('/').get_data(as_text=True)
+        import re
+        bar = re.search(r'<div class="map-where-bar">(.*?)</nav>', html, re.S)
+        self.assertIsNotNone(bar)
+        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'national', 'municipal'])
+        self.assertIn('id="map-breadcrumb"', bar.group(1))
+        self.assertIn('<label for="map-place">Go to</label>', html)
+        self.assertIn('id="map-prompt"', html)
+        self.assertNotIn('<select id="map-resolution">', html)
+        self.assertNotIn('Country / territory</label>', html)
+
     def test_credits_page_names_the_illustrator_and_loads_its_assets(self):
         client = APP.test_client()
         response = client.get('/credits')
