@@ -68,6 +68,9 @@ body = rep(body, '<details class="opts" id="opts" open>', '<details class="opts"
 # zoom buttons, and municipal borders once zoomed in
 body = rep(body, '<p class="hint"><span>Drag to turn it any way; with two fingers, twist or pinch. Select a country to hold it.</span><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>',
            '<p class="hint"><span>Drag to turn it; it stays where you leave it. Pinch, or use &minus; and +, to zoom in for municipal borders. Select a country or municipality for its figures.</span><button type="button" class="ghost zb" id="g-zout" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" class="ghost zb" id="g-zin" aria-label="Zoom in" title="Zoom in">+</button><button type="button" class="ghost" id="g-reset" hidden>Reset turning</button>')
+# credits for everything the globe can show: municipal borders appear once zoomed in
+body = rep(body, '  <span>Boundaries: Natural Earth</span>\n  <span>Lakes and rivers: Natural Earth</span>\n',
+           '  <span>Boundaries, lakes and rivers: Natural Earth</span>\n  <span>Municipal borders: GADM</span>\n')
 notes = body[body.index('<section class="notes gut"'):body.index('</section>', body.index('<section class="notes gut"')) + len('</section>')]
 body = body.replace(notes, '''<section class="notes gut" aria-label="About this trial page">
   <div class="notes-in">

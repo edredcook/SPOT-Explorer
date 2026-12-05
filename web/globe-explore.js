@@ -468,11 +468,20 @@
       atlas.classList.toggle('has-basemap', s.basemap);
       attribution();
     }
+    // The credit line under the key names the sources of what the globe shows now:
+    // Esri's street base map when on ("Powered by Esri" and its sources, always
+    // visible), NASA for the look's whole-earth images, then the map data: Natural
+    // Earth for boundaries, names, lakes and rivers, and GADM for municipal areas.
+    const LOOK_CREDITS = {relief: ['Relief and sea floor: ', 'NASA Visible Earth', ' (GEBCO data)'], satellite: ['Satellite: ', 'NASA Blue Marble', ''], night: ['Night lights: ', 'NASA Earth at Night', '']};
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
-      if (s.basemap) { const a = document.createElement('a'); a.href = 'https://www.esri.com'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Esri'; el.append('Powered by ', a, ' · Sources: ' + BASEMAP_SOURCES); }
-      if (s.labels) el.append((s.basemap ? ' · ' : '') + 'Place names: Natural Earth');
+      const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+      if (s.basemap) el.append('Powered by ', link('https://www.esri.com', 'Esri'), ' · Sources: ' + BASEMAP_SOURCES + ' · ');
+      const look = LOOK_CREDITS[o.look ? o.look() : ''];
+      if (look) el.append(look[0], link('https://visibleearth.nasa.gov', look[1]), look[2] + ' · ');
+      el.append('Map data: ', link('https://www.naturalearthdata.com', 'Natural Earth'));
+      if (s.level === 'municipal' && s.country) el.append(', ', link('https://gadm.org', 'GADM'));
     }
 
     // ---------- the key ----------
@@ -751,7 +760,7 @@
           status('');
         }
         s.loading = false;
-        titles(); legend(); repaint(); municipalLayer(); crumbs(); outlines(); updateButtons(); relayout();
+        titles(); legend(); attribution(); repaint(); municipalLayer(); crumbs(); outlines(); updateButtons(); relayout();
         cmp?.refreshed();
         api.kick();
       } catch (error) {
@@ -822,7 +831,7 @@
         (symbolStyle() ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
       panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; basemap(); });
-      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; atlas.classList.toggle('has-names', s.labels); attribution(); api.kick(); });
+      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; atlas.classList.toggle('has-names', s.labels); api.kick(); });
       panel.querySelector('#map-water-toggle').addEventListener('change', e => { setWater(e.target.checked); o.onWater?.(s.water); });
       panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); api.kick(); });
     }
@@ -925,7 +934,7 @@
     return {
       tap, frame, place, unpin, setWater,
       zoomed() { updateButtons(); },
-      looked() { api.kick(); },
+      looked() { attribution(); api.kick(); },
       get state() { return s; },
       get pinned() { return !!s.pinned; },
       busy: () => !!s.pinned || atlas.classList.contains('is-comparing'),

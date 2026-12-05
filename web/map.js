@@ -273,7 +273,8 @@
     // The model year goes by the title; the release version is in the page footer.
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true,
+    // The map opens on Relief with place names, as the globe opens on its relief look (Ed, 5 Dec 2026).
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
@@ -569,7 +570,7 @@
         }
       }
       chart.classList.toggle('has-basemap', raster);
-      chart.dataset.look = s.look;
+      chart.dataset.look = s.look; chart.dataset.labels = s.labels ? 'on' : 'off';
       chart.style.setProperty('--map-colour', String(colourStrength()));
       chart.style.setProperty('--map-relief', String(s.look === 'relief' ? colourStrength() : 1));
       relief?.show(s.look === 'relief');
@@ -1209,7 +1210,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true});
       setPlace(null);
       syncControls(); attribution(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
@@ -1283,7 +1284,7 @@
           status('');
         }
         s.loading = false; chart.setAttribute('aria-busy', s.level === 'municipal' && s.tileset?.available ? 'true' : 'false');
-        titles(); legend(); refit(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
+        titles(); legend(); attribution(); refit(); paint(); drawSymbols(); crumbs(); updateButtons(); drawBasemap();
         cmp?.refreshed();
         if (s.level === 'municipal' && s.tileset?.available) tiles?.update(); else chart.setAttribute('aria-busy', 'false');
       } catch (error) {
@@ -1405,14 +1406,20 @@
       if (s.look === 'relief') return 'Relief shaded from Terrain Tiles on AWS (Mapzen), from USGS, NOAA, Copernicus and other elevation data.';
       return '';
     }
+    // The credit line under the map names the sources of what it shows now: the
+    // base map's (Esri asks for "Powered by Esri" and the service's sources, always
+    // visible; Terrain Tiles ask for Mapzen and their elevation sources, listed in
+    // full on the credits page), then the map data: Natural Earth for boundaries,
+    // names, lakes and rivers, and GADM for municipal areas when they are drawn.
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
       const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
       const look = lookNow();
-      if (look.url) el.append('Powered by ', link('https://www.esri.com', 'Esri'), (s.look === 'satellite' ? ' · Source: ' : ' · Sources: ') + look.sources);
-      else if (s.look === 'relief') el.append('Relief: ', link(window.SPOTRelief?.ATTRIBUTION || 'https://registry.opendata.aws/terrain-tiles', 'Terrain Tiles'), ' (Mapzen; USGS, NOAA, Copernicus and others)');
-      if (s.labels) el.append((el.childNodes.length ? ' · ' : '') + 'Place names: Natural Earth');
+      if (look.url) el.append('Powered by ', link('https://www.esri.com', 'Esri'), (s.look === 'satellite' ? ' · Source: ' : ' · Sources: ') + look.sources, ' · ');
+      else if (s.look === 'relief') el.append('Relief: ', link('https://registry.opendata.aws/terrain-tiles', 'Terrain Tiles'), ' by Mapzen, from USGS, NOAA, Copernicus and ', link('/credits#src-terrain', 'others'), ' · ');
+      el.append('Map data: ', link('https://www.naturalearthdata.com', 'Natural Earth'));
+      if (s.level === 'municipal' && s.tileset?.available) el.append(', ', link('https://gadm.org', 'GADM'));
     }
     function togglePanel(button, panel) {
       const open = panel.hidden;
