@@ -44,11 +44,11 @@
 .map-layers-panel input[type=radio],.map-layers-panel input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--ink)}
 .map-layers-panel .is-disabled{color:#9aa1a8}
 .layers-note{font-size:11px;color:var(--muted)}
-.layers-looks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.map-layers-panel .layers-look{gap:6px;padding:5px 6px;border:1px solid var(--line);border-radius:7px;cursor:pointer}
-.map-layers-panel .layers-look:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-.map-layers-panel .layers-look:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:1px}
 .layers-size{flex-direction:column;align-items:stretch!important;font-size:12px!important}
+.map-layers-panel .map-look-controls{display:flex;flex-direction:column;gap:12px;padding-top:10px;border-top:1px solid var(--line)}
+.map-layers-panel .map-look-controls .control-heading{font-size:12px;font-weight:600;border-bottom:0;padding-bottom:0}
+.map-layers-panel .map-layer{display:grid;gap:10px;font-size:inherit}
+.map-layers-panel .map-look-strength{align-items:stretch}
 .layers-size input{min-height:0;padding:0;border:0;accent-color:var(--ink)}
 .map-popup{position:absolute;z-index:8;width:280px;max-width:calc(100% - 16px);pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:11px 13px;font-size:12px}
 .map-popup.pinned{pointer-events:auto;max-height:calc(100% - 16px);overflow:auto;width:300px}
