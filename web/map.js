@@ -1367,7 +1367,7 @@
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
-      layersPanel(); askForCountry();
+      layersPanel(); lookControls(); askForCountry();
       // Going into or out of the municipal level changes the frame's shape.
       if (shape() && svg) applySize();
     }
@@ -1376,35 +1376,47 @@
       $('map-zoom-in').disabled = transform.k >= maxZoom() * .99;
       $('map-zoom-out').disabled = transform.k <= .81;
     }
+    // The Layers panel on the map: how the values are drawn. The map's look and the
+    // place names and water switches sit in the left pane (as on the globe), and move
+    // into this panel on phones, where the pane sits above the map.
     function layersPanel() {
       const panel = $('map-layers-panel'); if (!panel) return;
+      let box = panel.querySelector('.map-style-box');
+      if (!box) { box = document.createElement('div'); box.className = 'map-style-box'; panel.prepend(box); }
       const spec = specNow(), plastic = s.output === 'plas_em';
       const allowed = {choropleth: true, symbols: spec && spec.kind !== 'pct', composition: plastic && spec && spec.kind !== 'pct', bivariate: true};
       if (!allowed[s.style]) s.style = 'choropleth';
-      panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
+      box.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
         `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
         (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
-        '</fieldset><fieldset><legend>Base map</legend><div class="layers-looks">' +
-        Object.entries(LOOKS).map(([key, look]) => `<label class="layers-look"><input type="radio" name="map-look" value="${key}" ${s.look === key ? 'checked' : ''}><span class="look-swatch look-${key}" aria-hidden="true"></span> ${esc(look.label)}</label>`).join('') + '</div>' +
-        (s.look !== 'plain' ? `<label class="layers-size">${s.look === 'relief' ? 'Relief strength' : 'Colour strength'} <input type="range" id="map-colour" min=".3" max="1" step=".05" value="${colourStrength()}" aria-valuetext="${Math.round(colourStrength() * 100)}%"></label>` : '') +
-        '</fieldset><fieldset><legend>Also show</legend>' +
-        `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
-        `<label><input type="checkbox" id="map-water-toggle" ${s.water ? 'checked' : ''}> Lakes and rivers</label>` +
-        `<p class="layers-note">${lookNote()} Place names from Natural Earth and the municipal data. Lakes and rivers from Natural Earth.</p></fieldset>` +
+        '</fieldset>' +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
-      panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      panel.querySelectorAll('input[name="map-look"]').forEach(input => input.addEventListener('change', () => { s.look = input.value; s.colour = null; tones.clear(); drawBasemap(); attribution(); layersPanel(); panel.querySelector(`input[value="${s.look}"]`)?.focus(); refit(); }));
-      panel.querySelector('#map-colour')?.addEventListener('input', e => { s.colour = Number(e.target.value); e.target.setAttribute('aria-valuetext', Math.round(s.colour * 100) + '%'); tones.clear(); drawBasemap(); });
-      panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
-      panel.querySelector('#map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
-      panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
+      box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
+      box.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
-    // What the chosen look shows and where it comes from, for the Layers panel.
-    function lookNote() {
-      const look = lookNow();
-      if (look.url) return `${look.label} base map powered by Esri. Sources: ${esc(look.sources)}.`;
-      if (s.look === 'relief') return 'Relief shaded from Terrain Tiles on AWS (Mapzen), from USGS, NOAA, Copernicus and other elevation data.';
-      return '';
+    // The map's look (Plain, Relief, Street, Satellite), its strength, and the place
+    // names and water switches, wired once; lookControls() shows the state.
+    function wireLook() {
+      const box = $('map-look-controls'); if (!box) return;
+      box.querySelectorAll('[data-look]').forEach(button => button.addEventListener('click', () => {
+        if (s.look === button.dataset.look) return;
+        s.look = button.dataset.look; s.colour = null; tones.clear(); lookControls(); drawBasemap(); attribution(); refit();
+      }));
+      $('map-colour').addEventListener('input', e => { s.colour = Number(e.target.value); lookControls(); tones.clear(); drawBasemap(); });
+      $('map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
+      $('map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
+      const narrow = window.matchMedia('(max-width:600px)'), pane = box.parentNode;
+      const place = () => { if (narrow.matches) $('map-layers-panel')?.append(box); else if (box.parentNode !== pane) pane.insertBefore(box, $('map-profile-link')); };
+      narrow.addEventListener?.('change', place); place();
+    }
+    function lookControls() {
+      const box = $('map-look-controls'); if (!box) return;
+      box.querySelectorAll('[data-look]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.look === s.look)));
+      const strength = box.querySelector('.map-look-strength'), input = $('map-colour'), value = colourStrength();
+      strength.hidden = s.look === 'plain';
+      $('map-colour-label').textContent = s.look === 'relief' ? 'Relief strength' : 'Colour strength';
+      input.value = String(value); input.setAttribute('aria-valuetext', Math.round(value * 100) + '%');
+      $('map-labels-toggle').checked = s.labels; $('map-water-toggle').checked = s.water;
     }
     // The credit line under the map names the sources of what it shows now: the
     // base map's (Esri asks for "Powered by Esri" and the service's sources, always
@@ -1496,7 +1508,7 @@
       });
     }
 
-    populatePlaces(); wire(); syncControls(); measure(); build(); crumbs(); attribution();
+    populatePlaces(); wire(); wireLook(); syncControls(); measure(); build(); crumbs(); attribution();
     cmp = window.SPOTMapCompare?.create({
       state: s, stage, chart, entities, groups: groupsById, year,
       root: () => overlayRoot, countryLayer: () => countryLayer,
