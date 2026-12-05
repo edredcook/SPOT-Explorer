@@ -364,8 +364,11 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Waste facilities', html)
         self.assertNotIn('Fig. 1', html)
         self.assertNotIn('sample', html.lower())
-        for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-reset', 'g-pause', 'panel', 'mfind', 'o-muni', 'goto', 'card', 'burst'):
+        for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-pause', 'panel', 'card', 'burst'):
             self.assertIn(f'id="{ident}"', html)
+        # the globe's own Find, Go to, municipal dots and zoom buttons gave way to the Maps tab's (5 Dec 2026)
+        for ident in ('g-reset', 'mfind', 'o-muni', 'goto', 'z-in', 'z-out'):
+            self.assertNotIn(f'id="{ident}"', html)
         # the site masthead comes first; the globe's display controls sit in its layer panel below it
         body = html[html.index('<body>') + len('<body>'):].lstrip()
         self.assertTrue(body.startswith('<header class="mast'), body[:80])
@@ -382,7 +385,7 @@ class HomeTests(unittest.TestCase):
             self.assertIn(path, page)
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertIn("look: 'relief'", page)
-        self.assertIn('/api/municipal/globe?country=', page)
+        self.assertIn('EX = SPOTGlobeExplore.create({api, geo, meta,', page)
         # facility symbols, shelved: their script is not loaded and the page keeps them off (FACILITIES in the build script)
         self.assertNotIn('/static/globe-facilities.js', assets)
         self.assertIn('const FACILITIES = false;', page)
@@ -396,18 +399,20 @@ class HomeTests(unittest.TestCase):
         # the lakes and the look load with the data, so the first picture is painted once
         self.assertIn("water: waterData || '/static/assets/map_water.json', look: preLook || null,", page)
         self.assertIn("if (S.look !== 'painted' && !preLook) applyLook();", page)
-        # the country card still shows where its waste goes (the release's process values)
-        self.assertIn('if (FX) FX.addCountry(iso, d.rows.map(', page)
+        # a place's card is the Maps tab's, with its facts and where the waste goes (globe-explore.js)
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        for name in ('M.popupMarkup(target, true, popupCtx())', 'M.placeFacts(M.placeOf(target, details, entities)'):
+            self.assertIn(name, explore)
         for proc, col in (('P11', 'cont_disp_pct_gen'), ('P10', 'uncont_disp_pct_gen'), ('P12ii', 'incin_pct_gen'), ('P12i', 'compost_pct_gen'), ('P13', 'recy_pct_gen')):
             self.assertIn(f"col: '{col}', proc: '{proc}'", page)
             self.assertEqual(client.get('/api/values?level=national&family=processes&metric=' + proc).status_code, 200, proc)
         self.assertNotIn('sample-sites', page)
-        # municipal areas, as on the municipal maps: shaded, with borders, picked by tap; dots as the other choice
+        # municipal areas, as on the municipal maps: shaded, with borders, picked by tap, for the country chosen at
+        # Detail: Municipalities, as on the Maps tab
         for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
             self.assertIn(asset, assets)
-        self.assertIn('data-k="mshow"', panel)
-        self.assertIn("mshow: 'areas'", page)
-        self.assertIn('SPOTGlobeMunicipal.layer(api, {country: iso', page)
+        self.assertNotIn('data-k="mshow"', panel)
+        self.assertIn('window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour', explore)
         self.assertIn('municipal areas: GADM', html)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         for name in ('function addTiles(def)', 'function pickTiles(clientX, clientY)', 'on.tile(th, ev)'):
@@ -448,6 +453,43 @@ class HomeTests(unittest.TestCase):
         self.assertIn('RIVERS_FROM = 5.5, RIVERS_FULL = 6.8', flat)
         self.assertIn("rivers = show > 0 ? pickIn(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];", flat)
 
+    def test_globe_works_like_the_maps_tab(self):
+        # Ed (5 Dec 2026): the globe should select, open cards and compare as the flat map does, with its circles, pies,
+        # two-variable map, street base map and place names. It uses the Maps tab's own markup, code and styles.
+        client = APP.test_client()
+        html = client.get('/globe').get_data(as_text=True)
+        for ident in ('map-resolution', 'map-breadcrumb', 'map-status', 'map-place', 'map-grouping', 'map-output', 'map-unit',
+                      'map-profile-link', 'map-tool-search', 'map-tool-layers', 'map-zoom-in', 'map-zoom-out', 'map-back', 'map-fit',
+                      'map-reset', 'map-search-input', 'map-search-results', 'map-layers-panel', 'map-prompt', 'map-popup', 'map-legend',
+                      'map-attribution-line', 'map-compare', 'map-compare-actions', 'map-compare-tray', 'map-compare-grid',
+                      'map-compare-save', 'map-compare-tab', 'map-live', 'map-reset-all', 'gx-marks'):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertIn('data-level="municipal"', html)
+        # the Maps tab's styles, from styles.css and site.css, under the globe's own
+        self.assertLess(html.index('/static/globe-maps.css'), html.index('/static/globe.css'))
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import globe_maps_css
+        self.assertEqual((ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8'), globe_maps_css.extract(ROOT),
+                         'web/globe-maps.css is out of date: run python tools/globe_maps_css.py .')
+        # the Maps tab's code, then the globe's copy of its ways, then the globe, then Save and Share for Compare places
+        order = [html.index(f'/static/{name}') for name in ('mapcompare.js', 'map.js', 'globe-core.js', 'globe-explore.js', 'globe.js', 'save.js')]
+        self.assertEqual(order, sorted(order))
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        for name in ('SPOTMapCompare?.create({', 'M.legendParts(s, C, ramp, {globe: true})', 'M.stepFor(', 'api.spanAt', 'BASEMAP_URL'):
+            self.assertIn(name, explore)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for name in ('function outline(key, rings, style)', 'function spanAt(theta, z)', 'const getView = () =>', 'function setView(v, instant)',
+                     "Ly.def.blend === 'multiply'", 'if (on.tap && on.tap(ev) !== false) return;'):
+            self.assertIn(name, core)
+        compare = (ROOT / 'web' / 'mapcompare.js').read_text(encoding='utf-8')
+        self.assertIn('if (ctx.mark) {', compare)
+        self.assertIn('ctx.linked ? ctx.linked()', compare)
+        # "Open in the Compare tab" goes to /?places=A,B#compare
+        self.assertIn("new URLSearchParams(location.search).get('places')", (ROOT / 'web' / 'app.js').read_text(encoding='utf-8'))
+        # the street base map's tiles are allowed by the page's content policy
+        response = client.get('/globe')
+        self.assertIn('https://server.arcgisonline.com', response.headers.get('Content-Security-Policy', ''))
+
     def test_globe_starts_light(self):
         # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe
         # fills the view, and the cheaper Lambert lighting once the sea's shine has faded out (from 3x)
@@ -484,6 +526,18 @@ class HomeTests(unittest.TestCase):
         for name in ('function outlineTick(t)', 'inView(n)'):
             self.assertIn(name, core)
         self.assertIn('covers: coverOf(ts)', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
+        # map units the 1:50m boundaries keep whole (Puntland and Somalia, Iraqi Kurdistan, mainland Netherlands, Norway,
+        # Syria) take their country's id, so they are coloured close up as on the Maps tab
+        def ids_in(key):
+            return {part[0] for part in client.get(f'/static/assets/globe/outline/{key}.json').get_json()['fill']}
+        for key, wanted in (('7_3', {'SOM', 'KEN'}), ('7_4', {'IRQ', 'SYR'}), ('6_4', {'NLD', 'NOR'})):
+            self.assertLessEqual(wanted, ids_in(key), key)
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import prepare_globe_outline
+        units, countries = prepare_globe_outline.crosswalk()
+        for unit, country in (('SOX', 'SOM'), ('IRR', 'IRQ'), ('NLX', 'NLD'), ('NOW', 'NOR'), ('SYX', 'SYR')):
+            self.assertNotIn(unit, units)
+            self.assertEqual(units.get(country) or countries.get(country), country)
 
     def test_globes_keep_north_up_hold_still_and_zoom_smoothly(self):
         # Ed (4 Dec 2026): the globe ended up at an angle, kept turning, and one wheel click zoomed far too far

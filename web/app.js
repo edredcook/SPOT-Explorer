@@ -164,6 +164,9 @@
         onMap: id => { showTab('maps'); state.views.map?.show?.(id); }});
       state.views.compare = window.SPOTCompare.create({...common, root: $('compare-root'), getEntity: () => state.entity,
         onSelect: id => { setEntity(id, 'compare'); showTab('country'); }});
+      // the Globe page's Compare places opens the Compare tab as /?places=A,B#compare
+      const placesWanted = new URLSearchParams(location.search).get('places');
+      if (placesWanted) state.views.compare.setPlaces?.(placesWanted.split(','));
       state.views.relationships = window.SPOTRelationships.create({...common, onSelect: id => setEntity(id, 'relationships')});
       state.views.map = window.SPOTMap.create({...common, getEntity: () => state.entity,
         onSelect: id => setEntity(id, 'map'),

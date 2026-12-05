@@ -7,15 +7,25 @@
 <meta name="robots" content="noindex">
 <meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, and municipalities, lakes and rivers.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/globe-maps.css">
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
+<script src="/static/vendor/d3.v7.9.0.min.js" defer></script>
+<script src="/static/share.js" defer></script>
+<script src="/static/catalog.js" defer></script>
+<script src="/static/charts.js" defer></script>
+<script src="/static/water.js" defer></script>
+<script src="/static/mapcompare.js" defer></script>
+<script src="/static/map.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe-aliens.js" defer></script>
 <script src="/static/globe-standoff.js" defer></script>
+<script src="/static/globe-explore.js" defer></script>
 <script src="/static/globe.js" defer></script>
+<script src="/static/save.js" defer></script>
 <link rel="preload" href="/static/assets/home_world.json" as="fetch" crossorigin>
 <link rel="preload" href="/static/assets/map_water.json" as="fetch" crossorigin>
 <link rel="preload" href="/static/assets/globe/looks/relief.jpg" as="image">
@@ -37,28 +47,100 @@
 </header>
 
 <main>
-<section class="atlas" id="atlas" aria-label="Globe of plastic emissions">
-  <div class="m-intro gut"><h1 style="font-size:26px;line-height:1.1;letter-spacing:-.02em">Plastic waste on the globe</h1><p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>
+<section class="atlas map-main" id="atlas" aria-label="Globe of plastic emissions">
+  <div class="m-intro gut"><h1 style="font-size:26px;line-height:1.1;letter-spacing:-.02em">Plastic waste on the globe</h1><p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p></div>
+  <div class="gx-head" id="gx-head">
+    <div class="gx-title">
+      <h2 id="map-chart-title">Plastic emissions</h2>
+      <span id="map-edition" class="plot-edition"></span>
+      <div class="cmp-head">
+        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+          <span>Compare places</span><span class="cmp-new" hidden>New</span>
+        </button>
+        <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
+      </div>
+    </div>
+    <div class="map-where-bar">
+      <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
+        <span id="map-detail-label" class="map-detail-label">Detail</span>
+        <button type="button" data-level="regional" aria-pressed="false">Regions</button>
+        <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
+        <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+      </div>
+      <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+    </div>
+    <div id="map-status" class="map-status" role="status" aria-live="polite"></div>
+  </div>
   <div class="gstage" id="gstage">
-    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe of SPOT's 2020 results. Switch on fires to show where plastic is open burned and litter where debris is emitted. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
+    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe of SPOT's 2020 results, coloured like the Maps tab. Click a place to go to it and open its card; use Search to find a place by name. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
+    <canvas class="gx-marks" id="gx-marks" aria-hidden="true"></canvas>
     <div class="glabels" id="glabels"></div>
+    <div class="map-tools" role="toolbar" aria-label="Globe tools" aria-orientation="vertical">
+      <button id="map-tool-search" type="button" class="map-tool" aria-label="Search places" aria-expanded="false" aria-controls="map-search-panel" title="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+      </button>
+      <button id="map-tool-layers" type="button" class="map-tool" aria-label="Map style and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/><path d="M3.5 16.5L12 21l8.5-4.5"/></svg>
+      </button>
+      <span class="map-tool-gap" aria-hidden="true"></span>
+      <button id="map-zoom-in" type="button" class="map-tool" aria-label="Zoom in" title="Zoom in">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button id="map-zoom-out" type="button" class="map-tool" aria-label="Zoom out" title="Zoom out">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <span class="map-tool-gap" aria-hidden="true"></span>
+      <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
+      </button>
+      <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      </button>
+      <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
+      </button>
+    </div>
+    <div id="map-search-panel" class="map-popover map-search-panel" role="dialog" aria-label="Search places" hidden>
+      <label for="map-search-input">Find a country, region or municipality</label>
+      <input id="map-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="For example Kenya, Lagos or Eastern Asia">
+      <ul id="map-search-results" class="map-search-results"></ul>
+    </div>
+    <div id="map-layers-panel" class="map-popover map-layers-panel" role="dialog" aria-label="Map style and layers" hidden></div>
+    <p id="map-prompt" class="map-prompt" hidden></p>
     <div class="tip" id="tip" hidden></div>
     <p class="stage-msg" id="globe-msg">Loading the globe…</p>
   </div>
   <aside class="panel" id="panel" aria-label="Layers and display">
-    <div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>
+    <div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p></div>
+    <div class="grp gx-ctl">
+      <h2>Where</h2>
+      <label for="map-place">Go to</label>
+      <select id="map-place"></select>
+      <div id="map-grouping-control" class="gx-field" hidden>
+        <label for="map-grouping">Grouping</label>
+        <select id="map-grouping">
+          <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
+          <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
+        </select>
+      </div>
+    </div>
+    <div class="grp gx-ctl">
+      <h2>What</h2>
+      <label for="map-output">Output</label>
+      <select id="map-output"></select>
+      <label for="map-unit">Unit</label>
+      <select id="map-unit"></select>
+      <button id="map-profile-link" type="button" class="gx-profile" hidden>Country profile</button>
+    </div>
     <div class="grp look">
       <div class="seg" data-k="look" role="group" aria-label="Globe look"><span>Globe look</span><button type="button" data-v="painted">Painted</button><button type="button" data-v="relief">Relief</button><button type="button" data-v="satellite">Satellite</button><button type="button" data-v="night">Night</button></div>
     </div>
     <div class="grp">
-      <h2>SPOT results, 2020 <span class="tag real">Real data</span></h2>
+      <h2>On the globe</h2>
       <label class="lay" style="--c:#E4572E"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3c1.7 5.2 8 8.4 8 15.3A8 8 0 0 1 7 18.3c0-3.4 1.8-5.8 3.7-7.6.2 2.5 1.4 3.9 2.8 4.5C13 11.4 13.9 7.2 15 3Z" fill="#F8941C"/><path d="M15 14.4c1 2.3 4.1 3.7 4.1 6.9a4.1 4.1 0 0 1-8.2 0c0-1.8 1-3 2-3.9.3 1.1.9 1.8 1.6 2.1-.2-2 .1-3.6.5-5.1Z" fill="#F3CE2F"/></svg><span class="nm">Open burning<small id="fire-note">One small fire for every 75,000 t burned</small></span><input type="checkbox" id="o-fire"><span class="sw"></span></label>
       <label class="lay" style="--c:#698DBF"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M12 4h6v3.4l2.3 3.4V25a2.3 2.3 0 0 1-2.3 2.3h-6A2.3 2.3 0 0 1 9.7 25V10.8L12 7.4Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.3"/><rect x="11.4" y="2.4" width="7.2" height="3" rx="1" fill="#3f6bb5"/><rect x="9.9" y="15" width="10.2" height="4.6" fill="#fff"/></svg><span class="nm">Debris<small>Litter turning up on land and spilling into the sea</small></span><input type="checkbox" id="o-litter"><span class="sw"></span></label>
       <label class="lay" style="--c:#4f9bd9"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 22c3-1 4-4 7-4s4 3 7 3 4-2 6-3" fill="none" stroke="#8fc6ee" stroke-width="2.4" stroke-linecap="round"/><path d="M9 6c4 0 8 2 9 5 1 4-3 5-6 4S6 12 6 9c0-2 1-3 3-3Z" fill="#3c7fc0" stroke="#8fc6ee" stroke-width="1.3"/></svg><span class="nm">Lakes and rivers<small>Natural Earth; more appear as you zoom in</small></span><input type="checkbox" id="o-water" checked><span class="sw"></span></label>
-      <div class="shade">
-        <div class="seg" data-k="shade" role="group" aria-label="Shade countries by"><span>Shade countries</span><button type="button" data-v="off">Off</button><button type="button" data-v="pc">Emitted per person</button><button type="button" data-v="unc">Uncollected</button></div>
-        <div class="ramp" id="ramp" hidden><div class="bar" id="ramp-bar"></div><div class="ticks" id="ramp-ticks"></div><span id="ramp-unit"></span></div>
-      </div>
       <details class="fx">
         <summary>Fire, smoke and litter style</summary>
         <div class="fx-in">
@@ -70,31 +152,35 @@
         </div>
       </details>
     </div>
-    <div class="grp">
-      <h2>Municipalities <span class="tag real">Real figures</span></h2>
-      <label class="lay" style="--c:#f07f2b"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><circle cx="10" cy="18" r="6" fill="#f9a451" stroke="#0b1522" stroke-width="1.5"/><circle cx="20" cy="11" r="4" fill="#d95d1a" stroke="#0b1522" stroke-width="1.5"/><circle cx="21" cy="22" r="3" fill="#fcc98a" stroke="#0b1522" stroke-width="1.5"/></svg><span class="nm">Municipal emissions<small id="m-note">Appear as you zoom in to a country</small></span><input type="checkbox" id="o-muni" checked><span class="sw"></span></label>
-      <div class="seg inline" data-k="mshow" role="group" aria-label="Show municipalities as"><span>Show as</span><button type="button" data-v="areas">Areas</button><button type="button" data-v="dots">Dots</button></div>
-      <div class="mramp"><span>Colour: kg emitted per person a year. Areas show from 2.2x with their borders; dots, sized by tonnes emitted, from 2.4x.</span><div class="bar" id="m-bar" style="display:grid;grid-template-columns:repeat(7,1fr);height:10px;border-radius:3px;overflow:hidden"></div><div class="ticks" id="m-ticks" style="display:grid;grid-template-columns:repeat(7,1fr);font-variant-numeric:tabular-nums"></div></div>
-      <div class="find"><label for="mfind">Find a place</label><input id="mfind" type="search" autocomplete="off" placeholder="A country or municipality, e.g. Lagos" aria-controls="mfind-list"><ul id="mfind-list" hidden></ul></div>
-      <p class="note">SPOT's 2020 municipal results (mean of model runs) for about 50,000 municipalities. Areas are the <a href="/#maps">municipal maps'</a> own boundaries, drawn as map pictures; each dot sits at the middle of its municipality. A country's municipalities load when you zoom in to it.</p>
-    </div>
-    <div class="grp goto">
-      <label for="goto">Go to a country</label>
-      <select id="goto"><option value="">Choose a country</option></select>
-    </div>
+    <div class="grp gx-foot"><button id="map-reset-all" type="button" class="gx-reset">Reset all choices</button></div>
   </aside>
   <p class="facing" id="facing" aria-live="polite"></p>
   <div class="gtool">
     <div class="btns">
       <span class="zoomv" id="zoomv">1.0x</span>
-      <button type="button" class="ghost sq" id="z-out" aria-label="Zoom out">&minus;</button>
-      <button type="button" class="ghost sq" id="z-in" aria-label="Zoom in">+</button>
-      <button type="button" class="ghost" id="g-reset" hidden>Reset view</button>
       <button type="button" class="ghost" id="g-pause">Pause</button>
     </div>
-    <p class="art-credit" data-art-credit="Litter illustrations"></p>
   </div>
   <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
+  <div id="map-popup" class="map-popup" hidden></div>
+  <div class="gx-key" id="gx-key">
+    <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
+    <div id="map-legend" class="map-legend"></div>
+    <p id="map-attribution-line" class="map-attribution"></p>
+    <p class="art-credit gx-credit" data-art-credit="Litter illustrations"></p>
+  </div>
+  <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
+    <div class="cmp-grid-head">
+      <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2><p id="map-compare-sub" class="cmp-grid-sub"></p></div>
+      <div class="cmp-grid-actions">
+        <button type="button" class="button" data-cmp-back>← Back to the globe</button>
+        <span id="map-compare-save" class="cmp-grid-save"></span>
+        <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+      </div>
+    </div>
+    <div id="map-compare-cards" class="cmp-cards"></div>
+  </section>
+  <p class="sr-only" id="map-live" aria-live="polite"></p>
 </section>
 </main>
 
@@ -103,17 +189,16 @@
     <div>
       <h2>About the globe</h2>
       <ul>
-        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Reset view. Arrow keys and + and &minus; work too.</li>
-        <li><b>Fires and litter.</b> Switch on Open burning and Debris in the panel. Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast. Shade countries by plastic emitted per person or by the share of waste that is not collected.</li>
-        <li><b>Municipalities.</b> Zoom in to a country and its municipalities appear with their borders, shaded by kg emitted per person as on the municipal maps, or as dots sized by tonnes emitted. Tap one for its figures, or find it by name.</li>
+        <li><b>Like the Maps tab.</b> Output and Unit say what the colours show, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Go to, Search (the magnifying glass) or the trail above the globe. Layers (the stacked squares) switch to circles, pies or the two-variable map, and add the street base map and place names. Compare places puts up to six side by side.</li>
+        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Whole world. Arrow keys and + and &minus; work too.</li>
+        <li><b>Fires and litter.</b> Switch on Open burning and Debris in the panel. Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast.</li>
+        <li><b>Municipalities.</b> Choose Municipalities under Detail, then click a country: its municipalities appear with their borders, coloured as on the municipal maps. Click one for its figures, or find it with Search.</li>
         <li><b>Globe looks.</b> Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
       </ul>
     </div>
     <div>
       <h3>Lakes and rivers</h3>
       <p>Lakes show at every zoom. Rivers stay off the world and country views and fade in as you zoom in past about 3x, thin at first and a little bolder close up. Both are drawn over the municipal areas, since nobody lives on the water. Lakes and rivers come from Natural Earth.</p>
-      <h3>Where waste goes</h3>
-      <p>Tap a country for where its waste goes in SPOT's 2020 results: controlled and uncontrolled disposal, incineration (given separately for China only), composting or anaerobic digestion (AD), and collection for recycling.</p>
       <h3>Drawings</h3>
       <p>Litter is drawn by Dr Angeliki Savvantoglou of Bear Bones Science.</p>
     </div>
@@ -121,7 +206,7 @@
 </section>
 <footer class="foot gut">
   <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
-  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>
+  <span>Boundaries, lakes, rivers and place names: Natural Earth; municipal areas: GADM; street base map (when on): Esri</span>
   <span>Relief, sea floor, satellite and night images: NASA (Visible Earth, Blue Marble, Earth at Night)</span>
   <a href="/credits">Credits and sources</a>
 </footer>

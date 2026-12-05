@@ -543,6 +543,257 @@ if not FACILITIES:
     js = rep(js, "  FX = SPOTGlobeFacilities.create(", "  if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(")
     js = rep(js, "if (!api || !(S.muni || LAYERS.some(K => K.on))", "if (!api || !(S.muni || (FX && LAYERS.some(K => K.on)))")
 
+# ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the globe ----------
+# Ed: the globe should work like the flat map, with the same ways to select, the same cards and the same ways to compare,
+# and the flat map's circles, pies, two-variable map, street base map and place names too. The Maps tab's controls, key,
+# popups, place cards, Search, layers panel and Compare places come over with their own ids and styles (web/globe-explore.js,
+# web/globe-maps.css from tools/globe_maps_css.py); the panel keeps the globe's own layers. Facility symbols stay shelved.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import globe_maps_css  # noqa: E402
+(REPO / 'web' / 'globe-maps.css').write_text(globe_maps_css.extract(REPO), encoding='utf-8')
+html = rep(html, '<link rel="stylesheet" href="/static/globe.css">\n', '<link rel="stylesheet" href="/static/globe-maps.css">\n<link rel="stylesheet" href="/static/globe.css">\n')
+html = rep(html, '<script src="/static/vendor/three-0.128.0.min.js" defer></script>\n',
+           '<script src="/static/vendor/three-0.128.0.min.js" defer></script>\n<script src="/static/vendor/d3.v7.9.0.min.js" defer></script>\n<script src="/static/share.js" defer></script>\n'
+           '<script src="/static/catalog.js" defer></script>\n<script src="/static/charts.js" defer></script>\n<script src="/static/water.js" defer></script>\n'
+           '<script src="/static/mapcompare.js" defer></script>\n<script src="/static/map.js" defer></script>\n')
+html = rep(html, '<script src="/static/globe.js" defer></script>\n', '<script src="/static/globe-explore.js" defer></script>\n<script src="/static/globe.js" defer></script>\n<script src="/static/save.js" defer></script>\n')
+html = rep(html, '<section class="atlas" id="atlas" aria-label="Globe of plastic emissions">', '<section class="atlas map-main" id="atlas" aria-label="Globe of plastic emissions">')
+html = rep(html, 'aria-label="Turning globe of SPOT\'s 2020 results. Switch on fires to show where plastic is open burned and litter where debris is emitted. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."',
+           'aria-label="Turning globe of SPOT\'s 2020 results, coloured like the Maps tab. Click a place to go to it and open its card; use Search to find a place by name. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."')
+# the heading over the globe, as above the flat map: what is shown, Compare places, then Detail and the trail
+html = rep(html, '  <div class="gstage" id="gstage">\n', """  <div class="gx-head" id="gx-head">
+    <div class="gx-title">
+      <h2 id="map-chart-title">Plastic emissions</h2>
+      <span id="map-edition" class="plot-edition"></span>
+      <div class="cmp-head">
+        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+          <span>Compare places</span><span class="cmp-new" hidden>New</span>
+        </button>
+        <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
+      </div>
+    </div>
+    <div class="map-where-bar">
+      <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
+        <span id="map-detail-label" class="map-detail-label">Detail</span>
+        <button type="button" data-level="regional" aria-pressed="false">Regions</button>
+        <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
+        <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+      </div>
+      <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+    </div>
+    <div id="map-status" class="map-status" role="status" aria-live="polite"></div>
+  </div>
+  <div class="gstage" id="gstage">
+""")
+# circles, pies, the numbers of places to compare and place names, drawn over the globe; the Maps tab's tools and panels
+html = rep(html, '    <div class="glabels" id="glabels"></div>\n', """    <canvas class="gx-marks" id="gx-marks" aria-hidden="true"></canvas>
+    <div class="glabels" id="glabels"></div>
+    <div class="map-tools" role="toolbar" aria-label="Globe tools" aria-orientation="vertical">
+      <button id="map-tool-search" type="button" class="map-tool" aria-label="Search places" aria-expanded="false" aria-controls="map-search-panel" title="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+      </button>
+      <button id="map-tool-layers" type="button" class="map-tool" aria-label="Map style and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/><path d="M3.5 16.5L12 21l8.5-4.5"/></svg>
+      </button>
+      <span class="map-tool-gap" aria-hidden="true"></span>
+      <button id="map-zoom-in" type="button" class="map-tool" aria-label="Zoom in" title="Zoom in">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button id="map-zoom-out" type="button" class="map-tool" aria-label="Zoom out" title="Zoom out">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <span class="map-tool-gap" aria-hidden="true"></span>
+      <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
+      </button>
+      <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      </button>
+      <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
+      </button>
+    </div>
+    <div id="map-search-panel" class="map-popover map-search-panel" role="dialog" aria-label="Search places" hidden>
+      <label for="map-search-input">Find a country, region or municipality</label>
+      <input id="map-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="For example Kenya, Lagos or Eastern Asia">
+      <ul id="map-search-results" class="map-search-results"></ul>
+    </div>
+    <div id="map-layers-panel" class="map-popover map-layers-panel" role="dialog" aria-label="Map style and layers" hidden></div>
+    <p id="map-prompt" class="map-prompt" hidden></p>
+""")
+# the place card and hover popup, the key with the base map credit, the places chosen to compare and their grid
+html = rep(html, '  <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>\n', """  <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
+  <div id="map-popup" class="map-popup" hidden></div>
+  <div class="gx-key" id="gx-key">
+    <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
+    <div id="map-legend" class="map-legend"></div>
+    <p id="map-attribution-line" class="map-attribution"></p>
+    <p class="art-credit gx-credit" data-art-credit="Litter illustrations"></p>
+  </div>
+  <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
+    <div class="cmp-grid-head">
+      <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2><p id="map-compare-sub" class="cmp-grid-sub"></p></div>
+      <div class="cmp-grid-actions">
+        <button type="button" class="button" data-cmp-back>← Back to the globe</button>
+        <span id="map-compare-save" class="cmp-grid-save"></span>
+        <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+      </div>
+    </div>
+    <div id="map-compare-cards" class="cmp-cards"></div>
+  </section>
+  <p class="sr-only" id="map-live" aria-live="polite"></p>
+""")
+# zoom and Reset view move to the tools, as on the Maps tab (Whole world sets the globe turning again); Pause stays.
+# The litter drawings' credit moves into the key, beneath the globe.
+html = rep(html, '    </div>\n    <p class="art-credit" data-art-credit="Litter illustrations"></p>\n  </div>\n', '    </div>\n  </div>\n')
+html = rep(html, """      <button type="button" class="ghost sq" id="z-out" aria-label="Zoom out">&minus;</button>
+      <button type="button" class="ghost sq" id="z-in" aria-label="Zoom in">+</button>
+      <button type="button" class="ghost" id="g-reset" hidden>Reset view</button>
+""", '')
+# the panel: Where and What first, as on the Maps tab; then the globe's look and its own layers
+html = rep(html, """    <div class="grp look">
+      <div class="seg" data-k="look\"""", """    <div class="grp gx-ctl">
+      <h2>Where</h2>
+      <label for="map-place">Go to</label>
+      <select id="map-place"></select>
+      <div id="map-grouping-control" class="gx-field" hidden>
+        <label for="map-grouping">Grouping</label>
+        <select id="map-grouping">
+          <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
+          <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
+        </select>
+      </div>
+    </div>
+    <div class="grp gx-ctl">
+      <h2>What</h2>
+      <label for="map-output">Output</label>
+      <select id="map-output"></select>
+      <label for="map-unit">Unit</label>
+      <select id="map-unit"></select>
+      <button id="map-profile-link" type="button" class="gx-profile" hidden>Country profile</button>
+    </div>
+    <div class="grp look">
+      <div class="seg" data-k="look\"""")
+html = rep(html, '<h2>SPOT results, 2020 <span class="tag real">Real data</span></h2>', '<h2>On the globe</h2>')
+html = rep(html, cut(html, '      <div class="shade">\n', '      </div>\n      <details class="fx">'), '      <details class="fx">')
+html = rep(html, cut(html, '    <div class="grp">\n      <h2>Municipalities', '    </div>\n    <div class="grp goto">'), '    <div class="grp goto">')
+html = rep(html, cut(html, '    <div class="grp goto">', '    </div>\n  </aside>'), '    <div class="grp gx-foot"><button id="map-reset-all" type="button" class="gx-reset">Reset all choices</button></div>\n  </aside>')
+html = rep(html, """<div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p></div>""",
+           """<div class="intro"><h1>Plastic waste on the globe</h1><p class="sub">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p></div>""")
+html = rep(html, """<p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p>""",
+           """<p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p>""")
+html = rep(html, """        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Reset view. Arrow keys and + and &minus; work too.</li>
+""", """        <li><b>Like the Maps tab.</b> Output and Unit say what the colours show, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Go to, Search (the magnifying glass) or the trail above the globe. Layers (the stacked squares) switch to circles, pies or the two-variable map, and add the street base map and place names. Compare places puts up to six side by side.</li>
+        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Whole world. Arrow keys and + and &minus; work too.</li>
+""")
+html = rep(html, cut(html, '        <li><b>Municipalities.</b>', '</li>\n'), "        <li><b>Municipalities.</b> Choose Municipalities under Detail, then click a country: its municipalities appear with their borders, coloured as on the municipal maps. Click one for its figures, or find it with Search.</li>\n")
+html = rep(html, ' Shade countries by plastic emitted per person or by the share of waste that is not collected.', '')
+html = rep(html, cut(html, '      <h3>Where waste goes</h3>', '</p>\n'), '')
+html = rep(html, '  <span>Boundaries, lakes and rivers: Natural Earth; municipal areas: GADM</span>\n', '  <span>Boundaries, lakes, rivers and place names: Natural Earth; municipal areas: GADM; street base map (when on): Esri</span>\n')
+
+js = rep(js, "let api = null, ranks = null, rowsById = null;", "let api = null, ranks = null, rowsById = null, EX = null;")
+js = rep(js, "$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); };", "$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };")
+js = rep(js, "if (n === lookSeq) { api.setLook(lk); ", "if (n === lookSeq) { api.setLook(lk); if (EX) EX.looked(); ")
+js = rep(js, "  shade: () => shade(),\n  mshow: () => { if (isMuni(selSite)) closeCard(); muniShow(); }\n", '')
+js = rep(js, cut(js, 'function shade() {\n', '\n}\n'), '')
+js = rep(js, "  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null; areaPick();\n", "  card.hidden = true; facingEl.hidden = false; selSite = null; selRow = null;\n")
+js = rep(js, "function place(W, H) {\n  let pl;\n", "function place(W, H) {\n  // with the Maps tab's ways on (globe-explore.js): clear of the panel, the heading, the tools, the key and a place's card\n  if (EX) { const p = EX.place(W, H); facSize(p.r); return p; }\n  let pl;\n")
+js = rep(js, "WATER, FIRST_LOOK]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook]) => {", "WATER, FIRST_LOOK, getJSON('/api/meta')]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook, meta]) => {")
+js = rep(js, "  rows.filter(r => r.em >= 5000 && r.lon != null).sort((a, b) => nm(a).localeCompare(nm(b))).forEach(r => $('goto').add(new Option(nm(r), r.id)));\n", '')
+js = rep(js, "      free: b => { $('g-reset').hidden = !b; },\n", '')
+js = rep(js, "      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); muniSoon(); },", "      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); if (EX) EX.zoomed(); },")
+js = rep(js, "      marker: hit => { tip.hidden = true; areaPick(); if (!hit) {", "      marker: hit => { tip.hidden = true; if (!hit) {")
+js = rep(js, "      hover: (hit, x, y, th) => showTip(hit || areaHit(th), x, y),\n      tile: th => { const hit = areaHit(th); if (!hit) return false; tip.hidden = true; selSite = hit; api.highlight(null); areaPick(th.hit.country, th.hit.id); api.select(th.hit.country); return true; },\n",
+         "      hover: (hit, x, y) => showTip(hit, x, y),\n      // clicks and taps go the Maps tab's way (globe-explore.js); the circles, pies and names over the globe follow it\n      tap: ev => EX ? EX.tap(ev) : false,\n      frame: () => { if (EX) EX.frame(); },\n")
+js = rep(js, "  if (!api) return;\n  api.markerTexture(atlasCv);\n", """  if (!api) return;
+  // the Maps tab's ways on the globe: Detail, Place, the key, cards, Compare, styles, base map and place names
+  if (window.SPOTGlobeExplore && window.d3 && window.SPOTMap && window.SPOTCatalog) {
+    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, paused: () => pauseBtn.textContent === 'Play', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
+    catch (e) { EX = null; msg.textContent = 'The globe\\'s map controls did not start (' + e.message + ').'; msg.hidden = false; }
+  }
+  api.markerTexture(atlasCv);
+""")
+js = rep(js, "  muniSoon(); setInterval(muniWatch, 600);\n", '')
+js = rep(js, "  if (S.shade !== 'off') shade();\n", '')
+js = rep(js, cut(js, "  $('goto').onchange = e => {\n", '  };\n'), '')
+js = rep(js, cut(js, '/* ---------- municipalities: real 2020 figures at approximate positions ---------- */\n', "document.addEventListener('click', e => { if (!e.target.closest('.find')) findList.hidden = true; });\n"), '')
+js = rep(js, "$('z-in').onclick = () => api && api.zoomBy(1.5);\n$('z-out').onclick = () => api && api.zoomBy(1 / 1.5);\n$('g-reset').onclick = () => { if (!api) return; closeCard(); $('goto').value = ''; api.resetTurning(); $('g-reset').hidden = true; };\n", '')
+for gone in ('muniWatch', 'areaHit', "$('goto')", "$('g-reset')", "$('z-in')", 'findList', 'function shade'):
+    assert gone not in js, gone
+for gone in ('id="goto"', 'id="mfind"', 'id="o-muni"', 'id="g-reset"', 'data-k="shade"'):
+    assert gone not in html, gone
+css += r"""/* ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the globe (globe-maps.css has their own rules) ---------- */
+.spot-share .ss-link input{background:#f4f7fa}
+.atlas{font-size:14px;line-height:1.5}
+.atlas button:disabled{cursor:not-allowed;opacity:.45}
+.gx-marks{pointer-events:none}
+/* the panel's Maps controls */
+.gx-ctl{gap:4px}
+.gx-ctl label{font-size:13px;color:var(--mist);margin-top:4px}
+.gx-ctl select{background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:7px;padding:7px 10px;font-size:14px;min-height:40px;width:100%}
+.gx-ctl select:disabled{opacity:.55}
+.gx-ctl optgroup{color:var(--ink);background:#fff}
+.gx-ctl option{color:var(--ink);background:#fff}
+.gx-field{display:flex;flex-direction:column;gap:4px}
+.gx-profile{margin-top:8px;align-self:flex-start;border:1px solid #9fb2c7;border-radius:7px;background:transparent;color:#fff;font-size:13px;font-weight:600;padding:6px 12px;min-height:36px}
+.gx-profile:hover{background:rgba(255,255,255,.1)}
+.gx-reset{border:0;background:none;padding:2px 0;color:var(--link);text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.panel .gx-foot{border-top:0;padding-top:0;margin-top:auto}
+/* the heading over the globe: what is shown, Compare places, Detail and the trail (white, as above the flat map) */
+.gx-head{position:absolute;z-index:4;top:16px;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 60px);max-width:860px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px 9px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px}
+.gx-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.gx-title h2{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+.gx-title .cmp-head{margin-left:auto}
+.gx-head .map-detail button{min-height:32px;padding:3px 11px}
+.gx-head .map-status{margin:-2px 0 0}
+/* the Maps tab's tools down the right of the globe, and their search and layers panels */
+.gstage .map-tools{top:16px;right:max(3vw,16px,env(safe-area-inset-right,0px));z-index:5}
+.gstage .map-popover{top:16px;right:calc(max(3vw,16px) + 56px);z-index:6;max-height:calc(100% - 140px)}
+.gstage .map-prompt{top:auto;bottom:calc(var(--key-h,90px) + 24px)}
+/* the hover popup follows the pointer; a place's card docks top left of the globe, below the heading */
+.atlas .map-popup{z-index:7}
+.atlas .map-popup.docked{left:calc(max(3vw,16px) + 352px)!important;top:var(--dock-top,122px)!important;max-height:calc(100% - var(--dock-top,122px) - var(--key-h,90px) - 26px);width:300px}
+/* the key along the bottom of the globe, with the base map credit and the places chosen to compare */
+.gx-key{position:absolute;z-index:4;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 92px);bottom:14px;max-width:860px;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.gx-key:not(:has(> :not([hidden]):not(:empty))){display:none}
+.gx-key .cmp-tray{border-top:0;border-bottom:1px solid #b6c6d4}
+.gx-key .map-legend{border-top:0}
+/* a narrow key (iPads and small laptops) puts its title above the scale, as the Maps tab does on phones */
+.gx-key{container:gxkey/inline-size}
+@container gxkey (max-width:700px){.gx-key .map-legend{display:block}.gx-key .legend-head{max-width:none;margin:-4px -2px 2px 0}}
+.gx-key .gx-credit{margin:0;max-width:none;text-align:left;background:var(--white);color:var(--muted);border-radius:0;padding:0 14px 7px;font-size:11px}
+.gx-key .map-attribution:empty{display:none}
+.gx-head,.gx-key,.atlas .map-popup,.gstage .map-popover,.gstage .map-prompt{color:var(--ink)}
+.atlas.has-names .glab:not(.sel){display:none}
+/* Pause and the zoom readout sit bottom right, beside the key; what faces you sits just above the key (the globe keeps
+   clear of it: globe-explore.js box()) */
+.gtool .btns{flex-direction:column;align-items:flex-end;gap:6px}
+.atlas.has-card .facing,.atlas.is-comparing .facing{display:none}
+.facing{bottom:calc(var(--key-h,90px) + 22px);left:calc(max(3vw,16px) + 352px);right:auto;max-width:min(780px,calc(100% - max(3vw,16px) * 2 - 452px));background:rgba(1,2,6,.62);border-radius:7px;padding:3px 10px;line-height:1.45}
+/* Compare places: the grid of cards over the globe */
+.atlas .cmp-grid{position:absolute;z-index:6;top:16px;bottom:16px;left:calc(max(3vw,16px) + 352px);right:max(3vw,16px,env(safe-area-inset-right,0px));margin:0;padding:16px 18px 18px;background:var(--paper);color:var(--ink);border-radius:10px;box-shadow:0 6px 28px rgba(0,0,0,.45);overflow:auto}
+.atlas.is-comparing .gx-head,.atlas.is-comparing .gx-key,.atlas.is-comparing .gstage .map-tools,.atlas.is-comparing .gtool,.atlas.is-comparing .map-popup{visibility:hidden}
+@media(max-width:1380px){.facing{right:auto;bottom:calc(var(--key-h,90px) + 22px)}}
+/* on a short screen (an iPad on its side) the globe needs the room: cards and the popup say what a place is */
+@media(min-width:900px) and (max-height:860px){.facing{display:none}}
+@media(max-width:1180px){.facing{right:auto;bottom:calc(var(--key-h,90px) + 22px)}}
+@media(max-width:899px){
+  .atlas{gap:10px}
+  .gx-head{position:static;margin-inline:max(3vw,16px);max-width:none;box-shadow:none}
+  .gstage .map-tools{top:8px;right:8px}
+  .gstage .map-popover{top:56px;right:8px;left:8px;max-height:calc(100% - 64px)}
+  .gx-key{position:static;order:2;margin-inline:max(3vw,16px);max-width:none;box-shadow:none}
+  .m-intro{order:-1}.gx-head{order:0}.gstage{order:1}
+  .gtool{position:static;order:3}
+  .facing{max-width:none;background:none;border-radius:0;padding:0 max(3vw,16px)}
+  .gtool .btns{flex-direction:row;align-items:center}
+  .atlas .map-popup.docked{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;max-height:46svh;border-radius:12px 12px 0 0;z-index:9;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  .atlas .cmp-grid{position:static;order:2;margin-inline:max(3vw,16px);box-shadow:none}
+  .atlas.is-comparing .gstage,.atlas.is-comparing .gx-key,.atlas.is-comparing .gtool{display:none}
+  .gstage .map-prompt{bottom:12px}
+}
+"""
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')
