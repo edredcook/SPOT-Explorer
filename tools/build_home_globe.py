@@ -160,5 +160,10 @@ assert 'onrender.com' not in js and "'countries.json'" not in js and "'national.
 
 (REPO / 'web' / 'home-globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'home-globe.css').write_text(css, encoding='utf-8')
+# 5 Dec 2026: the lakes load with the data, so the globe's first picture is painted once with them (globe-core.js, o.water as data)
+js = rep(js, "const fontsReady = (document.fonts", "let WATER_DATA = null;\nconst fontsReady = (document.fonts")
+js = rep(js, "Promise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em')]).then(([geo, em, burned, debris]) => {\n",
+         "const WATER = api('/static/assets/map_water.json').catch(() => null);\nPromise.all([api('/static/assets/home_world.json'), values('plas_em'), values('plas_burn_em'), values('plas_debris_em'), WATER]).then(([geo, em, burned, debris, water]) => {\n  WATER_DATA = water;\n")
+js = rep(js, "water: '/static/assets/map_water.json', outline:", "water: WATER_DATA || '/static/assets/map_water.json', outline:")
 (REPO / 'web' / 'home-globe.js').write_text(js, encoding='utf-8')
 print('ok', len(html), len(css), len(js))
