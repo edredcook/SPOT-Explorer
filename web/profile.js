@@ -28,6 +28,14 @@
     // The model year goes by the headings; the release version is in the page footer.
     const release = options.release || {}, year = String(release.model_year || 2020);
     const s = {id: null, profile: null, view: 'flows', material: 'msw', basis: 'mass', revision: 0, controller: null};
+    // Material flows: look, background (poster only) and detail, remembered on this device.
+    const M = window.SPOTMFA, MFA_KEY = 'spot-mfa-view';
+    s.mfa = {look: 'poster', bg: 'white', level: 'standard'};
+    try { const saved = JSON.parse(localStorage.getItem(MFA_KEY) || '{}'); if (M.LOOKS[saved.look]) s.mfa.look = saved.look; if (M.THEMES[saved.bg]) s.mfa.bg = saved.bg; if (M.LEVELS.includes(saved.level)) s.mfa.level = saved.level; } catch {}
+    const seg = (label, key, items, current) => `<div class="mfa-ctl"${key === 'bg' ? ' id="mfa-bg-ctl"' : ''}><span id="mfa-${key}-label">${label}</span><div class="segmented" role="radiogroup" aria-labelledby="mfa-${key}-label">${items.map(([v, text]) => `<button type="button" role="radio" aria-checked="${v === current}" data-mfa-${key}="${v}">${esc(text)}</button>`).join('')}</div></div>`;
+    const mfaControls = seg('Look', 'look', Object.entries(M.LOOKS).map(([k, l]) => [k, l.label]), s.mfa.look) +
+      seg('Background', 'bg', Object.entries(M.THEMES).map(([k, t]) => [k, t.label]), s.mfa.bg) +
+      seg('Detail', 'level', M.LEVELS.map(k => [k, k[0].toUpperCase() + k.slice(1)]), s.mfa.level);
     const ranks = new Map(), profiles = new Map();
     let municipalMeta = null;
 
@@ -69,8 +77,10 @@
         <div id="pv-mfa" role="tabpanel" aria-labelledby="pt-mfa" class="profile-view" hidden>
           <div class="view-heading"><h2>Material flows with uncertainty</h2><span>Mean, with the 5th to 95th percentile range · ${esc(year)}</span>
             <div class="segmented" role="radiogroup" aria-label="Material"><button type="button" role="radio" aria-checked="true" data-material="msw">All MSW</button><button type="button" role="radio" aria-checked="false" data-material="plastic">Plastic</button></div></div>
-          <p class="view-note" id="mfa-note">Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.</p>
-          <div id="profile-mfa" class="chart-box mfa-scroll"></div>
+          <div class="mfa-controls">${mfaControls}<span class="mfa-hint">Hover or tap a band for its range</span></div>
+          <p class="view-note" id="mfa-note"></p>
+          <div id="profile-mfa" class="chart-box mfa-scroll"><div id="profile-mfa-fig" class="mfa-fig"></div></div>
+          <p class="art-credit" id="mfa-credit" hidden></p>
           <details class="chart-data"><summary>Data</summary><div class="table-scroll"><table><thead><tr><th scope="col">Flow</th><th scope="col">From</th><th scope="col">To</th><th scope="col">ID</th><th scope="col" class="number">Mean (t/year)</th><th scope="col" class="number">5th</th><th scope="col" class="number">95th</th></tr></thead><tbody id="profile-mfa-table"></tbody></table></div></details>
         </div>
         <div id="pv-sources" role="tabpanel" aria-labelledby="pt-sources" class="profile-view" hidden>
@@ -152,6 +162,14 @@
       if (i >= 0 && next !== undefined) { event.preventDefault(); view(tabs[next].dataset.view); tabs[next].focus(); }
     });
     root.querySelectorAll('[data-material]').forEach(b => b.addEventListener('click', () => { s.material = b.dataset.material; radio('[data-material]', s.material, 'material'); drawMFA(); }));
+    for (const key of ['look', 'bg', 'level']) {
+      const attr = 'mfa' + key[0].toUpperCase() + key.slice(1);
+      root.querySelectorAll(`[data-mfa-${key}]`).forEach(b => b.addEventListener('click', () => {
+        s.mfa[key] = b.dataset[attr]; radio(`[data-mfa-${key}]`, s.mfa[key], attr);
+        try { localStorage.setItem(MFA_KEY, JSON.stringify(s.mfa)); } catch {}
+        drawMFA();
+      }));
+    }
     root.querySelectorAll('[data-basis]').forEach(b => b.addEventListener('click', () => { s.basis = b.dataset.basis; radio('[data-basis]', s.basis, 'basis'); drawSources(); }));
     function radio(selector, value, key) { root.querySelectorAll(selector).forEach(b => b.setAttribute('aria-checked', String(b.dataset[key] === value))); }
     function view(name) {
@@ -251,12 +269,21 @@
       const rows = flowChart.update(s.profile, {key: s.id, name: nameOf(s.id)});
       $('profile-sankey-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.id)}</td><td class="number">${cell(r.stats.mean)}</td><td class="number">${cell(r.stats.p5)}</td><td class="number">${cell(r.stats.median)}</td><td class="number">${cell(r.stats.p95)}</td><td class="number">${esc(C.format(r.share, 'pct'))}</td></tr>`).join('');
     }
+    let mfaShown = '';
     function drawMFA() {
-      const rows = K.mfa($('profile-mfa'), s.profile, {name: nameOf(s.id), material: s.material});
-      $('mfa-note').textContent = s.material === 'plastic'
-        ? 'Destinations run from best at the top to worst at the bottom. The release publishes the plastic flows that leave the waste system and plastic collected for recycling; dashed grey lines are plastic flows it does not publish. Recycling rejects combine four released flows, so they show the sum of means without a range.'
-        : 'Destinations run from best at the top to worst at the bottom. Line widths grow with the mean mass. Each box gives the mean tonnes a year flowing into it, then the 5th to 95th percentile range in grey.';
-      $('profile-mfa-table').innerHTML = (rows || []).map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.id || 'not released')}</td><td class="number">${r.stats ? cell(r.stats.mean) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p5) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p95) : '–'}</td></tr>`).join('');
+      const fig = $('profile-mfa-fig'), shown = [s.id, s.material, s.mfa.look, s.mfa.level].join('|');
+      $('mfa-bg-ctl').hidden = s.mfa.look !== 'poster';
+      const out = M.render(fig, s.profile, {name: nameOf(s.id), material: s.material, look: s.mfa.look, bg: s.mfa.bg, level: s.mfa.level,
+        width: $('profile-mfa').clientWidth, animate: shown !== mfaShown});
+      mfaShown = shown;
+      if (!out) fig.innerHTML = '<p class="chart-empty">The material flows are not available for this place.</p>';
+      const rows = out ? out.rows : [];
+      $('mfa-note').textContent = M.note(s.mfa.look, s.material, s.mfa.level, rows);
+      // Angeliki's icons carry her credit straight beneath them.
+      const credit = $('mfa-credit'), icons = out && s.mfa.look === 'cards' && s.mfa.level !== 'detailed';
+      credit.hidden = !icons;
+      credit.innerHTML = icons && window.SPOTFoot ? window.SPOTFoot.artCredit('Icons') + '. Composting drawing from Fig. 1 of Cottom, Cook and Velis (2024), <i>Nature</i>, CC BY 4.0.' : '';
+      $('profile-mfa-table').innerHTML = rows.map(r => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.id || 'not released')}</td><td class="number">${r.stats ? cell(r.stats.mean) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p5) : '–'}</td><td class="number">${r.stats ? cell(r.stats.p95) : '–'}</td></tr>`).join('');
     }
     function contextIds(id) {
       const e = entities.get(id), out = [];

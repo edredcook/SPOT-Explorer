@@ -54,7 +54,7 @@
       note: () => caption(text(q('#profile-context')), 'Means, with the 5th to 95th percentile range where shown'),
     },
     flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('flows'), prepare: wholeFlow},
-    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('mfa')},
+    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', csv: () => tableCSV('mfa'), prepare: wholeMFA},
     sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('sources')},
     compare: {
       host: () => q('.compare-main .plot-heading'), compact: true,
@@ -85,6 +85,14 @@
     if (slider && q('.sk-play', widget)?.getAttribute('aria-pressed') === 'true') { slider.value = slider.max; slider.dispatchEvent(new Event('input')); }
     await frames();
     return async () => { widget.classList.remove('sk-saving'); };
+  }
+
+  // The material flows are saved fully drawn, with no flow highlighted.
+  async function wholeMFA() {
+    const fig = q('#profile-mfa-fig'); if (!fig) return null;
+    const r = q('.mfa-reveal', fig); if (r) r.setAttribute('width', '100000');
+    q('svg', fig)?.classList.remove('hov'); fig.querySelectorAll('.on').forEach(el => el.classList.remove('on'));
+    return null;
   }
 
   // ---------- data ----------
