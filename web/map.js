@@ -21,6 +21,36 @@
   // Municipal tiles under circles and pies: a quiet base, grey where no value.
   const MUNICIPAL_BASE = [230, 233, 228], MUNICIPAL_MISSING = [205, 208, 204];
 
+  // ---- detail and place (also used by tests) ----
+  // The map has two settings, each changed in its own way (Ed, 5 Dec 2026).
+  // Detail is what the colours show: regional, national or municipal. Only
+  // the Detail switch, or a place card's "Show its ..." button, changes it,
+  // and it never moves the map. The place is where you are: the world, a
+  // group, a country or a municipality. A click, Go to, Search, the trail or
+  // Whole world changes it and never changes Detail; searching for a
+  // municipality is the one exception, as that asks for municipal detail.
+  // The entity field that puts a country in each grouping (site_api.SCHEMES).
+  const SCHEME_FIELDS = {'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd', 'Income category': 'income', 'World Bank region': 'wb_region'};
+  // A country's group in a grouping, for the trail. A country outside any
+  // intermediate region is shown in its subregion on that map.
+  function groupFor(entity, scheme, groups) {
+    const field = SCHEME_FIELDS[scheme], name = field ? entity?.[field] : null;
+    if (name && name !== 'NA') for (const g of groups) if (g.scheme === scheme && g.name === name) return g;
+    return scheme === 'UN Intermediate region' ? groupFor(entity, 'UN Subregion', groups) : null;
+  }
+  // The next step down a place's card offers, if any.
+  function stepFor(kind, level, municipalReleased) {
+    if (kind === 'group' && level === 'regional') return 'Show its countries';
+    if (kind === 'country' && level !== 'municipal' && municipalReleased) return 'Show its municipalities';
+    return '';
+  }
+  // What a hover says a click does: it goes to the place, never changes Detail.
+  function hintFor(kind, level) {
+    if (kind === 'municipality') return 'Click to pin details';
+    if (kind === 'country' && level === 'municipal') return 'Click to see its municipalities';
+    return kind === 'group' || kind === 'country' ? 'Click to zoom to it' : '';
+  }
+
   // ---- geometry helpers (also used by tests) ----
   // Padding is a number for every side, or {top, right, bottom, left}.
   const sides = p => typeof p === 'number' ? {top: p, right: p, bottom: p, left: p} : {top: 0, right: 0, bottom: 0, left: 0, ...p};
@@ -283,7 +313,7 @@
     // can be tall. Returns whether the frame changed.
     function shape() {
       if (!stage) return false;
-      const fit = s.level !== 'municipal', was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
+      const fit = s.level !== 'municipal' || !s.country, was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
       stage.classList.toggle('is-world-shaped', fit);
       const h = fit && chart.clientWidth ? worldHeight(chart.clientWidth, overlays()) : null;
       if (h) stage.style.setProperty('--world-height', h + 'px');
@@ -300,9 +330,11 @@
     // under the map on phones, so it only counts while it is absolute.
     function overlays() {
       const area = chart.getBoundingClientRect(), boxes = [];
-      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools')]) {
+      // A docked place card counts too, unless it covers most of a phone's map anyway.
+      for (const el of [$('map-legend'), $('map-attribution-line'), stage?.querySelector('.map-tools'), s.pinned?.docked ? popup : null]) {
         if (!el || el.hidden || !el.offsetParent || getComputedStyle(el).position !== 'absolute') continue;
         const r = el.getBoundingClientRect();
+        if (el === popup && r.width > area.width * .45) continue;
         if (r.width && r.height) boxes.push({x0: r.left - area.left, x1: r.right - area.left, y0: r.top - area.top, y1: r.bottom - area.top});
       }
       return boxes;
@@ -358,7 +390,7 @@
       labelHost = document.createElement('div'); labelHost.className = 'map-basemap map-labels'; labelHost.setAttribute('aria-hidden', 'true');
       chart.append(basemapHost);
       svg = d3.select(chart).append('svg').attr('class', 'world-map-svg').attr('role', 'application').attr('tabindex', 0)
-        .attr('aria-label', 'Map. Drag to pan, use the mouse wheel or the plus and minus buttons to zoom, click a place to go one level down. Use Search to find a place by name.');
+        .attr('aria-label', 'Map. Drag to pan, use the mouse wheel or the plus and minus buttons to zoom, click a place to zoom to it. Use Search to find a place by name.');
       // Municipal tiles sit above the coarse Natural Earth countries, so those
       // outlines never cross the detailed coastline. Pointer events still reach
       // the SVG underneath (the tile layer ignores them).
@@ -391,7 +423,7 @@
       svg.on('click', click);
       svg.on('keydown', event => {
         if (event.target !== svg.node()) return;
-        const keys = {'+': () => zoomBy(1.6), '=': () => zoomBy(1.6), '-': () => zoomBy(1 / 1.6), Home: resetView, Escape: () => { unpin(); }, ArrowLeft: () => panBy(60, 0), ArrowRight: () => panBy(-60, 0), ArrowUp: () => panBy(0, 60), ArrowDown: () => panBy(0, -60)};
+        const keys = {'+': () => zoomBy(1.6), '=': () => zoomBy(1.6), '-': () => zoomBy(1 / 1.6), Home: goWorld, Escape: () => { unpin(); }, ArrowLeft: () => panBy(60, 0), ArrowRight: () => panBy(-60, 0), ArrowUp: () => panBy(0, 60), ArrowDown: () => panBy(0, -60)};
         if (keys[event.key]) { event.preventDefault(); keys[event.key](); }
       });
       if (window.SPOTMunicipalTiles) tiles = window.SPOTMunicipalTiles.create({container: tileHost, view: tileView,
@@ -707,10 +739,10 @@
         if (s.level === 'national' && !inFocus(id)) return '#e6e8e4';
         return colourOf(rowForFeature(f)) || '#e6e8e4';
       }).classed('map-country-outside', f => s.level === 'national' && s.focus && !inFocus(f.properties?.spot_id))
-        .classed('map-country-active', f => s.level === 'municipal' && f.properties?.spot_id === s.country)
+        .classed('map-country-active', f => s.level === 'municipal' && Boolean(s.country) && f.properties?.spot_id === s.country)
         // The tiles draw this country's own coastline and borders; a second,
         // coarser outline would sit offset from them.
-        .classed('map-country-tiled', f => s.level === 'municipal' && f.properties?.spot_id === s.country && Boolean(s.tileset?.available))
+        .classed('map-country-tiled', f => s.level === 'municipal' && Boolean(s.country) && f.properties?.spot_id === s.country && Boolean(s.tileset?.available))
         .classed('map-country-selected', f => isSelected(f.properties?.spot_id));
       paths.filter(f => isSelected(f.properties?.spot_id)).raise();
       drawOutlines();
@@ -718,8 +750,8 @@
     }
     function isSelected(id) {
       if (!id || !s.selected) return false;
-      if (s.level === 'regional') return s.selected.kind === 'group' && s.memberOf?.get(id) === s.selected.id;
-      return s.level === 'national' && s.selected.kind === 'country' && s.selected.id === id;
+      if (s.level === 'regional') return s.selected.kind === 'group' ? s.memberOf?.get(id) === s.selected.id : s.selected.kind === 'country' && s.selected.id === id;
+      return s.level === 'national' && (s.selected.kind === 'country' ? s.selected.id : s.selected.kind === 'municipality' ? s.selected.country : null) === id;
     }
     // Redrawn every frame while panning or zooming: Brazil's 5,504 marks take
     // a few milliseconds on canvas, whereas as many SVG nodes would not keep up.
@@ -824,6 +856,7 @@
       const box = $('map-legend'); if (!box) return;
       const spec = s.spec;
       if (!spec) { box.innerHTML = ''; return; }
+      if (s.level === 'municipal' && !s.country) { legendBox(box, esc(C.unitLabel(spec)), 'Click a country to see its municipalities', ''); return; }
       if (s.style === 'bivariate') {
         const xb = s.extra.xBounds, yb = s.extra.yBounds, f = v => C.compact(v);
         const xl = ['≤ ' + f(xb[0]) + '%', f(xb[0]) + '–' + f(xb[1]) + '%', '> ' + f(xb[1]) + '%'], yl = ['≤ ' + f(yb[0]), f(yb[0]) + '–' + f(yb[1]), '> ' + f(yb[1])];
@@ -878,7 +911,7 @@
       else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(C.withUnit(target.row.extra?.coverage, {kind: 'pct'})) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
       else if (s.style === 'composition') body = '<p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Released as debris ' + esc(C.format(target.row.extra?.debris, spec.kind)) + '</span><span><i style="background:' + BURNED + '"></i>Open burned ' + esc(C.format(target.row.extra?.burned, spec.kind)) + '</span></p>';
       else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(C.withUnit(stats.mean, spec)) + '</p>' + statsTable(stats, spec);
-      let hint = !pinnedView ? (kind === 'group' ? 'Click to see its countries' : kind === 'country' && s.level !== 'municipal' ? 'Click to see its municipalities' : kind === 'municipality' ? 'Click to pin details' : kind === 'country' ? 'Click to see its municipalities' : '') : '';
+      let hint = !pinnedView ? hintFor(kind, s.level) : '';
       if (cmp && !pinnedView) hint = cmp.hint(target, hint);
       const profileId = kind === 'municipality' ? target.country : target.id;
       const actions = pinnedView ? '<div class="popup-actions">' + (kind !== 'group' || groupsById.has(profileId) ? '<button type="button" class="popup-profile" data-profile="' + esc(profileId) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '') + '</div><div class="popup-charts" id="map-popup-charts"></div>' : '';
@@ -959,7 +992,7 @@
       if (!id) return {kind: 'none', x, y};
       if (s.level === 'regional') { const gid = s.memberOf?.get(id), row = s.byId.get(gid); return row ? {kind: 'group', id: gid, name: row.name, row, stats: row.stats, x, y} : {kind: 'none', x, y}; }
       const entity = entities.get(id), row = s.level === 'national' ? s.byId.get(id) : null;
-      if (s.level === 'municipal') return {kind: 'country', id, name: entity?.name || id, row: null, note: id === s.country ? 'Municipal shapes are loading or unavailable here.' : 'Click to see its municipalities.', x, y};
+      if (s.level === 'municipal') return {kind: 'country', id, name: entity?.name || id, row: null, note: id === s.country ? 'Municipal shapes are loading or unavailable here.' : 'No municipalities shown here yet.', x, y};
       return {kind: 'country', id, name: entity?.name || id, row, stats: row?.stats, x, y};
     }
     function hover(event) {
@@ -977,79 +1010,116 @@
       // While places are being chosen to compare (or with Shift), a click picks.
       if (cmp?.click(event, target)) return;
       if (target.kind === 'none') { unpin(); return; }
-      if (target.kind === 'group') { drillGroup(target.id); return; }
-      if (target.kind === 'country') {
-        if (s.level === 'municipal' && target.id === s.country) return;
-        drillCountry(target.id); return;
-      }
-      if (target.kind === 'municipality') selectMunicipality(target.row, target.x, target.y, target.position);
+      if (target.kind === 'municipality') { selectMunicipality(target.row, target.x, target.y, target.position); return; }
+      if (target.kind === 'group') { goToGroup(target.id, 'click'); return; }
+      if (target.kind === 'country' && !(s.level === 'municipal' && target.id === s.country)) goToCountry(target.id, 'click');
     }
     function selectMunicipality(row, x, y, position) {
-      s.selected = {kind: 'municipality', id: row.id, name: row.name, country: s.country};
+      push();
+      setPlace({kind: 'municipality', id: row.id, name: row.name, country: s.country});
       const location = invert(camera(), x, y);
       tiles?.setSelection(position || (s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0));
       paintTiles(); drawMunicipalSymbols();
-      pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y);
-      crumbs();
+      pinAt({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats, location}, x, y);
+      crumbs(); updateButtons();
+    }
+
+    // ---------- detail and place ----------
+    // Detail is s.level. The place is s.selected: null for the world, a group,
+    // a country or a municipality. s.focus (a group's countries) and s.country
+    // (whose municipalities show) follow from the place. At Municipalities
+    // with no country, the countries stay pale and the map asks for one.
+    function membersOf(group) {
+      const row = s.level === 'regional' ? s.byId.get(group.id) : null, field = SCHEME_FIELDS[group.scheme];
+      if (row?.members) return row.members;
+      return field ? [...entities.values()].filter(e => e[field] === group.name).map(e => e.id) : [...entities.keys()];
+    }
+    // A country's group in the grouping chosen for Regions, for the trail:
+    // the row drawn at Regions where there is one.
+    function groupOf(id) {
+      const drawn = s.level === 'regional' ? groupsById.get(s.memberOf?.get(id)) : null;
+      return drawn || groupFor(entities.get(id), s.scheme, groupsById.values());
+    }
+    function setPlace(place) {
+      const group = place?.kind === 'group' ? groupsById.get(place.id) : null;
+      s.selected = place || null;
+      s.focus = group && group.scheme !== 'World' ? {id: group.id, name: C.groupName(group), members: membersOf(group)} : null;
+      s.country = place?.kind === 'country' ? place.id : place?.kind === 'municipality' ? place.country : null;
+    }
+    function placeView() {
+      if (s.focus) return viewFor(boundsForIds(s.focus.members) || WORLD);
+      if (!s.country) return worldView();
+      const own = s.level === 'municipal' && s.municipal?.country_id === s.country ? s.municipal.bounds : null;
+      return viewFor(own || boundsForIds([s.country]) || WORLD);
+    }
+    // A place's card is its pinned popup. After a click that flies, it docks in
+    // the top-left corner (an overlay, so the place is fitted clear of it) and
+    // offers the next step down.
+    function pinAt(target, x, y) { pin(target, x, y); addStep(target); }
+    function pinDocked(target) {
+      pin(target, 8, 8);
+      if (!s.pinned) return;
+      s.pinned.docked = true; popup.style.left = '8px'; popup.style.top = '8px';
+      addStep(target);
+    }
+    function addStep(target) {
+      const label = stepFor(target.kind, s.level, C.outputAvailable(s.output, 'municipal')); if (!label) return;
+      let box = popup.querySelector('.popup-actions');
+      if (!box) { box = document.createElement('div'); box.className = 'popup-actions'; popup.append(box); }
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'popup-step'; button.textContent = label;
+      button.addEventListener('click', stepDown);
+      box.prepend(button);
+    }
+    function stepDown() { setLevel(s.level === 'regional' ? 'national' : 'municipal'); }
+    function setLevel(next) {
+      if (next === s.level) return;
+      push(); unpin();
+      s.level = next;
+      syncControls(); refresh();
     }
 
     // ---------- navigation ----------
     function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, transform, fit: fitted}; }
-    function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); }
+    function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
       Object.assign(s, {level: state.level, scheme: state.scheme, focus: state.focus, country: state.country, selected: state.selected});
-      unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding) : state.transform));
+      unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding, state.fit.align) : state.transform));
     }
-    function back() { const previous = s.history.pop(); if (previous) restore(previous); else resetView(); updateButtons(); }
-    function drillGroup(id) {
-      const row = s.byId.get(id); if (!row) return;
+    function back() { const previous = s.history.pop(); if (previous) restore(previous); updateButtons(); }
+    function goToGroup(id, how) {
+      const group = groupsById.get(id); if (!group) return;
       push(); unpin();
-      s.selected = {kind: 'group', id, name: row.name};
-      options.onSelect?.(id);
-      if (s.scheme === 'World') { s.level = 'national'; s.focus = null; }
-      else { s.level = 'national'; s.focus = {id, name: row.name, members: row.members}; }
-      syncControls();
-      refresh().then(() => flyTo(viewFor(boundsForIds(row.members) || WORLD)));
-    }
-    function drillCountry(id) {
-      if (!entities.has(id)) return;
-      push(); unpin();
-      s.selected = {kind: 'country', id, name: entities.get(id).name};
-      options.onSelect?.(id);
-      if (C.outputAvailable(s.output, 'municipal')) { s.level = 'municipal'; s.country = id; }
-      else { s.level = 'national'; status(C.output(s.output).label + ' is released for countries and regions, not municipalities.'); }
-      syncControls();
-      refresh().then(() => flyTo(viewFor(boundsForIds([id]) || WORLD)));
-    }
-    function chooseCountry(id) {
-      // From the Country / territory menu or Search: zoom and select, no drill.
-      if (!entities.has(id)) return;
-      push(); unpin();
-      s.selected = {kind: 'country', id, name: entities.get(id).name};
-      if (s.level === 'regional') { s.level = 'national'; s.focus = null; }
-      if (s.focus && !s.focus.members.includes(id)) s.focus = null;
-      if (s.level === 'municipal') s.country = id;
+      s.scheme = group.scheme;
+      setPlace(group.scheme === 'World' ? null : {kind: 'group', id, name: C.groupName(group)});
       options.onSelect?.(id);
       syncControls();
       refresh().then(() => {
-        flyTo(viewFor(boundsForIds([id]) || WORLD));
-        if (s.level === 'national') {
-          const row = s.byId.get(id), anchor = anchors.find(a => a.id === id);
-          if (row && anchor) setTimeout(() => { const p = d3.geoMercator().scale(camera().scale).translate([camera().tx, camera().ty])(anchor.location); pin({kind: 'country', id, name: row.name, row, stats: row.stats, location: anchor.location}, p[0], p[1]); }, 700);
-        }
+        const row = s.level === 'regional' ? s.byId.get(id) : null;
+        if (how !== 'trail' && row) pinDocked({kind: 'group', id, name: row.name, row, stats: row.stats});
+        flyTo(placeView());
       });
     }
-    function chooseGroup(id) {
-      const group = groupsById.get(id); if (!group) return;
+    function goToCountry(id, how) {
+      if (!entities.has(id)) return;
       push(); unpin();
-      s.level = 'regional'; s.scheme = group.scheme; s.focus = null; s.selected = {kind: 'group', id, name: C.groupName(group)};
+      setPlace({kind: 'country', id, name: entities.get(id).name});
       options.onSelect?.(id);
       syncControls();
-      refresh().then(() => { const row = s.byId.get(id); flyTo(viewFor(boundsForIds(row?.members || []) || WORLD)); });
+      refresh().then(() => {
+        const row = s.level === 'national' ? s.byId.get(id) : null;
+        if (how !== 'trail' && row) pinDocked({kind: 'country', id, name: row.name, row, stats: row.stats});
+        flyTo(placeView());
+      });
+    }
+    function goWorld() {
+      if (s.selected) push();
+      unpin(); setPlace(null); syncControls();
+      refresh().then(() => flyTo(worldView()));
     }
     async function chooseMunicipality(result) {
       push(); unpin();
-      s.level = 'municipal'; s.country = result.country; s.focus = null; s.selected = {kind: 'municipality', id: result.id, name: result.name, country: result.country};
+      s.level = 'municipal';
+      setPlace({kind: 'municipality', id: result.id, name: result.name, country: result.country});
       if (!C.outputAvailable(s.output, 'municipal')) { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; }
       options.onSelect?.(result.country);
       syncControls();
@@ -1060,32 +1130,40 @@
       if (row) setTimeout(() => {
         const position = s.tileset?.ids ? s.tileset.ids.indexOf(row.id) + 1 : 0;
         tiles?.setSelection(position); paintTiles(); drawMunicipalSymbols();
-        pin({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
+        pinAt({kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country: s.country, row, stats: row.stats}, width / 2, 40);
       }, 700);
     }
-    function resetView() { unpin(); flyTo(worldView()); }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true, selected: null});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true});
+      setPlace(null);
       syncControls(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
-    function fit() {
-      const ids = s.level === 'municipal' ? [s.country] : s.focus ? s.focus.members : s.selected?.kind === 'country' ? [s.selected.id] : s.selected?.kind === 'group' ? (s.byId.get(s.selected.id)?.members || []) : [];
-      flyTo(ids.length ? viewFor(s.level === 'municipal' && s.municipal?.bounds ? s.municipal.bounds : boundsForIds(ids) || WORLD) : worldView());
-    }
+    function fit() { flyTo(placeView()); }
     function zoomBy(f) { if (svg) { fitted = null; svg.transition().duration(250).call(zoom.scaleBy, f); } }
     function panBy(x, y) { if (svg) { fitted = null; svg.call(zoom.translateBy, x / transform.k, y / transform.k); } }
+    // The trail: World › the group (in the grouping chosen for Regions) ›
+    // the country › the municipality. Each step goes back to that place.
     function crumbs() {
       const nav = $('map-breadcrumb'); if (!nav) return;
-      const items = [{label: 'World', go: () => { s.history = []; Object.assign(s, {level: s.level === 'regional' ? 'regional' : 'national', focus: null, country: null}); unpin(); syncControls(); refresh().then(() => flyTo(worldView())); }}];
-      if (s.focus) items.push({label: s.focus.name, go: () => { unpin(); Object.assign(s, {level: 'national', country: null}); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds(s.focus.members) || WORLD))); }});
-      if (s.level === 'municipal' && s.country) items.push({label: entities.get(s.country)?.name || s.country, go: () => { unpin(); fit(); }});
-      if (s.level === 'municipal' && s.selected?.kind === 'municipality') items.push({label: s.selected.name});
+      const p = s.selected, country = s.country, items = [{label: 'World', go: goWorld}];
+      const group = p?.kind === 'group' ? (s.focus ? groupsById.get(p.id) : null) : country ? groupOf(country) : null;
+      if (group) items.push({label: C.groupName(group), go: () => goToGroup(group.id, 'trail')});
+      if (country) items.push({label: entities.get(country)?.name || country, go: () => goToCountry(country, 'trail')});
+      if (p?.kind === 'municipality') items.push({label: p.name});
       nav.replaceChildren(...items.flatMap((item, i) => {
         const el = document.createElement(item.go && i < items.length - 1 ? 'button' : 'span');
         el.textContent = item.label; if (el.tagName === 'BUTTON') { el.type = 'button'; el.addEventListener('click', item.go); } else el.setAttribute('aria-current', 'location');
         return i ? [Object.assign(document.createElement('span'), {className: 'crumb-sep', textContent: '›'}), el] : [el];
       }));
+    }
+    // At Municipalities with no country picked, the map asks for one.
+    function askForCountry() {
+      const el = $('map-prompt'), ask = s.level === 'municipal' && !s.country;
+      if (!el) return;
+      const text = s.focus ? 'Click a country in ' + s.focus.name + ' to see its municipalities' : 'Click a country to see its municipalities';
+      if (ask && el.textContent !== text) $('map-live').textContent = text + '.';
+      el.hidden = !ask; el.textContent = ask ? text : '';
     }
 
     // ---------- refresh ----------
@@ -1100,9 +1178,12 @@
       s.loading = true; chart.setAttribute('aria-busy', 'true'); status('Loading…');
       try {
         const metric = C.source(spec);
-        if (s.level === 'municipal') {
-          const country = s.country || options.getEntity?.() || 'IND';
-          s.country = entities.has(country) ? country : 'IND';
+        if (s.level === 'municipal' && !s.country) {
+          // No country picked yet: the countries stay pale and the map asks for one.
+          s.municipal = null; s.municipalRows = null; s.marks = []; s.tileset = {available: false}; tiles?.setTileset(null);
+          s.rows = []; s.byId = new Map(); s.countryRows = new Map(); s.scale = null;
+          status('');
+        } else if (s.level === 'municipal') {
           const [payload, tileset, extras] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country), municipalExtras(s.country, spec)]);
           if (revision !== s.revision) return;
           s.municipal = payload; s.tileset = tileset?.available && tileset.country === s.country ? tileset : {available: false};
@@ -1197,21 +1278,21 @@
       $('map-output').disabled = select.disabled;
     }
     function populatePlaces() {
-      const select = $('map-place'); select.replaceChildren(new Option('All countries / territories', ''));
+      const select = $('map-place'); select.replaceChildren(new Option('Whole world', ''));
       [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => select.append(new Option(e.name, e.id)));
     }
     function syncControls() {
-      $('map-resolution').value = s.level;
+      const detail = $('map-resolution');
+      detail.dataset.value = s.level;
+      detail.querySelectorAll('button[data-level]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.level === s.level)));
       $('map-grouping').value = s.scheme;
       $('map-grouping-control').hidden = s.level !== 'regional';
-      $('map-place-control').hidden = s.level === 'regional';
-      $('map-place').value = s.level === 'municipal' ? (s.country || '') : s.selected?.kind === 'country' ? s.selected.id : '';
-      $('map-place').options[0].disabled = s.level === 'municipal';
+      $('map-place').value = s.country || '';
       populateOutputs(); populateUnits();
-      const profile = $('map-profile-link'), pid = s.level === 'municipal' ? s.country : s.selected?.kind === 'country' || s.selected?.kind === 'group' ? s.selected.id : null;
+      const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
-      layersPanel();
+      layersPanel(); askForCountry();
       // Going into or out of the municipal level changes the frame's shape.
       if (shape() && svg) applySize();
     }
@@ -1272,7 +1353,7 @@
         const r = list[Number(button.dataset.i)];
         $('map-search-panel').hidden = true; $('map-tool-search').setAttribute('aria-expanded', 'false');
         if (cmp?.search(r)) return;
-        if (r.kind === 'country') chooseCountry(r.id); else if (r.kind === 'group') chooseGroup(r.id); else chooseMunicipality(r);
+        if (r.kind === 'country') goToCountry(r.id, 'menu'); else if (r.kind === 'group') goToGroup(r.id, 'menu'); else chooseMunicipality(r);
       }));
     }
     function search(q) {
@@ -1292,21 +1373,10 @@
 
     // ---------- wiring ----------
     function wire() {
-      $('map-resolution').addEventListener('change', () => {
-        push(); unpin();
-        const next = $('map-resolution').value;
-        if (next === 'municipal') { s.country = s.country || (s.selected?.kind === 'country' ? s.selected.id : null) || options.getEntity?.() || 'IND'; if (!entities.has(s.country)) s.country = 'IND'; s.selected = {kind: 'country', id: s.country, name: entities.get(s.country).name}; }
-        s.level = next; s.focus = null;
-        syncControls();
-        refresh().then(() => { if (next === 'municipal') flyTo(viewFor(boundsForIds([s.country]) || WORLD)); else if (next === 'regional') flyTo(worldView()); });
-      });
-      $('map-grouping').addEventListener('change', () => { s.scheme = $('map-grouping').value; s.selected = null; unpin(); refresh(); });
-      $('map-place').addEventListener('change', () => {
-        const id = $('map-place').value;
-        if (!id) { s.selected = null; unpin(); syncControls(); paint(); flyTo(worldView()); return; }
-        if (s.level === 'municipal') { push(); unpin(); s.country = id; s.selected = {kind: 'country', id, name: entities.get(id).name}; options.onSelect?.(id); syncControls(); refresh().then(() => flyTo(viewFor(boundsForIds([id]) || WORLD))); }
-        else chooseCountry(id);
-      });
+      $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
+      // A new grouping keeps a country place; a group of the old grouping is gone.
+      $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
+      $('map-place').addEventListener('change', () => { const id = $('map-place').value; if (id) goToCountry(id, 'menu'); else goWorld(); });
       $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); layersPanel(); refresh(); });
       $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); layersPanel(); refresh(); });
       $('map-reset-all').addEventListener('click', resetAll);
@@ -1315,7 +1385,7 @@
       $('map-zoom-out').addEventListener('click', () => zoomBy(.5));
       $('map-back').addEventListener('click', back);
       $('map-fit').addEventListener('click', fit);
-      $('map-reset').addEventListener('click', resetView);
+      $('map-reset').addEventListener('click', goWorld);
       $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
       $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
       $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
@@ -1354,11 +1424,11 @@
     // Opens a level for a comparison from a link, with the whole place in view.
     function goTo(level, scheme, country) {
       push(); unpin();
-      Object.assign(s, {level, focus: null, selected: null});
+      s.level = level;
       if (scheme) s.scheme = scheme;
-      if (level === 'municipal' && entities.has(country)) { s.country = country; s.selected = {kind: 'country', id: country, name: entities.get(country).name}; }
+      setPlace(level === 'municipal' && entities.has(country) ? {kind: 'country', id: country, name: entities.get(country).name} : null);
       syncControls();
-      return refresh().then(() => flyTo(level === 'municipal' ? viewFor(s.municipal?.bounds || boundsForIds([s.country]) || WORLD) : worldView(), true));
+      return refresh().then(() => flyTo(placeView(), true));
     }
     json('/static/assets/world_boundaries.geojson').then(data => {
       data.features = data.features.filter(f => f.properties?.iso_a3 !== NOT_DRAWN.iso);
@@ -1392,23 +1462,27 @@
     }
     return {
       resize: ensureSize,
-      // From the country profile: a country's municipalities, or a region's countries.
+      // From the country profile: a country's municipalities (its button asks
+      // for them), or a region.
       show(id) {
         ensureSize();
-        if (groupsById.has(id)) { chooseGroup(id); return; }
+        if (groupsById.has(id)) { goToGroup(id, 'menu'); return; }
         if (!entities.has(id)) return;
-        if (!C.outputAvailable(s.output, 'municipal')) { chooseCountry(id); return; }
+        if (!C.outputAvailable(s.output, 'municipal')) { goToCountry(id, 'menu'); return; }
         push(); unpin();
-        Object.assign(s, {level: 'municipal', country: id, focus: null, selected: {kind: 'country', id, name: entities.get(id).name}});
+        s.level = 'municipal'; setPlace({kind: 'country', id, name: entities.get(id).name});
         syncControls();
-        refresh().then(() => flyTo(viewFor(s.municipal?.bounds || boundsForIds([id]) || WORLD)));
+        refresh().then(() => flyTo(placeView()));
       },
-      select(id) { if (s.level === 'national' && entities.has(id)) { s.selected = {kind: 'country', id, name: entities.get(id).name}; paint(); syncControls(); } },
+      // A place chosen on another tab no longer moves or marks the map: it keeps
+      // its own place, so Municipalities never jumps to a country you looked
+      // at elsewhere (Ed, 5 Dec 2026).
+      select() {},
       state: () => ({...s}),
     };
   }
 
-  const api = {WORLD, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
+  const api = {WORLD, SCHEME_FIELDS, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
