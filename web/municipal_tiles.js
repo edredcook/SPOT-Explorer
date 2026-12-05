@@ -301,6 +301,21 @@
       // The country layer (its key, '' for the chosen country) and unit drawn
       // at a CSS pixel, the chosen country first; null if none.
       hitAt(px,py){for(const L of [main,...others.values()]){const unit=unitIn(L,px,py);if(unit)return {key:L.key,unit};}return null;},
+      // The part of a unit drawn on screen, from the squares loaded at the
+      // current zoom, as {x0,y0,x1,y1} in CSS pixels of the map; null if none.
+      unitBox(unit,key=''){
+        const L=key?others.get(key):main,current=L&&unit>0?view(L):null;if(!current)return null;
+        let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+        for(const t of current.list){
+          const entry=L.tiles.get(tileKey(t.z,t.wx,t.y));if(entry?.state!=='ready')continue;
+          const index=entry.index;let a=TILE,b=TILE,c=-1,d=-1;
+          for(let y=0,i=0;y<TILE;y++)for(let x=0;x<TILE;x++,i++)if(index[i]===unit){if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y;}
+          if(c<0)continue;
+          const rect=tileRect(current.camera,t.z,t.x,t.y),k=rect.size/TILE;
+          x0=Math.min(x0,rect.left+a*k);x1=Math.max(x1,rect.left+(c+1)*k);y0=Math.min(y0,rect.top+b*k);y1=Math.max(y1,rect.top+(d+1)*k);
+        }
+        return x1>x0?{x0,y0,x1,y1}:null;
+      },
       stats(){const count=map=>[...map.values()].reduce((sum,entry)=>{sum[entry.state||'queued']=(sum[entry.state||'queued']||0)+1;return sum;},{});const current=view(main);return {zoom:current?.z??null,fetchZoom:main.fetchZoom,needed:current?.list.length||0,inFlight,tiles:count(main.tiles),outlines:count(main.outlines),neighbours:Object.fromEntries([...others].map(([key,L])=>[key,count(L.tiles)]))};},
       destroy(){destroyed=true;for(const L of layers())reset(L);others.clear();if(frame!==null)cancelAnimationFrame(frame);frame=null;canvas.remove();},
     };
