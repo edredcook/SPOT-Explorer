@@ -570,6 +570,28 @@ class HomeTests(unittest.TestCase):
         response = client.get('/globe')
         self.assertIn('https://server.arcgisonline.com', response.headers.get('Content-Security-Policy', ''))
 
+    def test_globe_names_places_and_tags_the_highest(self):
+        # Ed (5 Dec 2026): place names everywhere on the globe, as on the Maps tab, with the highest places for the chosen
+        # output in another colour, and when zoomed in he wants to know which countries and cities he is looking at.
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        # names are on from the start and after Reset all choices
+        self.assertNotIn('labels: false', explore)
+        self.assertEqual(explore.count("labels: true"), 2)
+        self.assertIn('showNames();', explore)
+        # the top ten on the map's values have their names on a blue tag, and the key says what the tag means
+        self.assertIn("const TOP_N = 10, TOP_FILL = '#1f5fbf';", explore)
+        css = (ROOT / 'web' / 'globe.css').read_text(encoding='utf-8')
+        self.assertIn('.gx-key .legend-top-tag{flex:none;display:inline-block;background:#1f5fbf;', css)
+        self.assertIn("'The ' + top.ids.length + ' highest ' + top.kind", explore)
+        # zoomed in, countries whose label point is out of view are named on their land in view, from grid points that are
+        # not on a smoothed border of the globe's country grid
+        self.assertIn('api.inView(13, true)', explore)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        self.assertIn('inView(n, solid) {', core)
+        self.assertIn('if (same < 3) continue;', core)
+        html = APP.test_client().get('/globe').get_data(as_text=True)
+        self.assertIn('<b>Place names.</b>', html)
+
     def test_globe_starts_light(self):
         # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe
         # fills the view, and the cheaper Lambert lighting once the sea's shine has faded out (from 3x)
@@ -603,7 +625,7 @@ class HomeTests(unittest.TestCase):
         for page in ('globe.js', 'home-globe.js'):
             self.assertIn("outline: '/static/assets/globe/outline/'", (ROOT / 'web' / page).read_text(encoding='utf-8'), page)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
-        for name in ('function outlineTick(t)', 'inView(n)'):
+        for name in ('function outlineTick(t)', 'inView(n, solid)'):
             self.assertIn(name, core)
         self.assertIn('covers: coverOf(ts)', (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8'))
         # map units the 1:50m boundaries keep whole (Puntland and Somalia, Iraqi Kurdistan, mainland Netherlands, Norway,
