@@ -64,3 +64,60 @@ test('small outlines drop points closer than the gap but keep every shape closed
   assert.ok(thin.length < full.length / 2, `${thin.length} vs ${full.length}`);
   assert.equal((thin.match(/M/g) || []).length, (thin.match(/Z/g) || []).length);
 });
+
+// Countries in a group, by the entity field that names it (World Bank regions from the crosswalk).
+const wb = JSON.parse(fs.readFileSync(path.join(root, 'data/world_bank_regions.json'), 'utf8'));
+const wbName = Object.fromEntries(wb.regions.map(r => [r.code, r.name]));
+const membersOf = (field, name) => data.entities.filter(e => (field === 'wb_region' ? wbName[wb.countries[e.id]] : e[field]) === name).map(e => e.id);
+const groupFeatures = (field, name) => membersOf(field, name).flatMap(features);
+const BOX = [310, 141], WORLD_SCALE = d3.geoMercator().fitExtent([[6, 6], [BOX[0] - 6, BOX[1] - 6]], {type: 'MultiPoint', coordinates: [[-179.9, -57], [179.9, 72]]}).scale();
+
+test('a region card frames the region, not the world, and leaves far-off islands out', () => {
+  const ssa = compare.focus(groupFeatures('wb_region', 'Sub-Saharan Africa'), d3);
+  // The Prince Edward Islands (47°S) and Tristan da Cunha do not stretch the frame south of the Cape.
+  assert.ok(ssa.south > -36 && ssa.south < -34, `south ${ssa.south}`);
+  assert.ok(ssa.centre > 0 && ssa.centre < 40 && ssa.half < 45, `centre ${ssa.centre}, half ${ssa.half}`);
+  const view = compare.regionView(groupFeatures('wb_region', 'Sub-Saharan Africa'), d3, ...BOX);
+  assert.ok(view.zoomed && view.P.scale() > 2.2 * WORLD_SCALE, `zoom ${view.P.scale() / WORLD_SCALE}`);
+  // Western Africa, say, comes out bigger still.
+  assert.ok(compare.regionView(groupFeatures('intermediate_region', 'Western Africa'), d3, ...BOX).P.scale() > 6 * WORLD_SCALE);
+});
+
+test('a region across the date line stays in one piece, turned to its middle', () => {
+  const eap = compare.focus(groupFeatures('wb_region', 'East Asia & Pacific'), d3);
+  // From China and Mongolia to New Zealand and Fiji: centred in the western Pacific, not on 0°.
+  assert.ok(eap.centre > 110 && eap.centre < 160, `centre ${eap.centre}`);
+  assert.ok(eap.half < 70, `half ${eap.half}`);
+  assert.ok(eap.south > -50 && eap.north < 56, `${eap.south} to ${eap.north}`);
+  const view = compare.regionView(groupFeatures('wb_region', 'East Asia & Pacific'), d3, ...BOX);
+  assert.ok(view.zoomed && view.P.scale() > 1.3 * WORLD_SCALE, `zoom ${view.P.scale() / WORLD_SCALE}`);
+  // Japan and New Zealand are both in the frame, on the same side of the date line.
+  for (const id of ['JPN', 'NZL']) {
+    const [x, y] = view.P(d3.geoCentroid(compare.mainland(features(id), d3)));
+    assert.ok(x > 0 && x < BOX[0] && y > 0 && y < BOX[1], `${id} at ${x}, ${y}`);
+  }
+});
+
+test('a group spread round the world shows the whole world, and island regions get dots', () => {
+  assert.equal(compare.regionView(groupFeatures('income', 'HIC'), d3, ...BOX).zoomed, false);
+  const polynesia = groupFeatures('subregion', 'Polynesia'), view = compare.regionView(polynesia, d3, ...BOX);
+  assert.ok(view.zoomed);
+  assert.ok(compare.isles(polynesia, d3, view.P, ...BOX).length >= 5, 'a dot for each small island group');
+  // Regions with land to see get no dots.
+  const africa = groupFeatures('wb_region', 'Sub-Saharan Africa');
+  assert.deepEqual(compare.isles(africa, d3, compare.regionView(africa, d3, ...BOX).P, ...BOX), []);
+});
+
+test('the context panel reads people and dollars as words', () => {
+  assert.equal(compare.count(1.15e9), '1.15 billion');
+  assert.equal(compare.count(253_727.5), '254 thousand');
+  assert.equal(compare.count(undefined), 'Unavailable');
+  assert.equal(compare.usd(2_724_001_478_305), 'US$2.72 trillion');
+  assert.equal(compare.usd(14_996_414_166_715), 'US$15 trillion');
+  assert.equal(compare.usd(598_586_817_817), 'US$599 billion');
+  assert.equal(compare.usd(7_734_497_456), 'US$7.73 billion');
+  assert.equal(compare.usd(40_815.13), 'US$40,800');
+  assert.equal(compare.usd(1_642.4), 'US$1,640');
+  assert.equal(compare.usd(252.7), 'US$253');
+  assert.equal(compare.usd(null), 'Unavailable');
+});
