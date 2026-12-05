@@ -331,7 +331,7 @@ function mount(o) {
   const byId = new Map(cols.map(c => [c.r.id, c]));
   const v3 = new T.Vector3(), v4 = new T.Vector3();
   // every 0.25 degree cell of each country's land, and the cells on its coast with the direction out to sea
-  const GW = 1440, GH = 720, MG = idGrid(o.geo);
+  const GW = 1440, GH = 720, MG = idGrid(o.geo), NEAR4 = [[0.26, 0], [-0.26, 0], [0, 0.26], [0, -0.26]];
   {
     const M = MG, want = new Map(), d = M.d, v = k => d[k * 4] + d[k * 4 + 1] * 256, N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     cols.forEach(c => { c.land = []; c.coast = []; const own = M.idx.get(c.r.id); if ((c.r.deb >= DEB_MIN || c.r.burn >= FIRE_MIN) && own) want.set(own, c); });
@@ -1325,15 +1325,18 @@ function mount(o) {
     // canvas px of a place, or null on the far side
     toScreen: projLL,
     // countries under the view, by the coarse outline: an n x n grid of screen points (default 7) -> [{id, n (points), d (px from the
-    // middle)}], nearest the middle first. Unlike a country's label point, this finds big countries whose middle is off screen
-    inView(n) {
+    // middle), pts (the points, canvas px)}], nearest the middle first. Unlike a country's label point, this finds big countries
+    // whose middle is off screen. solid: only points whose grid square matches at least three of its four neighbours, since the
+    // grid's smoothed edges give the squares along a border a blend of two countries' numbers, which can be a third country's
+    inView(n, solid) {
       n = n || 7; spin.updateMatrixWorld(true); camera.updateMatrixWorld();
       const out = new Map();
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = W * (i + 0.5) / n, y = H * (j + 0.5) / n, h = hitLL(x, y); if (!h) continue;
         const k = MG.at(h.lon, h.lat), f = k && o.geo.features[k - 1], id = f && f.properties.id; if (!id) continue;
+        if (solid) { let same = 0; for (const [a, b] of NEAR4) if (MG.at(h.lon + a, Math.max(-90, Math.min(90, h.lat + b))) === k) same++; if (same < 3) continue; }
         const d = Math.hypot(x - W / 2, y - H / 2), e = out.get(id);
-        if (e) { e.n++; e.d = Math.min(e.d, d); } else out.set(id, {id, n: 1, d});
+        if (e) { e.n++; e.d = Math.min(e.d, d); e.pts.push([x, y]); } else out.set(id, {id, n: 1, d, pts: [[x, y]]});
       }
       return [...out.values()].sort((a, b) => a.d - b.d);
     }

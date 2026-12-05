@@ -684,7 +684,8 @@ html = rep(html, """<div class="intro"><h1>Plastic waste on the globe</h1><p cla
 html = rep(html, """<p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p>""",
            """<p style="font-size:14px;color:var(--mist);margin-top:6px">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p>""")
 html = rep(html, """        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Reset view. Arrow keys and + and &minus; work too.</li>
-""", """        <li><b>Like the Maps tab.</b> Output and Unit say what the colours show, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Go to, Search (the magnifying glass) or the trail above the globe. Layers (the stacked squares) switch to circles, pies or the two-variable map, and add the street base map and place names. Compare places puts up to six side by side.</li>
+""", """        <li><b>Like the Maps tab.</b> Output and Unit say what the colours show, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Go to, Search (the magnifying glass) or the trail above the globe. Layers (the stacked squares) switch to circles, pies or the two-variable map, add the street base map, or turn the place names off. Compare places puts up to six side by side.</li>
+        <li><b>Place names.</b> Countries, cities and towns are named as on the Maps tab, with more as you zoom in, and zoomed in each country in view keeps its name. The ten highest places for what the colours show have their names on a blue tag: countries at Countries, or the chosen country's municipalities at Municipalities.</li>
         <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Whole world. Arrow keys and + and &minus; work too.</li>
 """)
 html = rep(html, cut(html, '        <li><b>Municipalities.</b>', '</li>\n'), "        <li><b>Municipalities.</b> Choose Municipalities under Detail, then click a country: its municipalities appear with their borders, coloured as on the municipal maps. Click one for its figures, or find it with Search.</li>\n")
@@ -765,6 +766,9 @@ css += r"""/* ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the glob
 .gx-key .map-attribution:empty{display:none}
 .gx-head,.gx-key,.atlas .map-popup,.gstage .map-popover,.gstage .map-prompt{color:var(--ink)}
 .atlas.has-names .glab:not(.sel){display:none}
+/* the key's sample of the blue tag on the highest places' names (globe-explore.js TOP_FILL) */
+.gx-key .legend-top{gap:6px}
+.gx-key .legend-top-tag{flex:none;display:inline-block;background:#1f5fbf;color:#fff;border-radius:9px;padding:1px 7px;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1.4}
 /* Pause and the zoom readout sit bottom right, beside the key; what faces you sits just above the key (the globe keeps
    clear of it: globe-explore.js box()) */
 .gtool .btns{flex-direction:column;align-items:flex-end;gap:6px}
