@@ -144,7 +144,7 @@ textarea{width:100%;resize:vertical}
    country levels the map takes the world view's shape (map.js shape()), so no
    empty ocean is left under South America; at the municipal level it fills
    the space, as a country can be tall. */
-.map-stage{position:relative;flex:1;min-height:200px;overflow:hidden;background:#c9d9e6;border-radius:6px;border:1px solid #b6c6d4;margin-top:6px;display:flex;flex-direction:column}
+.map-stage{position:relative;isolation:isolate;flex:1;min-height:200px;overflow:hidden;background:#c9d9e6;border-radius:6px;border:1px solid #b6c6d4;margin-top:6px;display:flex;flex-direction:column}
 .map-stage.is-world-shaped{flex:0 1 auto}
 .world-map-chart{position:relative;flex:1 1 auto;min-height:200px;overflow:hidden}
 .map-stage.is-world-shaped .world-map-chart{flex:0 1 auto;height:var(--world-height,auto)}
@@ -154,7 +154,16 @@ textarea{width:100%;resize:vertical}
 .world-map-svg.map-pointer{cursor:pointer}
 .map-basemap{pointer-events:none;overflow:hidden}
 .map-basemap img{position:absolute;max-width:none;user-select:none}
-.has-basemap .map-country{fill-opacity:.78}
+/* Base looks (map.js LOOKS). Street and Satellite lie under the colours,
+   which let them show through by the Colour strength setting. Relief lies
+   over the colours and the sea, blended with soft-light so mid-grey changes
+   nothing (Relief strength fades it), under lakes, rivers and outlines. The
+   stage isolates the blend. */
+.has-basemap .map-country{fill-opacity:var(--map-colour,.78)}
+.has-basemap .map-tiles-host canvas{opacity:var(--map-colour,.78)}
+.map-relief{pointer-events:none}
+.map-relief canvas{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light;opacity:var(--map-relief,.85)}
+.world-map-chart[data-look=satellite] .map-lakes{fill:#1d3f5e;stroke:rgba(255,255,255,.4)}
 .map-labels{z-index:3}
 .map-labels canvas{position:absolute;inset:0;width:100%;height:100%}
 .map-tiles-host{pointer-events:none}
@@ -203,6 +212,15 @@ textarea{width:100%;resize:vertical}
 .map-layers-panel input[type=radio],.map-layers-panel input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--ink)}
 .map-layers-panel .is-disabled{color:#9aa1a8}
 .layers-note{font-size:11px;color:var(--muted)}
+.layers-looks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.map-layers-panel .layers-look{gap:6px;padding:5px 6px;border:1px solid var(--line);border-radius:7px;cursor:pointer}
+.map-layers-panel .layers-look:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.map-layers-panel .layers-look:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:1px}
+.look-swatch{flex:none;width:26px;height:20px;border-radius:4px;border:1px solid rgba(0,0,0,.18)}
+.look-plain{background:linear-gradient(135deg,#c9d9e6 0 38%,#4bafa9 38% 70%,#a4d7cb 70%)}
+.look-relief{background:radial-gradient(circle at 70% 70%,rgba(0,0,0,.38),transparent 55%),radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),transparent 50%),linear-gradient(135deg,#c9d9e6 0 30%,#4bafa9 30%)}
+.look-street{background:linear-gradient(28deg,transparent 46%,#fff 46% 54%,transparent 54%),linear-gradient(118deg,transparent 47%,#fff 47% 53%,transparent 53%),#dcdcd8}
+.look-satellite{background:radial-gradient(circle at 70% 35%,#8a7d55,transparent 45%),linear-gradient(135deg,#123456 0 34%,#3f5f2e 34%)}
 .layers-size{flex-direction:column;align-items:stretch!important;font-size:12px!important}
 .layers-size input{min-height:0;padding:0;border:0;accent-color:var(--ink)}
 .map-popup{position:absolute;z-index:8;width:280px;max-width:calc(100% - 16px);pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:11px 13px;font-size:12px}

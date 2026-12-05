@@ -18,6 +18,22 @@
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Released as debris or open burned (pies)', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
+  // Base looks, as on the globe (Ed, 5 Dec 2026). None needs a key. Street and
+  // Satellite are Esri raster tiles under the colours, which let them show
+  // through (colour is the default Colour strength; under is the base's usual
+  // shade, for choosing how to write names). Esri asks for "Powered by Esri"
+  // and each service's sources (its copyrightText) on the map. These legacy
+  // services are due to retire in December 2029. Relief is shaded in the page
+  // from free elevation tiles (relief.js) and laid over the colours; its
+  // colour is the default Relief strength.
+  const LOOKS = {
+    plain: {label: 'Plain'},
+    relief: {label: 'Relief', colour: .85},
+    street: {label: 'Street', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/', max: 16, colour: .78, under: 233,
+      sources: 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community'},
+    satellite: {label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/', max: 19, colour: .62, under: 72,
+      sources: 'Esri, Vantor, Earthstar Geographics, and the GIS User Community'},
+  };
   // Municipal tiles under circles and pies: a quiet base, grey where no value.
   const MUNICIPAL_BASE = [230, 233, 228], MUNICIPAL_MISSING = [205, 208, 204];
 
@@ -257,7 +273,7 @@
     // The model year goes by the title; the release version is in the page footer.
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true,
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
@@ -269,7 +285,7 @@
     // Over the countries and the municipal squares: lakes and rivers, then the
     // hovered or chosen outlines, then circles and pies.
     let overlay = null, overlayRoot = null, waterLayer = null, outlineLayer = null;
-    let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
+    let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, reliefHost = null, relief = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
     // Compare places (mapcompare.js), once the map is built.
     let cmp = null;
 
@@ -448,6 +464,10 @@
       waterLayer = overlayRoot.append('g').attr('class', 'map-water');
       outlineLayer = overlayRoot.append('g').attr('class', 'map-outlines');
       symbolLayer = overlayRoot.append('g').attr('class', 'map-symbols');
+      // Relief lies over the colours and the sea, under lakes, rivers and outlines.
+      reliefHost = document.createElement('div'); reliefHost.className = 'map-relief'; reliefHost.setAttribute('aria-hidden', 'true');
+      overlay.node().before(reliefHost);
+      relief = window.SPOTRelief?.create({container: reliefHost, view: () => base && width ? {camera: camera(), width, height} : null}) || null;
       // Municipal circles and pies: a canvas above the tiles and the country
       // layer, below place names. Pointer events pass through to the SVG.
       symbolHost = document.createElement('div'); symbolHost.className = 'map-symbols-host'; symbolHost.setAttribute('aria-hidden', 'true');
@@ -505,34 +525,55 @@
       return {camera: camera(), width, height, bounds: s.municipal?.bounds || s.tileset?.bounds};
     }
 
-    // Optional street base map: Esri Light Gray Canvas raster tiles, which need no API key.
-    // Esri asks for "Powered by Esri" plus the service's data sources (its copyrightText) on the map.
-    // This legacy service has data to zoom 16 and is due to retire in December 2029.
-    const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/', BASEMAP_MAX_ZOOM = 16;
-    const BASEMAP_SOURCES = 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
+    // Street and Satellite: Esri raster tiles under the map. Tiles of the last
+    // zoom stay under the new ones until those have loaded, so zooming never
+    // flashes the sea through, and a zoom or a flight asks for tiles only once
+    // it rests on a level, not at every level it passes through.
     const basemapTiles = new Map();
+    let basemapFrame = null, basemapZoom = null, basemapSince = 0, basemapTimer = null;
+    const redrawBasemap = () => { if (basemapFrame === null) basemapFrame = requestAnimationFrame(() => { basemapFrame = null; drawBasemap(); }); };
+    const lookNow = () => LOOKS[s.look] || LOOKS.plain;
+    const colourStrength = () => s.colour ?? lookNow().colour ?? 1;
     function drawBasemap() {
+      const look = lookNow(), raster = !!look.url;
       if (basemapHost) {
-        basemapHost.hidden = !s.basemap;
-        const cam = camera(), world = cam.scale * TAU, z = Math.max(0, Math.min(BASEMAP_MAX_ZOOM, Math.round(Math.log2(world / 256)))), n = 2 ** z, size = world / n;
-        const left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale, wanted = new Set();
-        if (s.basemap) {
+        basemapHost.hidden = !raster;
+        const cam = camera(), world = cam.scale * TAU, left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale, wanted = new Set();
+        const place = t => { const size = world / 2 ** t.z; t.img.style.cssText = `left:${left + t.x * size}px;top:${top + t.y * size}px;width:${size + .5}px;height:${size + .5}px`; };
+        const z = raster ? Math.max(0, Math.min(look.max, Math.round(Math.log2(world / 256)))) : null, now = performance.now();
+        if (z !== basemapZoom) { basemapZoom = z; basemapSince = now; clearTimeout(basemapTimer); if (raster) basemapTimer = setTimeout(redrawBasemap, 170); }
+        const settled = now - basemapSince > 150 || ![...basemapTiles.keys()].some(key => key.startsWith(s.look + '/'));
+        if (raster && settled) {
+          const n = 2 ** z, size = world / n;
           const x0 = Math.floor((0 - left) / size), x1 = Math.floor((width - left) / size), y0 = Math.max(0, Math.floor((0 - top) / size)), y1 = Math.min(n - 1, Math.floor((height - top) / size));
           for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-            const wx = ((x % n) + n) % n, key = z + '/' + x + '/' + y;
+            const wx = ((x % n) + n) % n, key = s.look + '/' + z + '/' + x + '/' + y;
             wanted.add(key);
-            let img = basemapTiles.get(key);
-            if (!img) {
-              img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
-              img.src = BASEMAP_URL + z + '/' + y + '/' + wx;
-              basemapTiles.set(key, img); basemapHost.append(img);
+            let tile = basemapTiles.get(key);
+            if (!tile) {
+              const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+              tile = {img, z, x, y, done: false};
+              img.onload = img.onerror = () => { tile.done = true; redrawBasemap(); };
+              img.src = look.url + z + '/' + y + '/' + wx;
+              basemapTiles.set(key, tile); basemapHost.append(img);
             }
-            img.style.cssText = `left:${left + x * size}px;top:${top + y * size}px;width:${size + .5}px;height:${size + .5}px`;
+            place(tile);
           }
         }
-        for (const [key, img] of basemapTiles) if (!wanted.has(key)) { img.remove(); basemapTiles.delete(key); }
+        const waiting = !settled || [...wanted].some(key => !basemapTiles.get(key).done);
+        for (const [key, tile] of basemapTiles) {
+          if (wanted.has(key)) continue;
+          const sameLook = key.startsWith(s.look + '/'), size = world / 2 ** tile.z, x = left + tile.x * size, y = top + tile.y * size;
+          if (raster && waiting && sameLook && tile.done && x < width && y < height && x + size > 0 && y + size > 0) place(tile);
+          else { tile.img.remove(); basemapTiles.delete(key); }
+        }
       }
-      chart.classList.toggle('has-basemap', s.basemap);
+      chart.classList.toggle('has-basemap', raster);
+      chart.dataset.look = s.look;
+      chart.style.setProperty('--map-colour', String(colourStrength()));
+      chart.style.setProperty('--map-relief', String(s.look === 'relief' ? colourStrength() : 1));
+      relief?.show(s.look === 'relief');
+      relief?.update();
       drawLabels();
     }
 
@@ -585,14 +626,14 @@
     function toneAt(key, x, y, area) {
       if (tones.has(key)) return tones.get(key);
       let rgb = null, known = true;
-      const unit = municipalAt(x, y);
-      if (unit && tileColour) rgb = tileColour(unit.row);
+      const unit = municipalAt(x, y), look = lookNow(), o = look.url ? colourStrength() : 1, under = look.under ?? 214;
+      if (unit && tileColour) { rgb = tileColour(unit.row); if (rgb && o < 1) rgb = rgb.map(v => v * o + under * (1 - o)); }
       else {
         const el = document.elementFromPoint(area.left + x, area.top + y);
         if (!el || !chart.contains(el)) known = false;
         else if (el.classList?.contains('map-country')) {
-          const style = getComputedStyle(el), c = d3.rgb(style.fill), o = Number(style.fillOpacity);
-          if (c && Number.isFinite(c.r) && o > 0) { const under = s.basemap ? 233 : 214; rgb = [c.r, c.g, c.b].map(v => v * o + under * (1 - o)); }
+          const style = getComputedStyle(el), c = d3.rgb(style.fill), fo = Number(style.fillOpacity);
+          if (c && Number.isFinite(c.r) && fo > 0) rgb = [c.r, c.g, c.b].map(v => v * fo + under * (1 - fo));
         }
       }
       const tone = rgb && luminance(...rgb) < .225 ? 'dark' : 'light';
@@ -1252,9 +1293,9 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: false, water: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'plain', colour: null, labels: false, water: true});
       setPlace(null);
-      syncControls(); drawWater(); refresh().then(() => flyTo(worldView()));
+      syncControls(); attribution(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
     function fit() { flyTo(placeView()); }
     function zoomBy(f) { if (svg) { fitted = null; svg.transition().duration(250).call(zoom.scaleBy, f); } }
@@ -1426,26 +1467,36 @@
       panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
         `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
         (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
-        '</fieldset><fieldset><legend>Background</legend>' +
-        `<label><input type="checkbox" id="map-basemap-toggle" ${s.basemap ? 'checked' : ''}> Street base map</label>` +
+        '</fieldset><fieldset><legend>Base map</legend><div class="layers-looks">' +
+        Object.entries(LOOKS).map(([key, look]) => `<label class="layers-look"><input type="radio" name="map-look" value="${key}" ${s.look === key ? 'checked' : ''}><span class="look-swatch look-${key}" aria-hidden="true"></span> ${esc(look.label)}</label>`).join('') + '</div>' +
+        (s.look !== 'plain' ? `<label class="layers-size">${s.look === 'relief' ? 'Relief strength' : 'Colour strength'} <input type="range" id="map-colour" min=".3" max="1" step=".05" value="${colourStrength()}" aria-valuetext="${Math.round(colourStrength() * 100)}%"></label>` : '') +
+        '</fieldset><fieldset><legend>Also show</legend>' +
         `<label><input type="checkbox" id="map-labels-toggle" ${s.labels ? 'checked' : ''}> Place names</label>` +
         `<label><input type="checkbox" id="map-water-toggle" ${s.water ? 'checked' : ''}> Lakes and rivers</label>` +
-        '<p class="layers-note">Base map powered by Esri. Sources: ' + esc(BASEMAP_SOURCES) + '. Place names from Natural Earth and the municipal data. Lakes and rivers from Natural Earth.</p></fieldset>' +
+        `<p class="layers-note">${lookNote()} Place names from Natural Earth and the municipal data. Lakes and rivers from Natural Earth.</p></fieldset>` +
         (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
       panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      panel.querySelector('#map-basemap-toggle').addEventListener('change', e => { s.basemap = e.target.checked; drawBasemap(); attribution(); refit(); });
+      panel.querySelectorAll('input[name="map-look"]').forEach(input => input.addEventListener('change', () => { s.look = input.value; s.colour = null; tones.clear(); drawBasemap(); attribution(); layersPanel(); panel.querySelector(`input[value="${s.look}"]`)?.focus(); refit(); }));
+      panel.querySelector('#map-colour')?.addEventListener('input', e => { s.colour = Number(e.target.value); e.target.setAttribute('aria-valuetext', Math.round(s.colour * 100) + '%'); tones.clear(); drawBasemap(); });
       panel.querySelector('#map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
       panel.querySelector('#map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
       panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
+    // What the chosen look shows and where it comes from, for the Layers panel.
+    function lookNote() {
+      const look = lookNow();
+      if (look.url) return `${look.label} base map powered by Esri. Sources: ${esc(look.sources)}.`;
+      if (s.look === 'relief') return 'Relief shaded from Terrain Tiles on AWS (Mapzen), from USGS, NOAA, Copernicus and other elevation data.';
+      return '';
+    }
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
-      if (s.basemap) {
-        const esri = document.createElement('a'); esri.href = 'https://www.esri.com'; esri.target = '_blank'; esri.rel = 'noopener'; esri.textContent = 'Esri';
-        el.append('Powered by ', esri, ' · Sources: ' + BASEMAP_SOURCES);
-      }
-      if (s.labels) el.append((s.basemap ? ' · ' : '') + 'Place names: Natural Earth');
+      const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+      const look = lookNow();
+      if (look.url) el.append('Powered by ', link('https://www.esri.com', 'Esri'), (s.look === 'satellite' ? ' · Source: ' : ' · Sources: ') + look.sources);
+      else if (s.look === 'relief') el.append('Relief: ', link(window.SPOTRelief?.ATTRIBUTION || 'https://registry.opendata.aws/terrain-tiles', 'Terrain Tiles'), ' (Mapzen; USGS, NOAA, Copernicus and others)');
+      if (s.labels) el.append((el.childNodes.length ? ' · ' : '') + 'Place names: Natural Earth');
     }
     function togglePanel(button, panel) {
       const open = panel.hidden;

@@ -32,7 +32,10 @@
         q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.INTERMEDIATE ? window.SPOTCatalog.INTERMEDIATE_NOTE : '',
         (q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'Country boundaries, lakes and rivers' : 'Country boundaries') +
           ': Natural Earth' + (q('#map-resolution')?.dataset.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
-      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray',
+      // Base maps and relief stay out of saved pictures (another site's tiles
+      // cannot be read back), so the colours are saved at full strength.
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief',
+      prepare: async () => { const chart = q('#world-map-chart'), had = chart?.classList.contains('has-basemap'); chart?.classList.remove('has-basemap'); return async () => { if (had) chart.classList.add('has-basemap'); }; },
       csv: mapCSV,
     },
     // The Maps tab's comparison grid (mapcompare.js): its own bar, cards only.
