@@ -242,6 +242,9 @@
     function valuesURL(level, metric) {
       const params = new URLSearchParams({level, family: metric.family, metric: metric.id});
       if (level === 'regional') params.set('scheme', s.scheme);
+      // The UN has intermediate regions only in Africa and the Americas:
+      // elsewhere countries take their subregion, so each is drawn once.
+      if (level === 'regional' && s.scheme === C.INTERMEDIATE) params.set('fill', 'subregion');
       return '/api/values?' + params;
     }
     function load(level, metric) {
@@ -886,6 +889,7 @@
       const parts = [];
       if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
       if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
+      if (s.level === 'regional' && s.scheme === C.INTERMEDIATE) parts.push(C.INTERMEDIATE_NOTE);
       if (s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
       if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
       return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
@@ -922,6 +926,7 @@
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
         '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
         (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
+        (kind === 'group' && target.row?.scheme && target.row.scheme !== s.scheme ? '<p class="popup-context">' + esc(target.row.scheme === 'UN Subregion' ? 'UN subregion: the UN has no intermediate regions here' : target.row.scheme) + '</p>' : '') +
         body + (hint ? '<p class="popup-hint">' + esc(hint) + '</p>' : '') + actions;
     }
     function placePopup(x, y) {
@@ -1058,6 +1063,11 @@
     // a country or a municipality. s.focus (a group's countries) and s.country
     // (whose municipalities show) follow from the place. At Municipalities
     // with no country, the countries stay pale and the map asks for one.
+    // The UN has intermediate regions only in some subregions; a subregion
+    // with countries outside them is drawn whole on that map (site_api.intermediate_cover).
+    function fillsIntermediate(group) {
+      return group.scheme === 'UN Subregion' && [...entities.values()].some(e => e.subregion === group.name && e.intermediate_region === 'NA');
+    }
     function membersOf(group) {
       const row = s.level === 'regional' ? s.byId.get(group.id) : null, field = SCHEME_FIELDS[group.scheme];
       if (row?.members) return row.members;
@@ -1118,13 +1128,19 @@
     function goToGroup(id, how) {
       const group = groupsById.get(id); if (!group) return;
       push(); unpin();
-      s.scheme = group.scheme;
+      // A subregion drawn on the map of intermediate regions keeps that grouping.
+      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) s.scheme = group.scheme;
       setPlace(group.scheme === 'World' ? null : {kind: 'group', id, name: C.groupName(group)});
       options.onSelect?.(id);
       syncControls();
       refresh().then(() => {
-        const row = s.level === 'regional' ? s.byId.get(id) : null;
-        if (how !== 'trail' && row) pinDocked({kind: 'group', id, name: row.name, row, stats: row.stats});
+        let row = s.level === 'regional' ? s.byId.get(id) : null;
+        // The Channel Islands are drawn within Northern Europe, which holds them.
+        if (s.level === 'regional' && !row) {
+          row = s.rows.find(r => r.contains?.includes(id));
+          if (row) { setPlace({kind: 'group', id: row.id, name: row.name}); syncControls(); paint(); crumbs(); }
+        }
+        if (how !== 'trail' && row) pinDocked({kind: 'group', id: row.id, name: row.name, row, stats: row.stats});
         flyTo(placeView());
       });
     }

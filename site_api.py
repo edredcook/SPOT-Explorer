@@ -37,6 +37,39 @@ def _released(source, calculated=False):
     return values
 
 
+INTERMEDIATE = 'UN Intermediate region'
+
+
+def intermediate_cover(entities, groups):
+    """Released UN groups that cover the world once, for a map of intermediate regions.
+
+    The UN defines intermediate regions only for some subregions (Sub-Saharan
+    Africa and Latin America and the Caribbean, plus the Channel Islands in
+    Northern Europe). The release puts every other country in one 'NA'
+    intermediate region, which is not a region. Here a subregion is split into
+    its intermediate regions only where they hold all its countries; any other
+    subregion is one area, and an intermediate region inside it (the Channel
+    Islands) is listed under ``contains`` rather than drawn, as the subregion's
+    released values already include it. Every country is in exactly one row, so
+    the rows add up to the world. Returns ``(group_id, members, contains)``.
+    """
+    by_name = {(g['scheme'], g['name']): key for key, g in groups.items()}
+    subregions = {}
+    for entity in entities.values():
+        subregions.setdefault(entity['subregion'], []).append(entity)
+    cover = []
+    for subregion, members in subregions.items():
+        names = {e['intermediate_region'] for e in members}
+        if 'NA' not in names:
+            for name in sorted(names):
+                cover.append((by_name[(INTERMEDIATE, name)],
+                              [e['id'] for e in members if e['intermediate_region'] == name], []))
+        else:
+            contains = [by_name[(INTERMEDIATE, name)] for name in sorted(names - {'NA'})]
+            cover.append((by_name[('UN Subregion', subregion)], [e['id'] for e in members], contains))
+    return sorted(cover, key=lambda row: row[0])
+
+
 def register_site(app, bundle):
     entities = {row['id']: row for row in bundle['entities']}
     groups = {row['id']: row for row in bundle.get('groups', [])}
@@ -65,17 +98,34 @@ def register_site(app, bundle):
 
     @app.get('/api/values')
     def released_values():
-        """All released statistics of one metric for every country or group."""
-        only({'level', 'scheme', 'family', 'metric'})
+        """All released statistics of one metric for every country or group.
+
+        ``fill=subregion`` (UN intermediate regions only) gives the map's
+        version: countries with no intermediate region take their subregion,
+        so each country is in one row and the rows add up to the world.
+        """
+        only({'level', 'scheme', 'family', 'metric', 'fill'})
         level = request.args.get('level', 'national')
         family = request.args.get('family', 'outputs')
         metric = request.args.get('metric', 'plas_em')
+        fill = request.args.get('fill')
         if level not in ('national', 'regional'):
             raise Invalid('Select national or regional values.')
         if family not in FAMILIES or (family, metric) not in metrics:
             raise Invalid('Select a released metric.')
         rows = []
+
+        def group_row(key, members, **extra):
+            group = groups[key]
+            calculated = bool(group.get('calculated'))
+            return {'id': key, 'name': group['name'], 'scheme': group['scheme'],
+                    'population': group.get('population'), 'rural_share': group.get('rural_share'),
+                    'members': members, 'calculated': calculated, **extra,
+                    'v': _released(bundle['aggregated'][key][family][metric], calculated)}
+
         if level == 'national':
+            if fill is not None:
+                raise Invalid('fill applies to regional values only.')
             for key, entity in entities.items():
                 rows.append({**{f: entity.get(f) for f in ENTITY_FIELDS},
                              'v': _released(bundle['national'][key][family][metric])})
@@ -84,16 +134,18 @@ def register_site(app, bundle):
             scheme = request.args.get('scheme', 'UN Region')
             if scheme not in SCHEMES:
                 raise Invalid('Select a published regional grouping.')
-            for key, group in groups.items():
-                if group['scheme'] != scheme:
-                    continue
-                calculated = bool(group.get('calculated'))
-                rows.append({'id': key, 'name': group['name'], 'scheme': scheme,
-                             'population': group.get('population'), 'rural_share': group.get('rural_share'),
-                             'members': members_of(scheme, group), 'calculated': calculated,
-                             'v': _released(bundle['aggregated'][key][family][metric], calculated)})
+            if fill is not None and (fill != 'subregion' or scheme != INTERMEDIATE):
+                raise Invalid('fill=subregion applies to UN intermediate regions only.')
+            if fill:
+                for key, members, contains in intermediate_cover(entities, groups):
+                    rows.append(group_row(key, members, **({'contains': contains} if contains else {})))
+            else:
+                for key, group in groups.items():
+                    if group['scheme'] == scheme:
+                        rows.append(group_row(key, members_of(scheme, group)))
         return jsonify(release=release, level=level, scheme=scheme, metric=metrics[(family, metric)],
-                       statistics=[short for _, short in STAT_KEYS], rows=rows)
+                       statistics=[short for _, short in STAT_KEYS], rows=rows,
+                       **({'fill': fill} if fill else {}))
 
     def search_index():
         with search_lock:
