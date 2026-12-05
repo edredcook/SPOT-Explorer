@@ -20,7 +20,7 @@ from shapely.geometry.base import BaseGeometry
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from municipal_geometry import (GeoStore, MISSING_COLOUR, RAMP, colour,
+from municipal_geometry import (GeoStore, MISSING_COLOUR, RAMP, area_km2, colour,
                                  circular_bounds, paint_tolerance, palette_for,
                                  project, project_ring, SELECTION_FILL, SELECTION_ORANGE)
 from scripts.prepare_municipal_geometry import (cache_path, copy_ready, digest_file,
@@ -55,6 +55,20 @@ class MunicipalGeometry(unittest.TestCase):
             connection.commit()
         prepare(self.source, self.registry, self.output, tolerance=0, verify_release=False)
         self.store = GeoStore(self.output)
+
+    def test_areas_are_measured_on_the_ellipsoid_with_holes_and_the_dateline(self):
+        # The WGS84 surface is 510,065,621.7 km²; a 1° cell at the equator 12,308.5 km².
+        self.assertAlmostEqual(area_km2(box(-180, -90, 180, 90)), 510_065_621.7, delta=1)
+        self.assertAlmostEqual(area_km2(box(0, 0, 1, 1)), 12_308.46, delta=.05)
+        self.assertLess(area_km2(box(0, 60, 1, 61)), area_km2(box(0, 0, 1, 1)) * .51)
+        areas = self.store.unit_areas('TST')
+        self.assertAlmostEqual(areas['TST.1_1'], areas['TST.2_1'], places=6)
+        self.assertAlmostEqual(areas['TST.5_1'], area_km2(box(-10, -20, 10, -10)) - area_km2(box(-2, -18, 2, -12)), places=3)
+        # A unit across the dateline is 2° wide, not 358°.
+        self.assertAlmostEqual(self.store.unit_areas('DAT')['DAT.1_1'], area_km2(box(0, -5, 2, 5)), places=3)
+        self.assertIs(self.store.unit_areas('TST'), areas)
+        with self.assertRaises(FileNotFoundError):
+            self.store.unit_areas('ZZZ')
 
     def test_projection_matches_d3_mercator_coordinates_and_clips_poles(self):
         x, y = project(0, 0, 100, 200, 200)

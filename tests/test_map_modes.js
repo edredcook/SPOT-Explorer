@@ -248,3 +248,46 @@ test('the mark drawn last wins a pointer, with a small minimum target', () => {
   assert.equal(map.markAt([big, small], 200, 200), null);
   assert.equal(map.markAt([], 0, 0), null);
 });
+
+test('popup shares show one decimal place and areas three significant figures', () => {
+  global.window = global.window || {};
+  const C = require(path.join(root, 'web/catalog.js'));
+  assert.equal(map.popupWithUnit(47.1912, {kind: 'pct'}, C), '47.2%');
+  assert.equal(map.popupWithUnit(0.04, {kind: 'pct'}, C), '< 0.1%');
+  assert.equal(map.popupWithUnit(0, {kind: 'pct'}, C), '0%');
+  assert.equal(map.popupWithUnit(null, {kind: 'pct'}, C), 'Unavailable');
+  assert.equal(map.popupNumber(36.07, 'pct', C), '36.1');
+  // Other kinds keep the catalogue's rounding.
+  assert.equal(map.popupWithUnit(290517.4, {kind: 'mass'}, C), C.withUnit(290517.4, {kind: 'mass'}));
+  assert.equal(map.popupNumber(0.6281, 'rate', C), '0.63');
+  assert.equal(map.sig3(284618.2), '285,000');
+  assert.equal(map.sig3(12.3456), '12.3');
+  assert.equal(map.sig3(0.08532), '0.0853');
+});
+
+test('place facts: population, area, the main waste indicators and where the waste goes', () => {
+  global.window = global.window || {};
+  const C = require(path.join(root, 'web/catalog.js'));
+  window.SPOTCatalog = C;
+  const K = require(path.join(root, 'web/charts.js'));
+  const outputs = Object.fromEntries(Object.entries(data.national.DZA.outputs).map(([k, v]) => [k, v.Mean]));
+  const loading = map.placeFacts({population: 90563.8, rural: .5418, settlement: '12', loading: true}, C);
+  assert.match(loading, /90,564/);
+  assert.match(loading, /Dispersed rural area · 54\.2% rural/);
+  assert.match(loading, /<dt>Area<\/dt><dd>…/);
+  assert.doesNotMatch(loading, /Where the waste goes/);
+  const html = map.placeFacts({population: 43438271, rural: .2035037, area: 2320000, outputs}, C, K);
+  assert.match(html, /2,320,000 km²/);
+  assert.match(html, /19 people\/km²/);
+  assert.match(html, /20\.4% rural/);
+  assert.match(html, /12,076,389 <span>t\/year<\/span>/);
+  assert.match(html, /<dt>Collection coverage<\/dt><dd>83\.5%/);
+  assert.match(html, /<dt>Waste pickers<\/dt><dd>77,301/);
+  assert.match(html, /Where the waste goes/);
+  // The eight destinations are the release's shares of waste generated: they sum to 100%.
+  const total = K.WASTE_FATES.reduce((sum, [id]) => sum + outputs[id], 0);
+  assert.ok(Math.abs(total - 100) < 1e-6, total);
+  for (const [, label] of K.WASTE_FATES) assert.match(html, new RegExp(label));
+  assert.match(html, /<span>Controlled disposal<\/span><b>66\.2%<\/b>/);
+  assert.match(map.placeFacts({population: 0, outputs: {}}, C, K), /<dt>Waste generated<\/dt><dd>Unavailable/);
+});
