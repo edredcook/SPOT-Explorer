@@ -29,7 +29,11 @@
   const LOOKS = {
     plain: {label: 'Plain'},
     relief: {label: 'Relief', colour: .85},
+    // Street: Esri's quiet Light Gray Canvas under the colours, and Esri's World
+    // Transportation roads (a see-through layer made to lie over imagery) above
+    // them, so roads show however strong the colours are (Ed, 5 Dec 2026).
     street: {label: 'Street', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/', max: 16, colour: .78, under: 233,
+      roads: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/', roadsMax: 18,
       sources: 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community'},
     satellite: {label: 'Satellite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/', max: 19, colour: .62, under: 72,
       sources: 'Esri, Vantor, Earthstar Geographics, and the GIS User Community'},
@@ -325,7 +329,7 @@
     // Over the countries and the municipal squares: lakes and rivers, then the
     // hovered or chosen outlines, then circles and pies.
     let overlay = null, overlayRoot = null, waterLayer = null, outlineLayer = null;
-    let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, reliefHost = null, relief = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
+    let svg = null, root = null, countryLayer = null, symbolLayer = null, paths = null, zoom = null, tiles = null, tileHost = null, basemapHost = null, roadsHost = null, reliefHost = null, relief = null, labelHost = null, frame = null, settleTimer = null, hoverToken = 0;
     // Compare places (mapcompare.js), once the map is built.
     let cmp = null;
 
@@ -562,6 +566,9 @@
       // Relief lies over the colours and the sea, under lakes, rivers and outlines.
       reliefHost = document.createElement('div'); reliefHost.className = 'map-relief'; reliefHost.setAttribute('aria-hidden', 'true');
       overlay.node().before(reliefHost);
+      // Street's roads: above the colours, lakes and outlines, under circles, pies and place names.
+      roadsHost = document.createElement('div'); roadsHost.className = 'map-basemap map-roads'; roadsHost.setAttribute('aria-hidden', 'true');
+      overlay.node().after(roadsHost);
       relief = window.SPOTRelief?.create({container: reliefHost, view: () => base && width ? {camera: camera(), width, height} : null}) || null;
       // Municipal circles and pies: a canvas above the tiles and the country
       // layer, below place names. Pointer events pass through to the SVG.
@@ -621,11 +628,12 @@
       return {camera: camera(), width, height, bounds: s.municipal?.bounds || s.tileset?.bounds};
     }
 
-    // Street and Satellite: Esri raster tiles under the map. Tiles of the last
-    // zoom stay under the new ones until those have loaded, so zooming never
-    // flashes the sea through, and a zoom or a flight asks for tiles only once
-    // it rests on a level, not at every level it passes through.
-    const basemapTiles = new Map();
+    // Street and Satellite: Esri raster tiles under the map, and Street's roads
+    // over it. Tiles of the last zoom stay under the new ones until those have
+    // loaded, so zooming never flashes the sea through, and a zoom or a flight
+    // asks for tiles only once it rests on a level, not at every level it passes
+    // through.
+    const basemapTiles = new Map(), roadTiles = new Map();
     let basemapFrame = null, basemapZoom = null, basemapSince = 0, basemapTimer = null;
     const redrawBasemap = () => { if (basemapFrame === null) basemapFrame = requestAnimationFrame(() => { basemapFrame = null; drawBasemap(); }); };
     const lookNow = () => LOOKS[s.look] || LOOKS.plain;
@@ -633,36 +641,12 @@
     function drawBasemap() {
       const look = lookNow(), raster = !!look.url;
       if (basemapHost) {
-        basemapHost.hidden = !raster;
-        const cam = camera(), world = cam.scale * TAU, left = cam.tx - Math.PI * cam.scale, top = cam.ty - Math.PI * cam.scale, wanted = new Set();
-        const place = t => { const size = world / 2 ** t.z; t.img.style.cssText = `left:${left + t.x * size}px;top:${top + t.y * size}px;width:${size + .5}px;height:${size + .5}px`; };
-        const z = raster ? Math.max(0, Math.min(look.max, Math.round(Math.log2(world / 256)))) : null, now = performance.now();
+        const cam = camera(), world = cam.scale * TAU, now = performance.now();
+        const view = {world, left: cam.tx - Math.PI * cam.scale, top: cam.ty - Math.PI * cam.scale, zoom: Math.max(0, Math.round(Math.log2(world / 256))), now};
+        const z = raster ? Math.min(Math.max(look.max, look.roadsMax || 0), view.zoom) : null;
         if (z !== basemapZoom) { basemapZoom = z; basemapSince = now; clearTimeout(basemapTimer); if (raster) basemapTimer = setTimeout(redrawBasemap, 170); }
-        const settled = now - basemapSince > 150 || ![...basemapTiles.keys()].some(key => key.startsWith(s.look + '/'));
-        if (raster && settled) {
-          const n = 2 ** z, size = world / n;
-          const x0 = Math.floor((0 - left) / size), x1 = Math.floor((width - left) / size), y0 = Math.max(0, Math.floor((0 - top) / size)), y1 = Math.min(n - 1, Math.floor((height - top) / size));
-          for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-            const wx = ((x % n) + n) % n, key = s.look + '/' + z + '/' + x + '/' + y;
-            wanted.add(key);
-            let tile = basemapTiles.get(key);
-            if (!tile) {
-              const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
-              tile = {img, z, x, y, done: false};
-              img.onload = img.onerror = () => { tile.done = true; redrawBasemap(); };
-              img.src = look.url + z + '/' + y + '/' + wx;
-              basemapTiles.set(key, tile); basemapHost.append(img);
-            }
-            place(tile);
-          }
-        }
-        const waiting = !settled || [...wanted].some(key => !basemapTiles.get(key).done);
-        for (const [key, tile] of basemapTiles) {
-          if (wanted.has(key)) continue;
-          const sameLook = key.startsWith(s.look + '/'), size = world / 2 ** tile.z, x = left + tile.x * size, y = top + tile.y * size;
-          if (raster && waiting && sameLook && tile.done && x < width && y < height && x + size > 0 && y + size > 0) place(tile);
-          else { tile.img.remove(); basemapTiles.delete(key); }
-        }
+        layTiles(basemapHost, basemapTiles, raster ? look.url : null, look.max, s.look + '/', view);
+        if (roadsHost) layTiles(roadsHost, roadTiles, look.roads || null, look.roadsMax, 'roads/', view);
       }
       chart.classList.toggle('has-basemap', raster);
       chart.dataset.look = s.look; chart.dataset.labels = s.labels ? 'on' : 'off';
@@ -671,6 +655,37 @@
       relief?.show(s.look === 'relief');
       relief?.update();
       drawLabels();
+    }
+    // One layer of Web Mercator tiles (url + z/y/x) as images in host, cached in
+    // store under keys that start with prefix; url null empties it.
+    function layTiles(host, store, url, max, prefix, v) {
+      host.hidden = !url;
+      const place = t => { const size = v.world / 2 ** t.z; t.img.style.cssText = `left:${v.left + t.x * size}px;top:${v.top + t.y * size}px;width:${size + .5}px;height:${size + .5}px`; };
+      const settled = v.now - basemapSince > 150 || ![...store.keys()].some(key => key.startsWith(prefix)), wanted = new Set();
+      if (url && settled) {
+        const z = Math.min(max, v.zoom), n = 2 ** z, size = v.world / n;
+        const x0 = Math.floor((0 - v.left) / size), x1 = Math.floor((width - v.left) / size), y0 = Math.max(0, Math.floor((0 - v.top) / size)), y1 = Math.min(n - 1, Math.floor((height - v.top) / size));
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+          const wx = ((x % n) + n) % n, key = prefix + z + '/' + x + '/' + y;
+          wanted.add(key);
+          let tile = store.get(key);
+          if (!tile) {
+            const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+            tile = {img, z, x, y, done: false};
+            img.onload = img.onerror = () => { tile.done = true; redrawBasemap(); };
+            img.src = url + z + '/' + y + '/' + wx;
+            store.set(key, tile); host.append(img);
+          }
+          place(tile);
+        }
+      }
+      const waiting = !settled || [...wanted].some(key => !store.get(key).done);
+      for (const [key, tile] of store) {
+        if (wanted.has(key)) continue;
+        const sameLook = key.startsWith(prefix), size = v.world / 2 ** tile.z, x = v.left + tile.x * size, y = v.top + tile.y * size;
+        if (url && waiting && sameLook && tile.done && x < width && y < height && x + size > 0 && y + size > 0) place(tile);
+        else { tile.img.remove(); store.delete(key); }
+      }
     }
 
     // Optional place names, drawn here rather than taken from map tiles: the

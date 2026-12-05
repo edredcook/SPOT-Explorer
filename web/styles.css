@@ -161,6 +161,8 @@ textarea{width:100%;resize:vertical}
    stage isolates the blend. */
 .has-basemap .map-country{fill-opacity:var(--map-colour,.78)}
 .has-basemap .map-tiles-host canvas{opacity:var(--map-colour,.78)}
+/* Street's roads (Esri World Transportation, see-through) lie over the colours, lakes and outlines */
+.map-roads img{opacity:.92}
 .map-relief{pointer-events:none}
 .map-relief canvas{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:soft-light;opacity:var(--map-relief,.85)}
 .world-map-chart[data-look=satellite] .map-lakes{fill:#1d3f5e;stroke:rgba(255,255,255,.4)}
