@@ -115,6 +115,11 @@
   }
   // Why a value has no range, in one sentence.
   const REGION_NOTE = 'World Bank regions are not in the release: their means are calculated from their countries’ released means, so they have no range.';
+  // The UN has intermediate regions only in Sub-Saharan Africa and Latin
+  // America and the Caribbean (the release adds the Channel Islands), so a map of them
+  // shows every other country's subregion: each country once, adding up to the world.
+  const INTERMEDIATE = 'UN Intermediate region';
+  const INTERMEDIATE_NOTE = 'UN intermediate regions exist only in Sub-Saharan Africa and Latin America and the Caribbean; elsewhere countries show their UN subregion, so each is counted once.';
   const UNIT_NOTE = 'Calculated from the released mean and population; no uncertainty range.';
   function calculatedNote(stats) { return stats?.region ? REGION_NOTE : stats?.calculated ? UNIT_NOTE : ''; }
   function municipalStats(values) {
@@ -225,7 +230,7 @@
   ];
 
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
-    statistics, calculatedNote, REGION_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
+    statistics, calculatedNote, REGION_NOTE, INTERMEDIATE, INTERMEDIATE_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
     WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
