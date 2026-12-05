@@ -212,6 +212,9 @@
     function valuesURL(level, metric) {
       const params = new URLSearchParams({level, family: metric.family, metric: metric.id});
       if (level === 'regional') params.set('scheme', s.scheme);
+      // The UN has intermediate regions only in Africa and the Americas:
+      // elsewhere countries take their subregion, so each is drawn once.
+      if (level === 'regional' && s.scheme === C.INTERMEDIATE) params.set('fill', 'subregion');
       return '/api/values?' + params;
     }
     function load(level, metric) {
@@ -853,6 +856,7 @@
       const parts = [];
       if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
       if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
+      if (s.level === 'regional' && s.scheme === C.INTERMEDIATE) parts.push(C.INTERMEDIATE_NOTE);
       if (s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
       if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
       return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
@@ -889,6 +893,7 @@
       return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
         '<strong class="popup-name">' + esc(target.name) + (code ? ' <span>' + esc(code) + '</span>' : '') + '</strong>' +
         (kind === 'municipality' && target.area ? '<p class="popup-context">' + esc(target.area) + ', ' + esc(entities.get(target.country)?.name || '') + '</p>' : '') +
+        (kind === 'group' && target.row?.scheme && target.row.scheme !== s.scheme ? '<p class="popup-context">' + esc(target.row.scheme === 'UN Subregion' ? 'UN subregion: the UN has no intermediate regions here' : target.row.scheme) + '</p>' : '') +
         body + (hint ? '<p class="popup-hint">' + esc(hint) + '</p>' : '') + actions;
     }
     function placePopup(x, y) {
@@ -1074,7 +1079,12 @@
       s.level = 'regional'; s.scheme = group.scheme; s.focus = null; s.selected = {kind: 'group', id, name: C.groupName(group)};
       options.onSelect?.(id);
       syncControls();
-      refresh().then(() => { const row = s.byId.get(id); flyTo(viewFor(boundsForIds(row?.members || []) || WORLD)); });
+      refresh().then(() => {
+        // The Channel Islands are drawn within Northern Europe, which holds them.
+        let row = s.byId.get(id);
+        if (!row) { row = s.rows.find(r => r.contains?.includes(id)); if (row) s.selected = {kind: 'group', id: row.id, name: row.name}; paint(); }
+        flyTo(viewFor(boundsForIds(row?.members || []) || WORLD));
+      });
     }
     async function chooseMunicipality(result) {
       push(); unpin();
