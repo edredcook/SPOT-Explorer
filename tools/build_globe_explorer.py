@@ -20,6 +20,9 @@ REPO = Path(sys.argv[2])
 src = SRC.read_text(encoding='utf-8')
 LIVE = 'https://spot-explorer.onrender.com/'
 A = '/static/assets/globe/'
+# Facility symbols (drawings, badges, pins) are shelved (Ed, 5 Dec 2026): the page leaves out their panel, script and drawings.
+# The code stays (web/globe-facilities.js and below): set True to bring them back.
+FACILITIES = False
 
 
 def between(text, a, b):
@@ -483,6 +486,62 @@ for gone in ('FAC', 'facGap', 'facSpacing', 'sample-sites', 'SITES', 'counts[', 
 js = "'use strict';\n// Globe explorer. Built from the globe-layers preview by tools/build_globe_explorer.py; the globe itself is the shared core (globe-core.js).\n" + js.strip('\n') + '\n'
 for gone in ('onrender.com', "'countries.json'", "'national.json'", "'municipal.json'", 'MUNI.', 'MSITES'):
     assert gone not in js, gone
+
+
+# ---------- 5 Dec 2026: lighter and quicker ----------
+# Fires and litter start switched off on this page (the trial homepage keeps them on). The lakes and the default look load
+# alongside the data, so the globe's first picture is painted once with them (see globe-core.js, o.water and o.look).
+js = rep(js, "const S = {fire: true, fstyle: 'blaze', smoke: 'grey', litter: true,", "const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false,")
+html = rep(html, '<input type="checkbox" id="o-fire" checked>', '<input type="checkbox" id="o-fire">')
+html = rep(html, '<input type="checkbox" id="o-litter" checked>', '<input type="checkbox" id="o-litter">')
+# the world outlines, lakes and the Relief look start downloading with the scripts rather than after them
+# (the fetches below pick these up; images match on url, fetches on url + crossorigin)
+html = rep(html, '<script src="/static/globe.js" defer></script>\n', '''<script src="/static/globe.js" defer></script>
+<link rel="preload" href="/static/assets/home_world.json" as="fetch" crossorigin>
+<link rel="preload" href="/static/assets/map_water.json" as="fetch" crossorigin>
+<link rel="preload" href="/static/assets/globe/looks/relief.jpg" as="image">
+<link rel="preload" href="/static/assets/globe/looks/sea.jpg" as="image">
+''')
+js = rep(js, "Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values)]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol]) => {",
+  """// the lakes and the chosen look load alongside the data, so the globe's first picture already has them and is painted once
+// (a slow look waits at most 4 s; the globe then starts without it and takes it when it comes)
+const WATER = getJSON('/static/assets/map_water.json').catch(() => null);
+const FIRST_LOOK = Promise.race([LOOKS[S.look]().catch(() => null), new Promise(ok => setTimeout(() => ok(undefined), 4000))]);
+Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LAYERS.map(L => L.proc)].map(processes)), ...['plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'uncol_em_pct_gen', 'people_no_col'].map(values), WATER, FIRST_LOOK]).then(([geo, flows, em, burned, debris, perCap, uncol, noCol, waterData, preLook]) => {""")
+js = rep(js, "geo, rows, settings: S, place, water: '/static/assets/map_water.json',", "geo, rows, settings: S, place, water: waterData || '/static/assets/map_water.json', look: preLook || null,")
+js = rep(js, "  if (S.look !== 'painted') applyLook();\n", "  if (S.look !== 'painted' && !preLook) applyLook();\n")
+
+if not FACILITIES:
+    html = rep(html, '<script src="/static/globe-facilities.js" defer></script>\n', '')
+    html = rep(html, "municipalities, and where each place's waste goes.\">", "and municipalities, lakes and rivers.\">")
+    html = rep(html, "<p style=\"font-size:14px;color:var(--mist);margin-top:6px\">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p>",
+               "<p style=\"font-size:14px;color:var(--mist);margin-top:6px\">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p>")
+    html = rep(html, "<p class=\"sub\">SPOT's 2020 fires and litter, with waste facilities you can switch on and off.</p>",
+               "<p class=\"sub\">SPOT's 2020 results, down to each municipality, with fires and litter to switch on.</p>")
+    html = rep(html, 'aria-label="Turning globe. Fires show where plastic is open burned, litter where debris is emitted, and drawings show where each place\'s waste goes. Drag',
+               'aria-label="Turning globe of SPOT\'s 2020 results. Switch on fires to show where plastic is open burned and litter where debris is emitted. Drag')
+    html = rep(html, '<section class="atlas" id="atlas" aria-label="Globe of plastic emissions and waste facilities">', '<section class="atlas" id="atlas" aria-label="Globe of plastic emissions">')
+    html = rep(html, cut(html, '    <div class="grp">\n      <h2>Waste facilities', '</div>\n    <div class="grp">\n      <h2>Municipalities'), '    <div class="grp">\n      <h2>Municipalities')
+    html = rep(html, '<p class="art-credit" data-art-credit="Litter and facility illustrations"></p>', '<p class="art-credit" data-art-credit="Litter illustrations"></p>')
+    html = rep(html, cut(html, '    <p class="art-credit">Four facilities from Fig. 1', '</p>\n'), '')
+    html = rep(html, "        <li><b>SPOT's 2020 results.</b> Fires burn where", "        <li><b>Fires and litter.</b> Switch on Open burning and Debris in the panel. Fires burn where")
+    html = rep(html, cut(html, '        <li><b>Where waste goes.</b>', '</li>\n'), '')
+    html = rep(html, cut(html, '      <h3>Where waste goes: symbols, not real facilities</h3>', '</p>\n    </div>'),
+               '''      <h3>Lakes and rivers</h3>
+      <p>Lakes show at every zoom. Rivers stay off the world and country views and fade in as you zoom in past about 3x, thin at first and a little bolder close up. Both are drawn over the municipal areas, since nobody lives on the water. Lakes and rivers come from Natural Earth.</p>
+      <h3>Where waste goes</h3>
+      <p>Tap a country for where its waste goes in SPOT's 2020 results: controlled and uncontrolled disposal, incineration (given separately for China only), composting or anaerobic digestion (AD), and collection for recycling.</p>
+      <h3>Drawings</h3>
+      <p>Litter is drawn by Dr Angeliki Savvantoglou of Bear Bones Science.</p>
+    </div>''')
+    js = rep(js, "'use strict';\n", "'use strict';\n// Facility symbols are shelved (5 Dec 2026): their code stays below, off. tools/build_globe_explorer.py FACILITIES brings them back.\nconst FACILITIES = false;\n")
+    js = rep(js, "const ART = new Image(); ART.src = '/static/assets/globe/facility-drawings.png';", "const ART = new Image(); if (FACILITIES) ART.src = '/static/assets/globe/facility-drawings.png';")
+    js = rep(js, "$('fac').innerHTML = LAYERS.map(", "if ($('fac')) $('fac').innerHTML = LAYERS.map(")
+    wire = cut(js, "LAYERS.forEach(L => { $('L-' + L.k).onchange", "$('all-off').onclick = () => { setAll(false); refreshFacing(); closeCard(); };\n")
+    js = rep(js, wire, '\nif (FACILITIES) {\n' + wire + '}\n')
+    js = rep(js, "    $('n-' + L.k).textContent = !has.length", "    if ($('n-' + L.k)) $('n-' + L.k).textContent = !has.length")
+    js = rep(js, "  FX = SPOTGlobeFacilities.create(", "  if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(")
+    js = rep(js, "if (!api || !(S.muni || LAYERS.some(K => K.on))", "if (!api || !(S.muni || (FX && LAYERS.some(K => K.on)))")
 
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
