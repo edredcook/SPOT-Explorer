@@ -119,7 +119,7 @@ function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[
 // the strength slider, as the Maps tab's: hidden for Painted, named for the look, back to the look's own strength on a change
 const strengthIn = $('g-strength'), strengthBox = strengthIn.closest('.map-look-strength');
 function strengthControl() {
-  const v = lookK() || 1;
+  const v = lookK() ?? 1;
   strengthBox.hidden = S.look === 'painted';
   $('g-strength-label').textContent = S.look === 'relief' ? 'Relief strength' : 'Colour strength';
   strengthIn.value = String(v); strengthIn.setAttribute('aria-valuetext', Math.round(v * 100) + '%');
@@ -354,7 +354,7 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   if (!api) return;
   // the Maps tab's ways on the globe: Detail, Place, the key, cards, Compare, styles, base map and place names
   if (window.SPOTGlobeExplore && window.d3 && window.SPOTMap && window.SPOTCatalog) {
-    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, paused: () => pauseBtn.getAttribute('aria-pressed') === 'true', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
+    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, strength: () => S.look === 'satellite' || S.look === 'night' ? lookK() : 1, paused: () => pauseBtn.getAttribute('aria-pressed') === 'true', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
     catch (e) { EX = null; msg.textContent = 'The globe\'s map controls did not start (' + e.message + ').'; msg.hidden = false; }
   }
   api.markerTexture(atlasCv);
