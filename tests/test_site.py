@@ -351,34 +351,67 @@ class HomeTests(unittest.TestCase):
         for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street map on the globe'):
             self.assertIn(text, credits)
 
-    def test_map_look_and_layer_switches_sit_in_the_left_pane_on_both_pages(self):
-        # Ed (5 Dec 2026): the Maps tab's styles in its left pane, as the globe has them, in harmony.
-        # Both panes: the look as a row of buttons, then switches for place names and lakes and rivers
-        # (and the globe's street map); both Layers panels keep only how the values are drawn.
+    def test_map_style_sits_in_the_left_pane_and_look_and_layers_under_layers_on_both_pages(self):
+        # Ed (6 Dec 2026): on the flat map, layers and features go to the right-hand menu (Layers, the stacked squares)
+        # and the visualisation styles to the left; the globe's layout matches, without the intro over its panel.
         html = APP.test_client().get('/').get_data(as_text=True)
         pane = html[html.index('<aside class="analysis-controls map-controls"'):html.index('</aside>', html.index('map-controls'))]
-        for text in ('<h2 class="control-heading">Map look</h2>', 'data-look="plain"', 'data-look="relief" aria-pressed="true"', 'data-look="street"', 'data-look="satellite"',
-                     'id="map-colour"', '<h2 class="control-heading">On the map</h2>', 'id="map-labels-toggle" checked', 'id="map-water-toggle" checked'):
-            self.assertIn(text, pane)
+        self.assertIn('<h2 class="control-heading" id="map-style-heading">Map style</h2>', pane)
+        self.assertIn('<div id="map-style-box" class="map-style-box"></div>', pane)
+        for gone in ('Map look', 'data-look', 'map-colour', 'On the map', 'map-labels-toggle', 'map-water-toggle'):
+            self.assertNotIn(gone, pane)
+        layers = html[html.index('<div id="map-layers-panel"'):html.index('<p id="map-prompt"')]
+        self.assertIn('aria-label="Map look and layers"', layers)
+        for text in ('<h2 class="map-look-heading">Map look</h2>', 'data-look="plain"', 'data-look="relief" aria-pressed="true"', 'data-look="street"',
+                     'data-look="satellite"', 'id="map-colour"', '<h2 class="map-look-heading">On the map</h2>', 'id="map-labels-toggle" checked',
+                     'id="map-water-toggle" checked'):
+            self.assertIn(text, layers)
+        self.assertLess(layers.index('Map look'), layers.index('On the map'))
+        self.assertIn('Map look, under Layers (the stacked squares on the map)', html)
         script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
-        panel = script[script.index('    function layersPanel() {'):script.index('    function wireLook() {')]
-        self.assertIn('<legend>Map style</legend>', panel)
-        for gone in ('Base map', 'Also show', 'map-look', 'map-labels-toggle', 'map-water-toggle'):
-            self.assertNotIn(gone, panel)
-        # on phones the pane sits above the map, so the look and switches move into the Layers panel there
-        self.assertIn("window.matchMedia('(max-width:600px)')", script)
-        self.assertIn('populatePlaces(); wire(); wireLook(); syncControls();', script)
+        controls = script[script.index('    function styleControls() {'):script.index('    function wireLook() {')]
+        self.assertIn("$('map-style-box')", controls)
+        self.assertIn('styleMarkup(s, allowed)', controls)
+        self.assertNotIn('map-layers-panel', controls)
+        # the look stays in Layers on phones too: nothing moves it about
+        self.assertNotIn("window.matchMedia('(max-width:600px)')", script)
+        self.assertNotIn('layersPanel', script)
+        for key in ('choropleth', 'symbols', 'composition', 'bivariate'):
+            self.assertIn(key + ': ', script[script.index('  const STYLE_PICS = {'):script.index('  function stylesAllowed(')])
+        self.assertIn('STYLE_PICS, stylesAllowed, styleMarkup,', script)
         globe = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
-        side = globe[globe.index('<h2>On the globe</h2>'):globe.index('</aside>')]
-        for ident in ('id="map-labels-toggle"', 'id="o-water" checked', 'id="map-basemap-toggle"'):
-            self.assertIn(ident, side)
-        self.assertLess(side.index('map-labels-toggle'), side.index('o-water'))
+        side = re.search(r'<aside class="panel".*?</aside>', globe, re.S).group(0)
+        self.assertIn('aria-label="Globe choices"', side)
+        self.assertIn('<h2 id="map-style-heading">Map style</h2>', side)
+        self.assertIn('<div id="map-style-box" class="map-style-box"></div>', side)
+        self.assertLess(side.index('<h2>What</h2>'), side.index('Map style'))
+        for gone in ('Plastic waste on the globe', 'class="intro"', 'Globe look', 'On the globe', 'o-fire', 'o-litter', 'o-water', 'map-labels-toggle', 'map-basemap-toggle', 'class="fx"'):
+            self.assertNotIn(gone, side)
+        self.assertNotIn('m-intro', globe)
+        self.assertIn('<h1 id="map-chart-title">Plastic emissions</h1>', globe)
+        glayers = globe[globe.index('<div id="map-layers-panel"'):globe.index('<p id="map-prompt"')]
+        self.assertIn('aria-label="Globe look and layers"', glayers)
+        for text in ('<h2 class="map-look-heading">Globe look</h2>', '<div class="map-look-seg" data-k="look"', 'data-v="painted"', 'data-v="night"',
+                     '<h2 class="map-look-heading">On the globe</h2>', 'id="o-fire"', 'id="o-litter"', 'id="map-labels-toggle" checked', 'id="o-water" checked',
+                     'id="map-basemap-toggle"', '<details class="fx">'):
+            self.assertIn(text, glayers)
+        self.assertEqual(glayers.count('class="map-layer"'), 5)
+        self.assertEqual(glayers.count('role="switch"'), 5)
+        self.assertLess(glayers.index('map-labels-toggle'), glayers.index('o-water'))
+        self.assertIn("document.querySelectorAll('.seg, .map-look-seg[data-k]')", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
-        panel = explore[explore.index('    function layersPanel() {'):explore.index('    function setWater(b)')]
-        for gone in ('Background', 'map-basemap-toggle', 'map-labels-toggle', 'map-water-toggle'):
-            self.assertNotIn(gone, panel)
+        controls = explore[explore.index('    function styleControls() {'):explore.index('    function setWater(b)')]
+        self.assertIn("$('map-style-box')", controls)
+        self.assertIn('M.styleMarkup(s, allowed,', controls)
+        self.assertIn('Globe look, under Layers', controls)
+        self.assertNotIn('layersPanel', explore)
         self.assertIn('populatePlaces(); wireSwitches(); syncSwitches(); syncControls();', explore)
         self.assertIn('setPlace(null); basemap(); syncSwitches();', explore)
+        for text in ('Map style, in the panel, draws the values', 'Switch on Open burning and Debris under Layers.'):
+            self.assertIn(text, globe)
+        css = (ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8')
+        for rule in ('.map-style-opt{', '.map-look-seg{', '.map-layer{', '.map-switch{', '.map-look-group{'):
+            self.assertIn(rule, css)
 
     def test_street_look_shows_roads_over_the_colours(self):
         # Ed (5 Dec 2026): the street map showed nothing under the colours. Street keeps Esri's quiet
@@ -486,13 +519,13 @@ class HomeTests(unittest.TestCase):
         # the globe's own Find, Go to, municipal dots and zoom buttons gave way to the Maps tab's (5 Dec 2026)
         for ident in ('g-reset', 'mfind', 'o-muni', 'goto', 'z-in', 'z-out'):
             self.assertNotIn(f'id="{ident}"', html)
-        # the site masthead comes first; the globe's display controls sit in its layer panel below it
+        # the site masthead comes first; the globe's display controls sit under Layers, beside the globe (6 Dec 2026)
         body = html[html.index('<body>') + len('<body>'):].lstrip()
         self.assertTrue(body.startswith('<header class="mast'), body[:80])
         self.assertNotIn('class="review', html)
-        panel = re.search(r'<aside class="panel".*?</aside>', html, re.S).group(0)
+        layers = html[html.index('<div id="map-layers-panel"'):html.index('<p id="map-prompt"')]
         for control in ('data-k="look"', 'id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="amount"'):
-            self.assertIn(control, panel)
+            self.assertIn(control, layers)
         self.assertIn('class="trial-link" href="/home-globe"', html)
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
@@ -510,8 +543,8 @@ class HomeTests(unittest.TestCase):
         self.assertIn('if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS', page)
         # fires and litter start off here (the trial homepage keeps them on)
         self.assertIn("const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false,", page)
-        self.assertIn('<input type="checkbox" id="o-fire">', html)
-        self.assertIn('<input type="checkbox" id="o-litter">', html)
+        self.assertIn('<input type="checkbox" role="switch" id="o-fire">', html)
+        self.assertIn('<input type="checkbox" role="switch" id="o-litter">', html)
         self.assertIn("const S = {fire: true,", (ROOT / 'web' / 'home-globe.js').read_text(encoding='utf-8'))
         # the lakes and the look load with the data, so the first picture is painted once
         self.assertIn("water: waterData || '/static/assets/map_water.json', look: preLook || null,", page)
@@ -528,7 +561,7 @@ class HomeTests(unittest.TestCase):
         # Detail: Municipalities, as on the Maps tab
         for asset in ('/static/municipal_tiles.js', '/static/globe-municipal.js'):
             self.assertIn(asset, assets)
-        self.assertNotIn('data-k="mshow"', panel)
+        self.assertNotIn('data-k="mshow"', html)
         self.assertIn('window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour', explore)
         self.assertIn("if (s.level === 'municipal' && s.country) el.append(', ', link('https://gadm.org', 'GADM'));", explore)  # credited under the key while shown
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
