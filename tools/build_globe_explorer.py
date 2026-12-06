@@ -1102,6 +1102,14 @@ assert "'zoomv'" not in js and "$('facing')" not in js
 # the stars: a little brighter, more of them, twinkling and now and then glinting (Ed: "make the stars a little bit brighter
 # and maybe more twinkly"; globe-core.js o.stars)
 js = rep(js, "zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5,", "zoom: {min: 0.7, max: 50, wheel: 'always'}, stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5,")
+# the sea: the Maps tab's (styles.css --sea), so the flat map and the globe are one sea (Ed, 6 Dec 2026: "the sea is a
+# different colour on each map"); the globe darkens it a little towards the poles and edges its coasts in a paler line
+# (globe-core.js o.sea). Change --sea and these together.
+GLOBE_SEA = {'open': '#72a0cf', 'mid': '#6493c4', 'pole': '#4d7cad', 'shore': 'rgba(196,218,240,.45)', 'lake': '#72a0cf'}
+_sea = re.search(r'--sea:(#[0-9a-f]{6})', (REPO / 'web' / 'styles.css').read_text(encoding='utf-8')).group(1)
+assert GLOBE_SEA['open'] == GLOBE_SEA['lake'] == _sea, ('the globe sea differs from the Maps tab sea', _sea)
+_sea_js = '{' + ', '.join(f"{k}: '{v}'" for k, v in GLOBE_SEA.items()) + '}'
+js = rep(js, "stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5,", "stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, sea: " + _sea_js + ", spriteZoom: 0.5,")
 # the styles: the Maps tab's own do the page; these are the globe's own parts only
 css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')

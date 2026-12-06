@@ -146,9 +146,13 @@ const landGreen = id => {
   return id === 'GRL' ? '#dbe6ec' : `hsl(${(96 + r1 * 14).toFixed(0)},${(38 + r2 * 10).toFixed(0)}%,${(34 + r3 * 7).toFixed(0)}%)`;
 };
 const ringsOf = gm => gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates;
-// water (decodeWater) adds the lakes, in the sea's blue and as shiny as the sea
+// the painted sea: open water at the equator, mid by the tropics, pole at the poles, a shore line along the coasts and the lakes'
+// colour; mount's o.sea replaces it (the Globe page takes the Maps tab's sea, Ed 6 Dec 2026), else this deep blue
+const SEA_PAINT = {open: '#1b66b8', mid: '#1556a1', pole: '#0c3262', shore: 'rgba(70,156,224,.4)', lake: '#1f6cbd'};
+// water (decodeWater) adds the lakes, in the sea's colour and as shiny as the sea
 // look (optional): {image (satellite or night picture, equirectangular), overlay (0-1: shading fills over the image), relief (grey
-// hillshade, 128 = flat, laid over the land with soft-light), reliefK, sea (grey sea-floor map, 128 = neutral), seaK}
+// hillshade, 128 = flat, laid over the land with soft-light), reliefK, sea (grey sea-floor map, 128 = neutral), seaK,
+// seaPaint (mount's o.sea, see SEA_PAINT)}
 // detail (optional): squares of detailed land (see the outline below), each {box: [w, s, e, n], parts: [[id, polygon rings], ...]},
 // painted over the coarse land inside their square; partial: paint only those squares onto the existing canvases
 function paintEarth(geo, w, fill, into, water, look, detail, partial) {
@@ -162,7 +166,7 @@ function paintEarth(geo, w, fill, into, water, look, detail, partial) {
 }
 // one pass of paintEarth: sea, coastal shallows, land, relief and lakes, for feats [[id, polygons[rings[]]], ...], within box if given
 function paintLand(P, feats, box) {
-  const {g, sg, w, h, fill, look, water, img} = P;
+  const {g, sg, w, h, fill, look, water, img} = P, seaP = look.seaPaint || SEA_PAINT;
   const X = lon => (lon + 180) / 360 * w, Y = lat => (90 - lat) / 180 * h;
   // a whole-earth picture laid over the canvas; within a box only that part of it is drawn (far less work when a square repaints)
   let blit = im => g.drawImage(im, 0, 0, w, h);
@@ -174,7 +178,7 @@ function paintLand(P, feats, box) {
   if (img) blit(img);
   else {
     const sea = g.createLinearGradient(0, 0, 0, h);
-    [[0, '#0c3262'], [0.28, '#1556a1'], [0.5, '#1b66b8'], [0.72, '#1556a1'], [1, '#0c3262']].forEach(([o, c]) => sea.addColorStop(o, c));
+    [[0, seaP.pole], [0.28, seaP.mid], [0.5, seaP.open], [0.72, seaP.mid], [1, seaP.pole]].forEach(([o, c]) => sea.addColorStop(o, c));
     g.fillStyle = sea; g.fillRect(0, 0, w, h);
     if (look.sea) { g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = look.seaK != null ? look.seaK : 0.9; blit(look.sea); g.restore(); }
   }
@@ -185,7 +189,7 @@ function paintLand(P, feats, box) {
     for (const poly of polys) for (const ring of poly) { ring.forEach(([lo, la], i) => i ? p.lineTo(X(lo), Y(la)) : p.moveTo(X(lo), Y(la))); p.closePath(); }
     all.addPath(p); per.push([id, p]);
   }
-  if (!img) { g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(70,156,224,.4)'; g.lineWidth = w / 420; g.stroke(all); g.restore(); }
+  if (!img) { g.save(); g.lineJoin = 'round'; g.strokeStyle = seaP.shore; g.lineWidth = w / 420; g.stroke(all); g.restore(); }
   for (const [id, p] of per) {
     if (img) { const c = fill && id && fill(id); if (c) { g.globalAlpha = look.overlay != null ? look.overlay : 0.72; g.fillStyle = c; g.fill(p, 'evenodd'); g.globalAlpha = 1; } }
     else { g.fillStyle = (fill && id && fill(id)) || landGreen(id || '_'); g.fill(p, 'evenodd'); }
@@ -195,7 +199,7 @@ function paintLand(P, feats, box) {
   if (water && water.lakes.length && !img) {
     const lp = new Path2D();
     for (const lake of water.lakes) if (!box || (lake.box[0] < box[2] && lake.box[2] > box[0] && lake.box[1] < box[3] && lake.box[3] > box[1])) for (const rings of lake.polys) for (const ring of rings) { ring.forEach(([lo, la], i) => i ? lp.lineTo(X(lo), Y(la)) : lp.moveTo(X(lo), Y(la))); lp.closePath(); }
-    g.fillStyle = '#1f6cbd'; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
+    g.fillStyle = seaP.lake; g.fill(lp, 'evenodd'); sg.fillStyle = '#fff'; sg.fill(lp, 'evenodd');
   }
   if (box) { g.restore(); sg.restore(); }
 }
@@ -248,6 +252,7 @@ function idGrid(geo) {
    o.fireMin (40,000 t: at least one fire), o.fireUnit (75,000 t: one fire per this many tonnes burned), o.debMin (30,000 t)
    o.water: lakes and rivers, as water.json's url or its parsed contents (left out: none); settings.water false hides them, then refresh('water')
    o.outline: folder of the detailed coasts and borders (web/assets/globe/outline/), loaded square by square once zoomed in (left out: coarse only)
+   o.sea {open, mid, pole, shore, lake}: the painted sea's colours (see SEA_PAINT; left out: the deep blue)
    o.stars {gain, twinkle, size, more}: brighter stars (gain 1 as before), how much they twinkle and now and then glint (twinkle 0 as
          before, 1 for the Globe page), how big (1 as before) and how many more (1 as before)
    o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y, tileHit|null), frame(t),
@@ -285,7 +290,8 @@ function mount(o) {
   // lakes given as data (o.water) and the look (o.look) go into the first picture, so it is painted and sent to the graphics card
   // once (each full repaint of the 4096 px picture and its upload stalled the globe for a moment as it started)
   let curFill = o.fill, water = o.water && typeof o.water === 'object' && o.water.lakes && o.water.rivers ? decodeWater(o.water) : null;
-  const paint = paintEarth(o.geo, TEXW, o.fill, null, water, look);
+  const seaLook = () => o.sea ? Object.assign({}, look || {}, {seaPaint: Object.assign({}, SEA_PAINT, o.sea)}) : look;
+  const paint = paintEarth(o.geo, TEXW, o.fill, null, water, seaLook());
   const mapTex = new T.CanvasTexture(paint.map), specTex = new T.CanvasTexture(paint.spec);
   mapTex.anisotropy = Math.min(8, caps.getMaxAnisotropy());
   const phongMat = new T.MeshPhongMaterial({map: mapTex, specularMap: specTex, specular: new T.Color(0x41607e), shininess: 22});
@@ -427,7 +433,7 @@ function mount(o) {
     q.parts = d.fill.map(([id, rings]) => [id, rings.map(dec)]);
     const m = new T.Mesh(ribbons(d.lines.map(l => ({pts: dec(l), w: 1})), RR), olMat); m.renderOrder = 3; m.frustumCulled = false; spin.add(m);
     q.detail = m; q.state = 'ready'; if (q.coarse) q.coarse.visible = false;
-    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, [q], true); texPatch(q.box);
+    paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, seaLook(), [q], true); texPatch(q.box);
   }
   // send the part of the globe's picture inside box [w, s, e, n] to the graphics card (colour and shine), or the whole picture
   // while it has not been sent yet. A whole 4096 px picture is 32 MB, and sending it stalled the globe each time a square landed
@@ -479,7 +485,7 @@ function mount(o) {
     return geo;
   }
   function showWater() { const on = S.water !== false; WM.forEach(w => { w.m.visible = on && zoom >= w.zoom && (!w.river || riverA(zoom) > 0); }); }
-  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, look, outDetail()); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
+  function paintWater() { paintEarth(o.geo, TEXW, curFill, paint, S.water !== false ? water : null, seaLook(), outDetail()); mapTex.needsUpdate = true; specTex.needsUpdate = true; }
   // switch the globe's look (see paintEarth and o.look); null is the usual painted globe
   // painted: the picture already has this look (mount's o.look), so only the lights, lines and glow follow it
   function setLook(lk, painted) {
@@ -825,7 +831,7 @@ function mount(o) {
   // mostly solid so the shore stays crisp when the globe's own picture is blurred by zooming in.
   // A layer can keep its lakes with def.water: false. The mask is drawn once per square and kept with it.
   const lakeCv = document.createElement('canvas'); lakeCv.width = lakeCv.height = 512;
-  const LAKE_RGB = [0x1f, 0x6c, 0xbd], LAKE_A = 0.8; // paintLand's lake blue
+  const LAKE_RGB = [1, 3, 5].map(i => parseInt(((o.sea && o.sea.lake) || SEA_PAINT.lake).slice(i, i + 2), 16)), LAKE_A = 0.8; // paintLand's lake colour
   // the lake colour: look.lake ([r, g, b]) if given, the open sea's colour in a satellite or night picture (a little bluer),
   // else paintLand's blue
   function lakeRGB() {
