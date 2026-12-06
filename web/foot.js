@@ -1,8 +1,7 @@
 'use strict';
-// Shared by the explorer, the Globe page and the credits page: the release
-// citation, the page footer (last updated, cite, credits), the persistent credit
-// bar, the Cite and Methods dialogs and the small caption that credits Angeliki
-// beneath her graphics.
+// Shared by every page: the release citation, the site footer (share, cite, data,
+// licence, contact, built with), the Cite and Methods dialogs and the small caption
+// that credits Angeliki beneath her graphics.
 (function () {
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const ZENODO = {record: '22231994', doi: '10.5281/zenodo.22231994'};
@@ -24,39 +23,69 @@
     clearTimeout(button.t); button.t = setTimeout(() => { button.textContent = label; }, 2000);
   }
 
-  // GWT-style page footer: <footer class="site-foot" data-updated="YYYY-MM-DD">
-  function renderFoot(f) {
-    const upd = new Date((f.dataset.updated || '2026-12-01') + 'T00:00:00Z');
-    f.innerHTML = `<div class="sf-left">
-        <h2>Last updated</h2><p class="sf-upd"><time datetime="${upd.toISOString().slice(0, 10)}">${longDate(upd)}</time></p>
-        <h2>Cite as</h2><div class="sf-cite">${CITATION.apaHTML}</div>
-        <div class="sf-actions"><button type="button" class="sf-copy">Copy citation</button><a href="/credits#cite">Method paper and other formats</a></div>
-      </div>
-      <div class="sf-right"><h2>Credits</h2><dl class="sf-credits">
-        <div><dt>Created by</dt><dd><a href="/credits#team">Josh Cottom, Ed Cook and Costas Velis</a></dd></div>
-        <div><dt>Results</dt><dd><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA V1.4.1-G-0426</a>, for 2020, on Zenodo</dd></div>
-        <div><dt>Method</dt><dd><a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Cottom, Cook and Velis (2024), <i>Nature</i></a></dd></div>
-        <div><dt>Maps</dt><dd><a href="/credits#src-naturalearth">Natural Earth</a>; municipal areas <a href="/credits#src-gadm">GADM</a></dd></div>
-        <div><dt>Built with</dt><dd><a href="/credits#built">D3 and Claude, by Anthropic</a></dd></div>
-        <div><dt>Licence</dt><dd><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></dd></div>
-        <div><dt>Sources</dt><dd><a href="/credits#sources">All sources and credits</a></dd></div>
-      </dl></div>`;
-    const btn = f.querySelector('.sf-copy');
-    btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy citation'));
+  // ---------- the site footer, the same on every page (Ed, 6 Dec 2026) ----------
+  // Laid out like the Global Waste Trade Data Observatory's footer, in SPOT's navy: Share this page, then the
+  // citation (a style menu, Copy citation, the date and reference-manager files), Data, Licence, Contact and
+  // Built with, and the site's own pages. Each page holds an empty <footer class="site-foot"></footer>; foot.css
+  // styles it. Change UPDATED when the site changes; it is the one date for every page.
+  const UPDATED = '2026-12-06';
+  const DOI_URL = `https://doi.org/${ZENODO.doi}`;
+  const REL = {title: 'SPOT MFA V1.4.1-G-0426', version: 'V1.4.1-G-0426', year: 2026, publisher: 'Zenodo',
+    authors: [['Cottom', 'J. W.'], ['Cook', 'E.'], ['Velis', 'C.']]};
+  const MS = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'];
+  const MV = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const link = `<a href="${DOI_URL}" target="_blank" rel="noopener">${DOI_URL}</a>`;
+  // The release in each style. APA is Zenodo's own suggestion; the others are built from the same record.
+  const STYLES = {
+    apa: ['APA 7', () => CITATION.apaHTML],
+    harvard: ['Harvard', () => `Cottom, J.W., Cook, E. and Velis, C. (${REL.year}) <i>${REL.title}</i>. Version ${REL.version}. ${REL.publisher}. Available at: ${link}.`],
+    chicago: ['Chicago', () => `Cottom, J. W., E. Cook, and C. Velis. <i>${REL.title}</i>. Version ${REL.version}. ${REL.publisher}, ${REL.year}. ${link}.`],
+    mla: ['MLA 9', () => `Cottom, J. W., et al. <i>${REL.title}</i>. Version ${REL.version}, ${REL.publisher}, ${REL.year}, ${link}.`],
+    vancouver: ['Vancouver', () => { const d = new Date(); return `Cottom JW, Cook E, Velis C. ${REL.title} [Internet]. Version ${REL.version}. ${REL.publisher}; ${REL.year} [cited ${d.getFullYear()} ${MV[d.getMonth()]} ${d.getDate()}]. Available from: ${link}`; }],
+    ieee: ['IEEE', () => `J. W. Cottom, E. Cook, and C. Velis, “${REL.title},” ${REL.publisher}, ${REL.year}. doi: ${ZENODO.doi}.`],
+  };
+  // Files for reference managers: RIS (Zotero, Mendeley, EndNote, RefWorks), BibTeX, EndNote tagged and CSL-JSON.
+  const FILES = {
+    ris: ['RIS', 'ris', 'application/x-research-info-systems', () => ['TY  - DATA', ...REL.authors.map(([f, g]) => `AU  - ${f}, ${g}`), `TI  - ${REL.title}`, `PY  - ${REL.year}`, `ET  - ${REL.version}`, `PB  - ${REL.publisher}`, `DO  - ${ZENODO.doi}`, `UR  - ${DOI_URL}`, 'N1  - Licence: CC BY 4.0', 'ER  - ', ''].join('\r\n')],
+    bib: ['BibTeX', 'bib', 'application/x-bibtex', () => `@misc{cottom${REL.year}spot,\n  author    = {${REL.authors.map(([f, g]) => `${f}, ${g}`).join(' and ')}},\n  title     = {{${REL.title}}},\n  year      = {${REL.year}},\n  publisher = {${REL.publisher}},\n  version   = {${REL.version}},\n  doi       = {${ZENODO.doi}},\n  url       = {${DOI_URL}},\n  note      = {Licence: CC BY 4.0}\n}\n`],
+    enw: ['EndNote', 'enw', 'application/x-endnote-refer', () => ['%0 Dataset', ...REL.authors.map(([f, g]) => `%A ${f}, ${g}`), `%T ${REL.title}`, `%D ${REL.year}`, `%7 ${REL.version}`, `%I ${REL.publisher}`, `%R ${ZENODO.doi}`, `%U ${DOI_URL}`, '%Z Licence: CC BY 4.0', ''].join('\r\n')],
+    csl: ['CSL-JSON', 'json', 'application/vnd.citationstyles.csl+json', () => JSON.stringify([{id: `cottom${REL.year}spot`, type: 'dataset', title: REL.title, author: REL.authors.map(([family, given]) => ({family, given})), issued: {'date-parts': [[REL.year]]}, publisher: REL.publisher, version: REL.version, DOI: ZENODO.doi, URL: DOI_URL, license: 'CC BY 4.0'}], null, 2) + '\n'],
+  };
+  const store = {get() { try { return localStorage.getItem('spot-cite'); } catch { return null; } }, set(v) { try { localStorage.setItem('spot-cite', v); } catch {} }};
+  function saveFile(name, type, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type: type + ';charset=utf-8'})); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  // The thin bar under the explorer and the Globe page: Share this page, plus the
-  // release version and year (shown here, not by the titles), the licence and
-  // "Please cite as" on Maps, Compare and the globe (Ed, 6 Dec 2026). site.css
-  // hides the credit and citation lines on tabs with the full footer, so each
-  // piece of it appears once on every page.
-  function renderBar(b) {
-    b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, results for 2020, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
-        <span><a href="/credits">Credits and sources</a></span></p>
-      <div class="af-share"><h2>Share this page</h2><div class="sps-row" data-share-row></div></div>
-      <p class="af-cite"><b>Please cite as:</b> ${CITATION.apaHTML} <button type="button" class="af-copy">Copy</button></p>`;
-    const btn = b.querySelector('.af-copy');
-    btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy'));
+  function renderFoot(f) {
+    const upd = new Date(UPDATED + 'T00:00:00Z');
+    f.innerHTML = `<div class="sf-in">
+      <section class="sf-share" aria-label="Share this page"><h2>Share this page</h2><div class="sps-row" data-share-row></div></section>
+      <div class="sf-mid">
+        <section class="sf-cite" aria-label="Please cite as"><h2>Please cite as</h2><p class="sf-cite-text"></p>
+          <div class="sf-row"><select class="sf-style" aria-label="Citation style">${Object.entries(STYLES).map(([k, [label]]) => `<option value="${k}">${label}</option>`).join('')}</select><button type="button" class="sf-btn" data-copy-cite>Copy citation</button><span class="sf-upd">Last updated <time datetime="${UPDATED}">${longDate(upd)}</time></span></div>
+          <div class="sf-dl"><span class="sf-lab">Download</span>${Object.entries(FILES).map(([k, [label, ext]]) => `<button type="button" data-cite-file="${k}" title="${label} (.${ext})">${label}</button>`).join('')}</div></section>
+        <div><h2>Data</h2><ul><li><a href="${DOI_URL}" target="_blank" rel="noopener">SPOT release, Zenodo</a></li>
+          <li class="sf-more"><button type="button" aria-expanded="false">Other sources</button><div class="sf-pop" hidden><a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Method paper, <i>Nature</i></a><a href="/credits#sources">Maps and other sources</a></div></li></ul></div>
+        <div><h2>Licence</h2><p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></p></div>
+        <div><h2>Contact</h2><p><span class="tbc">to confirm</span></p></div>
+        <div><h2>Built with</h2><p>Claude, by Anthropic</p></div>
+      </div>
+      <nav class="sf-nav" aria-label="About this site"><a href="/credits">Credits</a><a href="/methods">How it works</a><a href="/privacy">Privacy</a></nav>
+    </div>`;
+    const text = f.querySelector('.sf-cite-text'), sel = f.querySelector('.sf-style'), btn = f.querySelector('[data-copy-cite]');
+    const draw = key => { sel.value = key; text.innerHTML = STYLES[key][1](); };
+    draw(STYLES[store.get()] ? store.get() : 'apa');
+    sel.addEventListener('change', () => { store.set(sel.value); draw(sel.value); });
+    btn.addEventListener('click', () => copy(btn, text.textContent, 'Copy citation'));
+    f.querySelector('.sf-dl').addEventListener('click', e => {
+      const b = e.target.closest('[data-cite-file]'); if (!b) return;
+      const [, ext, type, make] = FILES[b.dataset.citeFile];
+      saveFile(`spot_mfa_${REL.version.toLowerCase()}_citation.${ext}`, type, make());
+    });
+    const more = f.querySelector('.sf-more>button'), pop = f.querySelector('.sf-pop');
+    more.addEventListener('click', () => { pop.hidden = !pop.hidden; more.setAttribute('aria-expanded', String(!pop.hidden)); });
   }
 
   // "Please cite as" on the credits page.
@@ -122,12 +151,11 @@
   function ready() {
     document.querySelectorAll('footer.site-foot').forEach(renderFoot);
     document.querySelectorAll('[data-art-credit]').forEach(p => { p.innerHTML = artCredit(p.dataset.artCredit || undefined); });
-    document.querySelectorAll('[data-app-foot]').forEach(renderBar);
     document.querySelectorAll('[data-cite-card]').forEach(renderCiteCard);
     setupDialogs(); renderCite();
     window.SPOTShare?.row && document.querySelectorAll('[data-share-row]').forEach(window.SPOTShare.row);
   }
   window.SPOTCitation = CITATION;
-  window.SPOTFoot = {CITATION, ZENODO, longDate, artCredit};
+  window.SPOTFoot = {CITATION, ZENODO, longDate, artCredit, STYLES, FILES};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
 })();

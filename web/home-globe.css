@@ -119,8 +119,6 @@ main,.notes{position:relative;z-index:1}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px}
 .card{display:flex;align-items:center;min-height:64px;padding:14px 18px;background:#fff;border:1px solid #c4ced9;border-radius:8px;text-decoration:none;color:var(--ink);font-size:17px;font-weight:600;border-top:5px solid var(--c)}
 .card:hover{border-color:var(--ink);border-top-color:var(--c)}
-.foot{background:#fff;border-top:1px solid var(--line);padding-block:16px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}
-.foot a{color:var(--ink)}
 /* notes */
 .notes{border-top:2px solid var(--ink);padding-block:30px 56px}
 .notes-in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 48px;max-width:1240px}

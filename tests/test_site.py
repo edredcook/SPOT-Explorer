@@ -213,8 +213,10 @@ class PageTests(unittest.TestCase):
         for ident in ('map-style-heading', 'map-style-box', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
             self.assertIn(f'id="{ident}"', html)
         self.assertIn('href="/credits"', html)
-        self.assertEqual(html.count('class="site-foot"'), 4)  # home, profile, relationships, data
-        self.assertIn('data-app-foot', html)
+        # one footer for the whole explorer, after the tabs (Ed, 6 Dec 2026), not one per tab plus a bar
+        self.assertEqual(html.count('class="site-foot"'), 1)
+        self.assertIn('</main>\n<footer class="site-foot"></footer>', html)
+        self.assertNotIn('data-app-foot', html)
 
     def test_maps_tab_has_a_detail_switch_beside_the_trail_and_search_not_go_to(self):
         # Detail (what the colours show) is a three-way switch above the map,
@@ -273,7 +275,7 @@ class PageTests(unittest.TestCase):
         self.assertNotIn('Savvantoglou', footer)
         self.assertNotIn('Illustrations', footer)
         self.assertIn("document.querySelectorAll('[data-art-credit]')", foot)
-        self.assertIn('artCredit}', foot)  # exported for views that draw their own markup
+        self.assertIn('window.SPOTFoot = {CITATION, ZENODO, longDate, artCredit,', foot)  # exported for views that draw their own markup
         html = APP.test_client().get('/credits').get_data(as_text=True)
         last_icon = html.rindex('/static/assets/credits/')
         caption = html.index('class="art-credit"')
@@ -381,8 +383,9 @@ class HomeTests(unittest.TestCase):
         self.assertIn('<p id="map-attribution-line" class="map-attribution"></p>', page)
         self.assertNotIn('NASA (Visible Earth', page)
         home = (ROOT / 'web' / 'home-globe.html').read_text(encoding='utf-8')
-        self.assertIn('<span>Boundaries, lakes and rivers: Natural Earth</span>', home)
-        self.assertIn('<span>Municipal borders: GADM</span>', home)
+        # the trial homepage's own source line went with its old footer (one footer for every page, 6 Dec 2026)
+        self.assertNotIn('Boundaries, lakes and rivers: Natural Earth', home)
+        self.assertNotIn('Municipal borders: GADM', home)
         # everything the lines said is on the credits page
         credits = APP.test_client().get('/credits').get_data(as_text=True)
         for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Blue Marble', 'Earth at Night', 'Populated Places', 'street map on the globe',
@@ -487,12 +490,46 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('id="cite-title"', html)
         cards = re.findall(r'<a class="home-card"[^>]*>([^<]*)</a>', html)
         self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data', 'Globe'])
-        css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
-        self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
-        self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-cite{display:none}', css)
-        # the bar says "Please cite as" with the release citation (Ed, 6 Dec 2026: "in the footer")
+        # the footer says "Please cite as" with the release citation once, and the old white bar is gone
         foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
-        self.assertIn('<p class="af-cite"><b>Please cite as:</b> ${CITATION.apaHTML}', foot)
+        footer = foot[foot.index('function renderFoot'):foot.index('function renderCiteCard')]
+        self.assertEqual(footer.count('<h2>Please cite as</h2>'), 1)
+        self.assertNotIn('renderBar', foot)
+        self.assertNotIn('af-cite', (ROOT / 'web' / 'site.css').read_text(encoding='utf-8'))
+        self.assertNotIn('data-updated', html)  # one "Last updated" date for the whole site, in foot.js
+        self.assertEqual(len(re.findall(r"const UPDATED = '\d{4}-\d\d-\d\d';", foot)), 1)
+
+    def test_every_page_ends_with_the_one_dark_footer(self):
+        # Ed (6 Dec 2026): one footer on every page, dark like the masthead, modelled on the
+        # waste trade site's: Share this page, Please cite as (style menu, Copy, downloads),
+        # Data, Licence, Contact, Built with, then Credits, How it works and Privacy.
+        client = APP.test_client()
+        for path in ('/', '/globe', '/home-globe', '/methods', '/credits', '/privacy', '/account'):
+            html = client.get(path).get_data(as_text=True)
+            self.assertEqual(html.count('<footer'), 1, path)
+            self.assertEqual(html.count('<footer class="site-foot"></footer>'), 1, path)
+            for old in ('app-foot', 'pageshare', 'class="foot gut"', 'Published national results'):
+                self.assertNotIn(old, html, path)
+            assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+            self.assertIn('/static/foot.css', assets, path)
+            self.assertIn('/static/foot.js', assets, path)
+            if path == '/account':
+                self.assertNotIn('/static/share.js', assets)  # its links can carry invitation tokens
+            else:
+                self.assertLess(assets.index('/static/share.js'), assets.index('/static/foot.js'), path)
+        foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
+        footer = foot[foot.index('function renderFoot'):foot.index('function renderCiteCard')]
+        for text in ('Share this page', 'data-share-row', 'Please cite as', 'Copy citation', 'Last updated', 'Download',
+                     '<h2>Data</h2>', 'Other sources', '<h2>Licence</h2>', '<h2>Contact</h2>', '<h2>Built with</h2>',
+                     'Claude, by Anthropic', 'href="/credits"', 'href="/methods"', 'href="/privacy"'):
+            self.assertIn(text, footer)
+        for style in ('apa:', 'harvard:', 'chicago:', 'mla:', 'vancouver:', 'ieee:'):
+            self.assertIn(style, foot)
+        for file in ('ris:', 'bib:', 'enw:', 'csl:'):
+            self.assertIn(file, foot)
+        css = (ROOT / 'web' / 'foot.css').read_text(encoding='utf-8')
+        self.assertIn('background:#16273a', css)  # the masthead's navy
+        self.assertIn('linear-gradient(90deg,#F8941C 0 20%', css)  # and its rainbow line
 
     def test_globe_comes_straight_after_maps_in_every_menu(self):
         # Ed (6 Dec 2026): "Put the globe tab after the flat map". On the explorer the link stays outside the tablist
@@ -628,10 +665,10 @@ class HomeTests(unittest.TestCase):
         self.assertIn("$('gx-litter-credit').hidden = !S.litter;", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
         self.assertIn('<a class="app-tablink" href="/globe" aria-current="page">Globe</a>', html)
         # the site's credit bar is the footer (release, licence, credits, Please cite as, Share this page), with its own rules
-        self.assertIn('<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>', html)
+        self.assertIn('<footer class="site-foot"></footer>', html)
         self.assertNotIn('class="foot gut"', html)
         self.assertLess(html.index('/static/share.js'), html.index('/static/foot.js'))
-        self.assertIn('.app-foot .af-cite{', (ROOT / 'web' / 'site.css').read_text(encoding='utf-8'))
+        self.assertIn('<link rel="stylesheet" href="/static/foot.css">', html)
         self.assertIn('<link rel="stylesheet" href="/static/site.css">', html)
         # the facility symbols are shelved (Ed, 5 Dec 2026): no panel, script or drawings, but the code stays, switched off
         self.assertNotIn('Waste facilities', html)
