@@ -44,14 +44,18 @@
     btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy citation'));
   }
 
-  // The thin bar under the explorer: Share this page, plus the release version and
-  // year (shown here, not by the titles) and the licence on Maps and Compare.
-  // site.css hides that credit line on tabs with the full footer, so each piece of
-  // it appears once on every page.
+  // The thin bar under the explorer and the Globe page: Share this page, plus the
+  // release version and year (shown here, not by the titles), the licence and
+  // "Please cite as" on Maps, Compare and the globe (Ed, 6 Dec 2026). site.css
+  // hides the credit and citation lines on tabs with the full footer, so each
+  // piece of it appears once on every page.
   function renderBar(b) {
     b.innerHTML = `<p class="af-credit"><span><a href="https://doi.org/${ZENODO.doi}" target="_blank" rel="noopener">SPOT MFA <span class="release-version">V1.4.1-G-0426</span></a>, results for 2020, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a></span>
         <span><a href="/credits">Credits and sources</a></span></p>
-      <div class="af-share"><h2>Share this page</h2><div class="sps-row" data-share-row></div></div>`;
+      <div class="af-share"><h2>Share this page</h2><div class="sps-row" data-share-row></div></div>
+      <p class="af-cite"><b>Please cite as:</b> ${CITATION.apaHTML} <button type="button" class="af-copy">Copy</button></p>`;
+    const btn = b.querySelector('.af-copy');
+    btn.addEventListener('click', () => copy(btn, CITATION.apa, 'Copy'));
   }
 
   // "Please cite as" on the credits page.

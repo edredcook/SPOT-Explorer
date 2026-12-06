@@ -22,15 +22,12 @@
   // ---------- map style (also used by the globe, globe-explore.js) ----------
   // Map style, in the left pane of the Maps tab and the globe. Pick a style, then that style's own choices from lists
   // that suit it, never fixed measures (Ed, 6 Dec 2026): Output and Unit for coloured areas and circles (circles need
-  // totals, so no shares), what each pie splits for pies, and both measures for the two-measure map. The line under
-  // the styles, the key and the title follow the style.
+  // totals, so no shares), what each pie splits for pies, and both measures for the two-measure map. The key and the
+  // title follow the style. No help lines under the styles or the menus (Ed, 6 Dec 2026: the key and the menus say it).
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Pies', bivariate: 'Two measures'};
-  const STYLE_HELP = {
-    choropleth: 'Each place is <b>shaded by its value</b>: darker means more.',
-    symbols: 'Each <b>circle’s area shows the value</b>, so large totals stand out. Shares (%) can’t be drawn as circles, so they aren’t offered.',
-    composition: 'Each <b>pie’s area shows the total</b> and its <b>slices show the parts</b> that make it up.',
-    bivariate: 'Each place falls in a <b>third on each measure</b>; its colour shows the pair. Rates and shares only, so big and small places compare fairly.',
-  };
+  // Circle and pie size on the map: the old smallest setting is now the middle and the start, with far less room
+  // above it (Ed, 6 Dec 2026: "the max is way too big").
+  const SYMBOL_SIZE = {min: .2, max: .8, step: .05, start: .5};
   const STYLE_PICS = {
     choropleth: '<path d="M7 4h9l2 6-3 6H3V8a4 4 0 0 1 4-4Z" fill="#fbd98a"/><path d="M16 4h7a4 4 0 0 1 4 4v8h-12l3-6Z" fill="#f08a3c"/><path d="M3 16h12l-2 10H7a4 4 0 0 1-4-4Z" fill="#d6573a"/><path d="M15 16h12v6a4 4 0 0 1-4 4H13Z" fill="#6b2358"/><path d="M16 4l2 6-3 6-2 10M3 16h24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>',
     symbols: '<rect x="3" y="4" width="24" height="22" rx="4" fill="#e9edf1"/><circle cx="11" cy="17.5" r="6" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/><circle cx="20.5" cy="10.5" r="4" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/><circle cx="22" cy="20.5" r="2.4" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/>',
@@ -177,14 +174,13 @@
     return 'Means: ' + lowerFirst(C.unitLabel(spec)) + (s.style === 'symbols' ? '; circle area shows the value' : '');
   }
   const pairUnit = spec => spec ? (spec.kind === 'pct' ? spec.label : spec.suffix) : '';
-  // The pane's Map style: the four styles as tiles, then the chosen style's help line and its own choices. note is
-  // the page's own line for circles and pies (the globe's).
-  function styleMarkup(s, C, note = '') {
+  // The pane's Map style: the four styles as tiles, then the chosen style's own choices.
+  function styleMarkup(s, C) {
     const level = s.level, opt = (value, label, chosen, off) => `<option value="${esc(value)}"${chosen ? ' selected' : ''}${off ? ' disabled' : ''}>${esc(label)}</option>`;
-    const field = (id, label, control, caption) => `<div class="map-style-field"><label for="${id}">${esc(label)}</label>${control}${caption ? '<small>' + esc(caption) + '</small>' : ''}</div>`;
+    const field = (id, label, control) => `<div class="map-style-field"><label for="${id}">${esc(label)}</label>${control}</div>`;
     const tiles = '<div class="map-style-tiles" role="radiogroup" aria-labelledby="map-style-heading">' + Object.entries(STYLES).map(([key, label]) =>
       `<label class="map-style-tile${s.style === key ? ' is-on' : ''}"><input type="radio" name="map-style" id="map-style-${key}" value="${key}"${s.style === key ? ' checked' : ''}><svg class="map-style-ic" viewBox="0 0 30 30" aria-hidden="true">${STYLE_PICS[key]}</svg><span>${esc(label)}</span></label>`).join('') + '</div>';
-    let body = '<p class="map-style-help">' + STYLE_HELP[s.style] + '</p>';
+    let body = '';
     if (s.style === 'choropleth' || s.style === 'symbols') {
       const circles = s.style === 'symbols', spec = styleSpec(s, C);
       const outputs = C.GROUPS.map(g => '<optgroup label="' + esc(g.label) + '">' + g.outputs.map(o => {
@@ -197,7 +193,7 @@
     }
     if (s.style === 'composition') {
       const split = pieSplit(s.split), units = pieUnits(s, C), spec = styleSpec(s, C);
-      body += field('map-split', 'Split', '<select id="map-split">' + PIE_SPLITS.map(p => opt(p.id, p.label, p.id === split.id)).join('') + '</select>', split.title) +
+      body += field('map-split', 'Split', '<select id="map-split">' + PIE_SPLITS.map(p => opt(p.id, p.label, p.id === split.id)).join('') + '</select>') +
         field('map-pie-unit', 'Pie size', '<select id="map-pie-unit"' + (units.length < 2 ? ' disabled' : '') + '>' + units.map(u => opt(u.unit, unitName(u, C), spec && u.unit === spec.unit)).join('') + '</select>');
     }
     if (s.style === 'bivariate') {
@@ -205,12 +201,12 @@
       const pick = (which, id, label) => {
         const mine = pairOf(s[which]), other = which === 'pairX' ? s.pairY : s.pairX, taken = which === 'pairX' ? ' (already Up)' : ' (already Across)';
         return field(id, label, '<select id="' + id + '">' + groups.map(g => '<optgroup label="' + esc(g) + '">' +
-          PAIRS.filter(p => p.group === g).map(p => opt(p.id, p.label + (p.id === other ? taken : ''), p.id === mine.id, p.id === other)).join('') + '</optgroup>').join('') + '</select>', pairUnit(pairSpec(mine.id, C, level)));
+          PAIRS.filter(p => p.group === g).map(p => opt(p.id, p.label + (p.id === other ? taken : ''), p.id === mine.id, p.id === other)).join('') + '</optgroup>').join('') + '</select>');
       };
       body += pick('pairX', 'map-across', 'Across (left to right)') + pick('pairY', 'map-up', 'Up (bottom to top)') +
         '<button type="button" class="map-style-swap" id="map-swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 7.5 7 4l3.5 3.5M17 20V4M13.5 16.5 17 20l3.5-3.5"/></svg>Swap across and up</button>';
     }
-    if (symbolDrawn(s)) body += `<label class="map-style-size" for="map-symbol-size">${s.style === 'composition' ? 'Pie size on the map' : 'Circle size on the map'}<input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` + note;
+    if (symbolDrawn(s)) body += `<label class="map-style-size" for="map-symbol-size">${s.style === 'composition' ? 'Pie size on the map' : 'Circle size on the map'}<input type="range" id="map-symbol-size" min="${SYMBOL_SIZE.min}" max="${SYMBOL_SIZE.max}" step="${SYMBOL_SIZE.step}" value="${s.size}"></label>`;
     return tiles + '<div class="map-style-panel" role="group" aria-label="' + esc(STYLES[s.style]) + ' choices">' + body + '</div>';
   }
   // Wires a pane made by styleMarkup: on.changed() after any choice, on.sized() as the size slider moves.
@@ -228,9 +224,9 @@
   }
   // Draws the pane into box, keeping the keyboard where it was. A menu is not focused again on a touch screen, where
   // that could open it again.
-  function renderStyle(box, s, C, on, note) {
+  function renderStyle(box, s, C, on) {
     const was = box.contains(document.activeElement) ? document.activeElement : null, touch = window.matchMedia?.('(hover: none)').matches;
-    box.innerHTML = styleMarkup(s, C, note);
+    box.innerHTML = styleMarkup(s, C);
     if (was?.id && !(touch && was.tagName === 'SELECT')) box.querySelector('#' + was.id)?.focus();
     wireStyle(box, s, C, on);
   }
@@ -634,12 +630,12 @@
     const entities = new Map(options.entities.map(e => [e.id, e]));
     const groupsById = new Map((options.groups || []).map(g => [g.id, g]));
     const release = options.release || {};
-    // The model year goes by the title; the release version is in the page footer.
+    // The model year and the release version are in the page footer, not by the title (Ed, 6 Dec 2026).
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     // The map opens on Relief with place names, as the globe opens on its relief look (Ed, 5 Dec 2026).
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true,
-      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1, near: new Map(), nearCount: 0};
+      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: SYMBOL_SIZE.start, near: new Map(), nearCount: 0};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
     let symbolHost = null, symbolCanvas = null, missingFill = null, drawnMarks = [], symbolsShown = false;
@@ -1793,11 +1789,9 @@
       // Neighbours take the chosen country's colours (tileColour uses its scale and thirds).
       for (const [id, n] of s.near) tiles.setNeighbourPalette(id, nearShown(id) ? palette(n.tileset.ids, [...n.rows.values()]) : null);
     }
-    // Beside the title only the year: the key's title already gives the unit (Ed, 6 Dec 2026: "remove the
-    // duplication").
+    // Nothing beside the title: the key's title gives the unit and the footer the year (Ed, 6 Dec 2026).
     function titles() {
       $('map-chart-title').textContent = styleTitle(s, C);
-      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
@@ -2011,14 +2005,15 @@
   }
 
   // ---------- the key (also used by the globe) ----------
-  // The key's head and body for the map's state s (title and sub are HTML). opts.globe is for the globe
+  // The key's head and body for the map's state s (title and sub are HTML), for the Maps tab and the globe
   // (globe-explore.js). The key has no swatch for places without a value (Ed, 6 Dec 2026: "it will be obvious"),
-  // and the note on Web Mercator is on the credits page and in Methods.
-  function legendParts(s, C, ramp, opts = {}) {
+  // and the note on Web Mercator is on the credits page and in Methods. Circles, pies and two measures have no line
+  // saying how to read them, and two measures no corner guide: the key shows it (Ed, 6 Dec 2026).
+  function legendParts(s, C, ramp) {
     const spec = s.spec;
     if (!spec) return null;
     const out = (title, sub, body) => ({title, sub, body});
-    const notes = spec => legendNotes(spec, s, C, opts);
+    const notes = spec => legendNotes(spec, s, C);
     const unitTitle = esc(unitName(spec, C));
     if (s.level === 'municipal' && !s.country) return out(s.style === 'bivariate' ? 'Two measures' : unitTitle, 'Click a country to see its municipalities', '');
     if (s.style === 'bivariate') {
@@ -2032,17 +2027,15 @@
         for (const c of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[r][c]}" title="${esc(cap(x.title) + ' ' + xl[c] + '; ' + y.title + ' ' + yl[r])}"></span>`;
       }
       grid += '<span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('') + '<span class="bv-head bv-head-x">' + esc(cap(x.title)) + ' →<br>' + esc(pairUnit(xSpec)) + '</span></div>';
-      const read = '<div class="bv-read">' + [[2, 0, 'High up, low across'], [2, 2, 'High on both'], [0, 2, 'Low up, high across'], [0, 0, 'Low on both']]
-        .map(([r, c, text]) => `<span><i style="background:${BIVARIATE[r][c]}"></i>${text}</span>`).join('') + '</div>';
       const where = s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown';
-      return out('Thirds of the ' + esc(where), 'Mean · the colour shows where a place falls on both measures', grid + read + notes(spec));
+      return out('Thirds of the ' + esc(where), '', grid + notes(spec));
     }
     if (s.style === 'symbols' || s.style === 'composition') {
       const pies = s.style === 'composition';
       // Sample circles at Regions and Countries; municipal circles grow as the map zooms in.
       const sizes = s.level !== 'municipal' && finite(s.symbolMax) && s.symbolMax > 0 ? circleKey(s.symbolMax, spec, s.size, s.symbolWidth, C, pies) : '';
       const keys = pies ? pieSplit(s.split).parts.map(p => `<span><i style="background:${p.colour}"></i>${esc(p.label)}</span>`).join('') : sizes ? '' : '<span><i class="legend-circle"></i>Circle area shows the value</span>';
-      return out(unitTitle, 'Mean · ' + (pies ? 'pie area shows the total, slices its parts' : 'circle area shows the value'), sizes + (keys ? '<div class="legend-keys">' + keys + '</div>' : '') + notes(spec));
+      return out(unitTitle, '', sizes + (keys ? '<div class="legend-keys">' + keys + '</div>' : '') + notes(spec));
     }
     const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
     // When every value shown is zero (no uncollected waste in any of
@@ -2080,14 +2073,13 @@
       : s.style === 'symbols' || s.style === 'composition' ? (s.style === 'composition' ? 'Pies' : 'Circles') + ' in the countries around ' + name + ' are sized on the same scale.'
       : s.scale?.world ? '' : 'The countries around ' + name + ' use the same colours; a value above the top of the key takes its darkest colour.';
   }
-  function legendNotes(spec, s, C, opts) {
+  function legendNotes(spec, s, C) {
     const parts = [];
     if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
     if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
     if (s.level === 'regional' && s.scheme === C.INTERMEDIATE) parts.push(C.INTERMEDIATE_NOTE);
     if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push((s.style === 'composition' ? 'Pies' : 'Circles') + ' grow as you zoom in; at any zoom their areas stay proportional to the values.');
     if (nearNote(s)) parts.push(nearNote(s));
-    if (opts.globe && s.level !== 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push((s.style === 'composition' ? 'Pies' : 'Circles') + ' keep their size on screen as the globe turns and zooms.');
     return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
   }
 
@@ -2216,7 +2208,7 @@
   }
 
   const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote,
-    STYLES, STYLE_HELP, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
+    STYLES, SYMBOL_SIZE, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
     styleMeasures, styleCaption,
     styleExtraMetrics, styleExtra, styleBounds, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
     BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};

@@ -36,11 +36,11 @@
   <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
   <nav class="tabs" aria-label="Views">
     <a href="/#maps">Maps</a>
+    <a href="/globe" aria-current="page">Globe</a>
     <a href="/#country">Country profile</a>
     <a href="/#compare">Compare</a>
     <a href="/#relationships">Relationships</a>
     <a href="/#data">Data</a>
-    <a href="/globe" aria-current="page">Globe</a>
   </nav>
   <a class="trial-link" href="/home-globe" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>
   <div class="ident"><a href="/credits#cite">Cite</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
@@ -51,7 +51,6 @@
   <div class="gx-head" id="gx-head">
     <div class="gx-title">
       <h1 id="map-chart-title">Plastic emissions</h1>
-      <span id="map-edition" class="plot-edition"></span>
       <div class="cmp-head">
         <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
@@ -163,7 +162,7 @@
     <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
     <div id="map-legend" class="map-legend"></div>
     <p id="map-attribution-line" class="map-attribution"></p>
-    <p class="art-credit gx-credit" data-art-credit="Litter illustrations"></p>
+    <p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>
   </div>
   <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
     <div class="cmp-grid-head">
@@ -201,10 +200,7 @@
     </div>
   </div>
 </section>
-<footer class="foot gut">
-  <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
-  <a href="/credits">Credits and sources</a>
-</footer>
+<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
 
 <canvas id="burst" aria-hidden="true"></canvas>
 </body>

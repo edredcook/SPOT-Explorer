@@ -49,6 +49,11 @@ textarea{width:100%;resize:vertical}
 .app-tabs{display:flex;align-self:stretch;gap:2px}
 .app-tablink{display:flex;align-items:center;padding:0 15px;font-size:14px;min-height:56px;color:var(--mast-tab);font-weight:500;text-decoration:none}
 .app-tablink:hover{color:#fff;background:var(--mast-hover)}
+/* Globe sits straight after Maps (Ed, 6 Dec 2026). It is a page link, not a tab, so in the markup it stays outside the
+   tablist; the tablist's own box steps aside so its tabs and the link share the row, and order puts the link second. */
+.app-navrow>.app-tabs{display:contents}
+.app-navrow>.app-tablink{order:1}
+.app-navrow>.app-tabs>[data-app-tab]:not(:first-child){order:2}
 .app-tabs button{background:none;border:0;position:relative;padding:0 15px;font-size:14px;min-height:56px;color:var(--mast-tab);font-weight:500}
 .app-tabs button:hover{color:#fff;background:var(--mast-hover)}
 .app-tabs button[aria-selected="true"]{color:#fff;font-weight:700;background:var(--mast-on);box-shadow:inset 0 3px 0 #fff}
@@ -216,7 +221,7 @@ textarea{width:100%;resize:vertical}
 .map-search-head{font-size:12px;font-weight:600;color:var(--muted);padding:4px 8px 2px}
 .map-search-letter{position:sticky;top:-12px;z-index:1;font-size:11.5px;font-weight:700;color:#46566a;background:#f4f7fa;padding:3px 8px;border-radius:4px;margin-top:2px}
 /* Map style, in the left pane (the globe's too): four tiles, each with a small picture of what it draws, then a panel
-   with a line on how the chosen style reads and its own choices (Ed, 6 Dec 2026) */
+   with the chosen style's own choices (Ed, 6 Dec 2026), and no help lines */
 .map-style-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .map-style-tile{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);gap:7px;align-items:center;min-height:50px;padding:6px 7px;border:1px solid #c5cfda;border-radius:8px;background:#fff;font-size:12.5px;font-weight:500;line-height:1.2;color:var(--ink);cursor:pointer}
 .map-style-tile:hover{border-color:#7f8fa1}
@@ -225,16 +230,12 @@ textarea{width:100%;resize:vertical}
 .map-style-tile.is-on{border:2px solid var(--ink);padding:5px 6px;box-shadow:0 2px 0 var(--ink)}
 .map-style-ic{width:26px;height:26px;display:block}
 .map-style-panel{display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:11px 11px 12px;border:1px solid #c5cfda;border-radius:8px;background:#fff}
-.map-style-help{font-size:12.5px;line-height:1.45;color:#2c3c50}
-.map-style-help b{font-weight:600;color:var(--ink)}
 .map-style-field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .map-style-field>label{font-size:13px;font-weight:600;color:var(--ink)}
 .map-style-field select:disabled{opacity:.55}
-.map-style-field small{font-size:11.5px;line-height:1.35;color:var(--muted)}
 .map-style-swap{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;min-height:36px;padding:5px 11px;border:1px solid #a9b6c4;border-radius:6px;background:#fff;font-size:13px;font-weight:600;color:var(--ink)}
 .map-style-swap:hover{background:#eef2f6}
 .map-style-swap svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.map-style-note{font-size:11.5px;line-height:1.4;color:var(--muted)}
 .map-style-size{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .map-style-size input{min-height:0;padding:0;border:0;accent-color:var(--ink)}
 /* Layers, the stacked squares on the map: the map's look, then switches for what else is drawn */
@@ -327,9 +328,6 @@ textarea{width:100%;resize:vertical}
   .map-legend>.legend-body>.legend-gradient{grid-column:1;grid-row:1;margin-top:2px}
   .map-legend>.legend-body>.legend-ticks{grid-column:1;grid-row:2}
   .map-legend>.legend-body>.bivariate-grid,.map-legend>.legend-body>.legend-sizes{grid-column:1;grid-row:1/span 3}
-  .map-legend>.legend-body>.bv-read{grid-row:2}
-  .map-legend>.legend-body:has(>.bv-read)>.legend-keys{grid-row:3}
-  .map-legend>.legend-body:has(>.bv-read)>.legend-note{grid-row:4}
   .map-legend>.legend-body>.legend-sub{grid-row:1}
   .map-legend>.legend-body>.legend-keys{grid-row:2}
   .map-legend>.legend-body>.legend-note{grid-row:3}
@@ -352,16 +350,13 @@ textarea{width:100%;resize:vertical}
 .legend-missing{background:repeating-linear-gradient(135deg,#c2c7c0 0 1px,#eceeea 1px 4px)}
 .legend-circle{border-radius:50%!important;background:rgba(184,76,151,.62)}
 .legend-note{font-size:10px;line-height:1.35;color:var(--muted);margin-top:4px}
-/* The two-measure key: a 3 x 3 grid with Up named above it and Across below, then how to read the corners */
+/* The two-measure key: a 3 x 3 grid with Up named above it and Across below */
 .bivariate-grid{display:grid;grid-template-columns:60px repeat(3,46px);gap:2px;align-items:center;font-size:10.5px;color:var(--muted);max-width:max-content}
 .bv-cell{height:18px;border-radius:2px}
 .bv-x{text-align:center;white-space:nowrap}
 .bv-y{text-align:right;padding-right:5px;white-space:nowrap}
 .bv-head{grid-column:1/-1;font-size:11px;font-weight:600;line-height:1.3;color:var(--ink);margin-bottom:2px}
 .bv-head-x{text-align:right;margin:2px 0 0}
-.bv-read{display:grid;grid-template-columns:repeat(2,max-content);gap:3px 14px;font-size:11px;margin-top:2px}
-.bv-read span{display:flex;align-items:center;gap:5px;white-space:nowrap}
-.bv-read i{width:11px;height:11px;border-radius:2px;flex:none}
 .legend-sizes{display:block;overflow:visible}
 .legend-sizes text{font-size:11px;fill:var(--ink);font-variant-numeric:tabular-nums}
 /* The base map credit has its own line under the key (Esri asks that it is not covered). */

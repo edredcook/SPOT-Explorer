@@ -52,8 +52,8 @@ assert 'onrender.com' not in body
 body = rep(body, '<p class="what"><b>Homepage preview: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). Nothing on the live site has changed.</p>',
            '<p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>')
 body = rep(body, 'aria-label="Preview settings"', 'aria-label="Trial settings"')
-# the site's Globe page sits after Data in the menu, as in the site masthead
-body = rep(body, '<a href="/#data">Data</a>\n', '<a href="/#data">Data</a>\n    <a href="/globe">Globe</a>\n')
+# the site's Globe page sits straight after Maps in the menu, as in the site masthead (Ed, 6 Dec 2026)
+body = rep(body, '<a href="/#maps">Maps</a>\n', '<a href="/#maps">Maps</a>\n    <a href="/globe">Globe</a>\n')
 # the site menu links here (New homepage, trial); show the same link, marked as the current page
 body = rep(body, '<div class="ident"><a href="/credits#cite">Cite</a>', '<div class="ident"><a class="trial-link" href="/home-globe" aria-current="page">New homepage <span>trial</span></a><a href="/credits#cite">Cite</a>')
 body = rep(body, '<p class="art-credit">Litter illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a></p>',

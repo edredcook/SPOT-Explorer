@@ -334,12 +334,16 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Unavailable', key)
         self.assertNotIn('legend-missing', key)
         self.assertIn('Circle area shows the value', key)
-        # and "remove the t/year from the top as it is already shown in the legend": only the year beside the
-        # title on both pages; the key's title (unitLabel) and a saved map's caption still name the unit
+        # and "remove the t/year from the top as it is already shown in the legend", then "remove 2020 from the
+        # title as it's already below": nothing beside the title on either page; the key's title (unitLabel) and a
+        # saved map's caption still name the unit, and the footer the year
         globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         for js in (script, globe):
-            self.assertIn("$('map-edition').textContent = year;", js)
+            self.assertNotIn('map-edition', js)
             self.assertNotIn('spec.suffix) + (spec.calculated', js)
+        client = APP.test_client()
+        for page in ('/', '/globe'):
+            self.assertNotIn('map-edition', client.get(page).get_data(as_text=True), page)
         self.assertIn('const unitTitle = esc(unitName(spec, C));', key)
         self.assertIn("const unitName = (spec, C) => spec?.kind === 'people' ? spec.label : C.unitLabel(spec);", script)
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
@@ -441,7 +445,8 @@ class HomeTests(unittest.TestCase):
         controls = explore[explore.index('    function styleControls() {'):explore.index('    function setWater(b)')]
         self.assertIn("$('map-style-box')", controls)
         self.assertIn('M.renderStyle(box, s, C, {', controls)
-        self.assertIn('Globe look, under Layers', controls)
+        # no note under the circle and pie choices (Ed, 6 Dec 2026)
+        self.assertNotIn('map-style-note', controls)
         self.assertNotIn('layersPanel', explore)
         self.assertIn('wireSwitches(); syncSwitches(); syncControls();', explore)
         self.assertNotIn('populatePlaces', explore)
@@ -486,6 +491,25 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data', 'Globe'])
         css = (ROOT / 'web' / 'site.css').read_text(encoding='utf-8')
         self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}', css)
+        self.assertIn('body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-cite{display:none}', css)
+        # the bar says "Please cite as" with the release citation (Ed, 6 Dec 2026: "in the footer")
+        foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
+        self.assertIn('<p class="af-cite"><b>Please cite as:</b> ${CITATION.apaHTML}', foot)
+
+    def test_globe_comes_straight_after_maps_in_every_menu(self):
+        # Ed (6 Dec 2026): "Put the globe tab after the flat map". On the explorer the link stays outside the tablist
+        # (it is not a tab) and CSS places it second.
+        client = APP.test_client()
+        menu = lambda html: [m for m in re.findall(r'href="(?:/#|#|/)?(maps|globe|country|compare|relationships|data)"', html)]
+        for page in ('/globe', '/home-globe', '/credits'):
+            html = client.get(page).get_data(as_text=True)
+            nav = html[html.index('<nav'):html.index('</nav>')]
+            self.assertEqual(menu(nav), ['maps', 'globe', 'country', 'compare', 'relationships', 'data'], page)
+        css = (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8')
+        for rule in ('.app-navrow>.app-tabs{display:contents}', '.app-navrow>.app-tablink{order:1}', '.app-navrow>.app-tabs>[data-app-tab]:not(:first-child){order:2}'):
+            self.assertIn(rule, css)
+        home = client.get('/').get_data(as_text=True)
+        self.assertIn('data-app-tab="maps">Maps</button>', home[home.index('<nav id="app-tabs"'):].split('</button>')[0] + '</button>')
 
     def test_globe_trial_sits_beside_the_homepage(self):
         # /home-globe is a trial homepage for feedback: its own page, same-origin scripts
@@ -548,7 +572,16 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('<script>', html)
         self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
         self.assertIn('data-art-credit="Litter illustrations"', html)
+        # Angeliki's litter credit only while her litter is on the globe: hidden at first (Debris starts off), shown with it
+        self.assertIn('<p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>', html)
+        self.assertIn('<input type="checkbox" role="switch" id="o-litter">', html)
+        self.assertIn("$('gx-litter-credit').hidden = !S.litter;", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
         self.assertIn('<a href="/globe" aria-current="page">Globe</a>', html)
+        # the site's credit bar is the footer (release, licence, credits, Please cite as, Share this page), with its own rules
+        self.assertIn('<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>', html)
+        self.assertNotIn('class="foot gut"', html)
+        self.assertLess(html.index('/static/share.js'), html.index('/static/foot.js'))
+        self.assertIn('.app-foot .af-cite{', (ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8'))
         # the facility symbols are shelved (Ed, 5 Dec 2026): no panel, script or drawings, but the code stays, switched off
         self.assertNotIn('Waste facilities', html)
         self.assertNotIn('Fig. 1', html)
@@ -664,7 +697,7 @@ class HomeTests(unittest.TestCase):
         order = [html.index(f'/static/{name}') for name in ('mapcompare.js', 'map.js', 'globe-core.js', 'globe-explore.js', 'globe.js', 'save.js')]
         self.assertEqual(order, sorted(order))
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
-        for name in ('SPOTMapCompare?.create({', 'M.legendParts(s, C, ramp, {globe: true})', 'M.stepFor(', 'api.spanAt', 'BASEMAP_URL'):
+        for name in ('SPOTMapCompare?.create({', 'M.legendParts(s, C, ramp)', 'M.stepFor(', 'api.spanAt', 'BASEMAP_URL'):
             self.assertIn(name, explore)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         for name in ('function outline(key, rings, style)', 'function spanAt(theta, z)', 'const getView = () =>', 'function setView(v, instant)',

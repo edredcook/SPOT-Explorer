@@ -871,7 +871,7 @@ css += """/* ---------- 6 Dec 2026: laid out as the Maps tab (Ed): Map style in 
 .gx-style .map-style-opt input{accent-color:#fff}
 .gx-style .map-style-opt.is-disabled{color:#7f8ea0}
 .gx-style .map-style-opt.is-disabled:hover{background:none}
-.gx-style .map-style-note,.gx-style .map-style-size{color:var(--mist)}
+.gx-style .map-style-size{color:var(--mist)}
 .gx-style .map-style-size input{accent-color:var(--lblue)}
 /* Layers beside the globe, on white as on the Maps tab, with the fire, smoke and litter settings folded below */
 .gx-layers{width:330px}
@@ -936,14 +936,31 @@ css += """/* ---------- 6 Dec 2026: Map style tiles and each style's own choices
 .gx-style .map-style-tile.is-on{border-color:#fff;box-shadow:0 2px 0 #fff;background:rgba(255,255,255,.1)}
 .gx-style .map-style-tile:has(input:focus-visible){outline-color:var(--lblue)}
 .gx-style .map-style-panel{background:rgba(255,255,255,.04);border-color:#3b4d63}
-.gx-style .map-style-help{color:var(--mist)}
-.gx-style .map-style-help b{color:#fff}
 .gx-style .map-style-field>label{margin:0;color:#fff;font-weight:600}
-.gx-style .map-style-field small{color:var(--mist)}
 .gx-style .map-style-swap{background:transparent;color:#fff;border-color:#9fb2c7}
 .gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
 .gx-style .map-style-size{margin:0}
 """
+# ---------- 6 Dec 2026: Angeliki's litter credit only while her litter drawings are on the globe ----------
+# Her credit goes beneath her graphics, so it shows only while Debris (the litter) is switched on (Ed, 6 Dec 2026).
+html = rep(html, '    <p class="art-credit gx-credit" data-art-credit="Litter illustrations"></p>\n',
+           '    <p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>\n')
+js = rep(js, "$('o-litter').onchange = e => { S.litter = e.target.checked; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };",
+         "$('o-litter').onchange = e => { S.litter = e.target.checked; $('gx-litter-credit').hidden = !S.litter; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };")
+# ---------- 6 Dec 2026: no year by the title, the site's credit bar as the footer, Globe after Maps ----------
+# The year is in the footer, so not beside the title (Ed: "remove 2020 from the title as it's already below"). The footer
+# is the explorer's credit bar (foot.js renderBar: release, results for 2020, licence, credits, Please cite as, Share this
+# page; its rules come over in globe-maps.css). In the menu, Globe comes straight after Maps, as on every page.
+html = rep(html, '      <span id="map-edition" class="plot-edition"></span>\n', '')
+html = rep(html, '''<footer class="foot gut">
+  <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
+  <a href="/credits">Credits and sources</a>
+</footer>''', '<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>')
+css = rep(css, '.foot{background:#fff;border-top:1px solid var(--line);padding-block:16px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}\n.foot a{color:var(--ink)}\n', '')
+css = rep(css, '.art-credit+.art-credit{margin-top:-4px}\n.foot a{color:inherit}\n', '.art-credit+.art-credit{margin-top:-4px}\n')
+css += '.app-foot{padding-inline:max(3vw,16px)}\n'
+html = rep(html, '    <a href="/#data">Data</a>\n    <a href="/globe" aria-current="page">Globe</a>\n', '    <a href="/#data">Data</a>\n')
+html = rep(html, '    <a href="/#maps">Maps</a>\n', '    <a href="/#maps">Maps</a>\n    <a href="/globe" aria-current="page">Globe</a>\n')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')

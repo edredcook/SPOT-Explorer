@@ -51,10 +51,15 @@
 .app-foot .af-credit>span+span:before{content:"·";margin:0 8px;color:var(--line-strong)}
 .app-foot a{color:var(--ink)}
 .app-foot .af-share{display:flex;align-items:center;gap:10px;margin-left:auto}
+/* "Please cite as", on a line of its own under the credit line (Ed, 6 Dec 2026) */
+.app-foot .af-cite{flex-basis:100%;margin:0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.app-foot .af-cite b{font-weight:600;color:var(--ink)}
+.app-foot .af-copy{border:0;background:none;padding:0 0 0 4px;min-height:0;font:inherit;font-weight:600;color:var(--ink);text-decoration:underline;cursor:pointer}
 /* Pages with the full footer (Home, Country profile, Relationships, Data) carry the
-   version, licence and credits there, so the bar keeps only Share this page. Maps
-   and Compare have no room for the footer and keep the credit line in the bar. */
+   version, licence, citation and credits there, so the bar keeps only Share this page.
+   Maps and Compare have no room for the footer and keep the credit and citation lines. */
 body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-credit{display:none}
+body:has(.app-tab-panel:not([hidden])>footer.site-foot) .app-foot .af-cite{display:none}
 .app-foot .sps-row{gap:4px}
 .app-foot h2{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap}
 .app-foot .sps-copy{padding:6px 11px;font-size:12px}
