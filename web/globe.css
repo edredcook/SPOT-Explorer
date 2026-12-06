@@ -230,9 +230,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-key .map-attribution:empty{display:none}
 .gx-head,.gx-key,.atlas .map-popup,.gstage .map-popover,.gstage .map-prompt{color:var(--ink)}
 .atlas.has-names .glab:not(.sel){display:none}
-/* the key's sample of the blue tag on the highest places' names (globe-explore.js TOP_FILL) */
-.gx-key .legend-top{gap:6px}
-.gx-key .legend-top-tag{flex:none;display:inline-block;background:#1f5fbf;color:#fff;border-radius:9px;padding:1px 7px;font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1.4}
 /* Pause and the zoom readout sit bottom right, beside the key; what faces you sits just above the key (the globe keeps
    clear of it: globe-explore.js box()) */
 .gtool .btns{flex-direction:column;align-items:flex-end;gap:6px}

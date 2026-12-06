@@ -53,15 +53,3 @@ test('a country\'s outline rings come from its polygons and multipolygons', () =
   assert.equal(rings.length, 3);
   assert.deepEqual(rings[0][0], [-1, -1]);
 });
-
-test('the highest places come first, ten at most, leaving out places with no value or nothing', () => {
-  const rows = [['a', 5], ['b', null], ['c', 12], ['d', 0], ['e', NaN], ['f', 7]].map(([id, v]) => ({id, v}));
-  assert.deepEqual(gx.topOf(rows, r => r.v).map(r => r.id), ['c', 'f', 'a']);
-  assert.deepEqual(gx.topOf(rows, r => r.v, 2).map(r => r.id), ['c', 'f']);
-  const many = Array.from({length: 30}, (_, i) => ({id: i, v: i + 1}));
-  assert.equal(gx.topOf(many, r => r.v).length, gx.TOP_N);
-  assert.equal(gx.topOf(many, r => r.v)[0].id, 29);
-  // a Map's values work as well as a list
-  assert.deepEqual(gx.topOf(new Map(rows.map(r => [r.id, r])).values(), r => r.v, 1).map(r => r.id), ['c']);
-  assert.deepEqual(gx.topOf(null, r => r.v), []);
-});
