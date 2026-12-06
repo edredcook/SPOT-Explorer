@@ -981,6 +981,12 @@ html = rep(html, """        <span id="map-compare-save" class="cmp-grid-save"></
 css += """/* the Save bar at the foot of the key, on the key's white */
 .gx-key .spot-bar{margin:0;padding:6px 14px 8px;background:var(--white,#fff);border-top:1px solid #e1e8ef;color:var(--ink)}
 .gx-key .spot-bar:has(+ .map-attribution:not(:empty)){padding-bottom:4px}
+/* a saved globe's key (save.js keyLook): a dark glass panel on Space, a pale one on white, an outline when transparent */
+.gx-key[data-look]{box-shadow:none}
+.gx-key[data-look] .map-legend{border:0;border-radius:0;background:transparent}
+.gx-key[data-look=dark]{background:rgba(10,22,42,.78);border:1px solid rgba(178,200,226,.3)}
+.gx-key[data-look=light]{background:#f2f5f8;border:1px solid #dbe3ec}
+.gx-key[data-look=clear]{background:transparent;border:1px solid rgba(22,39,58,.25)}
 """
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')

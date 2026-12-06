@@ -359,6 +359,12 @@ textarea{width:100%;resize:vertical}
 .bv-head-x{text-align:right;margin:2px 0 0}
 .legend-sizes{display:block;overflow:visible}
 .legend-sizes text{font-size:11px;fill:var(--ink);font-variant-numeric:tabular-nums}
+/* A saved map's key, drawn to suit the picture's background (save.js keyLook: set only while the picture is made). On the
+   Maps tab the key stays on the map's white card; on the globe its card follows the background (build_globe_explorer.py). */
+.map-legend[data-look=dark]{--ink:#eef3f8;--muted:#a9b8c9;color:var(--ink);background:rgba(10,22,42,.78);border:1px solid rgba(178,200,226,.3);border-radius:10px}
+.map-legend[data-look=dark] .legend-keys i{border-color:rgba(255,255,255,.35)}
+.map-legend[data-look=dark] .legend-sizes circle[stroke="#6b7682"]{stroke:#c6d0db;fill:#c6d0db}
+.map-legend[data-look=dark] .legend-sizes polyline{stroke:#7f8fa1}
 /* The base map credit has its own line under the key (Esri asks that it is not covered). */
 .map-attribution{flex:none;font-size:10px;line-height:1.35;color:#4b535c;background:#fff;padding:2px 12px 4px}
 .map-attribution:empty{display:none}

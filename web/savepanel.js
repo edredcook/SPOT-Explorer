@@ -4,7 +4,8 @@
 // 300 dpi, a square or a link preview, or your own), PNG, JPEG, SVG or PDF, on white or transparent. Data: CSV with
 // column names for code, or Excel with plain column names (download.js), as on the Global Waste Trade Data Hub.
 // The page says what each chart can do through SPOTShare.page (save.js):
-//   shot(k, {hide}) -> {cap, title, caption, bgs?}: the chart drawn once (SPOTShare.capture), its title and caption
+//   shot(k, {hide, look}) -> {cap, title, caption, bgs?, look?}: the chart drawn once (SPOTShare.capture) with its key drawn
+//   for the background's look, its title and caption; bgs(k): the chart's backgrounds
 //   parts(k) -> [{id, label}]: parts that can be left out; data(k, fmt) -> [name, data]; dataFormats(k) -> ['csv', 'xlsx'];
 //   extra(k) -> [{label, href, download}]: more files; base(k) -> the file name without its extension.
 window.SPOTSave = (function () {
@@ -19,7 +20,7 @@ window.SPOTSave = (function () {
     {id: 'custom', label: 'Your own size'},
   ];
   const FORMATS = [['png', 'PNG'], ['jpg', 'JPEG'], ['svg', 'SVG'], ['pdf', 'PDF']];
-  const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff'}, {id: 'none', label: 'Transparent', bg: 'none'}];
+  const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff', look: 'light'}, {id: 'none', label: 'Transparent', bg: 'none', look: 'clear'}];
   const store = {get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
   const prefs = Object.assign({size: 'screen', fmt: 'png', bg: null, cw: 1600, ch: ''}, store.get('spot-save') || {});
   // your own words, kept for each chart title while the page is open
@@ -87,7 +88,7 @@ window.SPOTSave = (function () {
   const later = () => { clearTimeout(timer); timer = setTimeout(update, 180); };
   const wordsKey = () => k + '|' + (shot?.title || '');
 
-  function backgrounds() { return shot?.bgs || LIGHT; }
+  function backgrounds() { return page().bgs?.(k) || shot?.bgs || LIGHT; }
   function bgNow() {
     const list = backgrounds(), opaque = prefs.fmt === 'jpg' || prefs.fmt === 'pdf';
     let b = list.find(x => x.id === prefs.bg) || list[0];
@@ -126,6 +127,8 @@ window.SPOTSave = (function () {
     }
   }
   function update() {
+    // a map's key is drawn for its background (save.js keyLook), so another look needs the chart drawn again
+    if (shot && (bgNow().look || null) !== (shot.look || null)) { recapture(); return; }
     pic = composeNow();
     if (!pic) return;
     const [w, h] = prefs.fmt === 'svg' ? [pic.w, pic.h] : S.fitPixels(pic.w, pic.h), z = sizeNow();
@@ -141,7 +144,7 @@ window.SPOTSave = (function () {
     const t = ++token;
     $('.ssv-frame').classList.add('is-busy');
     try {
-      const s = await page().shot(k, {hide});
+      const s = await page().shot(k, {hide, look: bgNow().look});
       if (t !== token) return;
       shot = s;
       const w = words.get(wordsKey());
