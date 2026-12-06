@@ -279,3 +279,17 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-layers .fx .rng input{width:108px;accent-color:var(--ink)}
 .gx-layers .fx .rng output{color:var(--ink)}
 @media(max-width:899px){.panel{max-height:none}.gx-layers{width:auto}}
+/* ---------- 6 Dec 2026: Map style tiles and each style's own choices, on the globe's dark panel ---------- */
+.panel>.grp[hidden]+.grp{border-top:0;padding-top:0}
+.gx-style .map-style-tile{margin:0;background:rgba(255,255,255,.04);border-color:#5b6d82;color:#fff;font-size:13px}
+.gx-style .map-style-tile:hover{border-color:#9fb2c7}
+.gx-style .map-style-tile.is-on{border-color:#fff;box-shadow:0 2px 0 #fff;background:rgba(255,255,255,.1)}
+.gx-style .map-style-tile:has(input:focus-visible){outline-color:var(--lblue)}
+.gx-style .map-style-panel{background:rgba(255,255,255,.04);border-color:#3b4d63}
+.gx-style .map-style-help{color:var(--mist)}
+.gx-style .map-style-help b{color:#fff}
+.gx-style .map-style-field>label{margin:0;color:#fff;font-weight:600}
+.gx-style .map-style-field small{color:var(--mist)}
+.gx-style .map-style-swap{background:transparent;color:#fff;border-color:#9fb2c7}
+.gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
+.gx-style .map-style-size{margin:0}

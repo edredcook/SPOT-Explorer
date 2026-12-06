@@ -15,28 +15,248 @@
   // Antarctica has no SPOT values and no permanent population, so it is not drawn.
   const NOT_DRAWN = {iso: 'ATA', name: 'Antarctica'};
   const SCHEMES = ['UN Region', 'UN Subregion', 'UN Intermediate region', 'OECD region', 'Income category', 'World', 'World Bank region'];
-  const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Released as debris or open burned (pies)', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
-  // Map style, in the left pane of the Maps tab and the globe (Ed, 6 Dec 2026: how the values are drawn on the left,
-  // the map's look and layers under Layers on the map). Each style has a small picture of what it draws. Circles and
-  // pies need values that add up (not shares), and pies split plastic emissions, so they apply to that output only.
+  const cap = text => text ? text[0].toUpperCase() + text.slice(1) : '';
+
+  // ---------- map style (also used by the globe, globe-explore.js) ----------
+  // Map style, in the left pane of the Maps tab and the globe. Pick a style, then that style's own choices from lists
+  // that suit it, never fixed measures (Ed, 6 Dec 2026): Output and Unit for coloured areas and circles (circles need
+  // totals, so no shares), what each pie splits for pies, and both measures for the two-measure map. The line under
+  // the styles, the key and the title follow the style.
+  const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Pies', bivariate: 'Two measures'};
+  const STYLE_HELP = {
+    choropleth: 'Each place is <b>shaded by its value</b>: darker means more.',
+    symbols: 'Each <b>circle’s area shows the value</b>, so large totals stand out. Shares (%) can’t be drawn as circles, so they aren’t offered.',
+    composition: 'Each <b>pie’s area shows the total</b> and its <b>slices show the parts</b> that make it up.',
+    bivariate: 'Each place falls in a <b>third on each measure</b>; its colour shows the pair. Rates and shares only, so big and small places compare fairly.',
+  };
   const STYLE_PICS = {
     choropleth: '<path d="M7 4h9l2 6-3 6H3V8a4 4 0 0 1 4-4Z" fill="#fbd98a"/><path d="M16 4h7a4 4 0 0 1 4 4v8h-12l3-6Z" fill="#f08a3c"/><path d="M3 16h12l-2 10H7a4 4 0 0 1-4-4Z" fill="#d6573a"/><path d="M15 16h12v6a4 4 0 0 1-4 4H13Z" fill="#6b2358"/><path d="M16 4l2 6-3 6-2 10M3 16h24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>',
-    symbols: '<rect x="3" y="4" width="24" height="22" rx="4" fill="#e9edf1"/><circle cx="11" cy="17.5" r="6" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/><circle cx="20.5" cy="10.5" r="4" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/><circle cx="22" cy="20.5" r="2.4" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/>',
-    composition: '<circle cx="15" cy="15" r="11" fill="' + DEBRIS + '"/><path d="M15 15V4a11 11 0 0 1 9.53 16.5Z" fill="' + BURNED + '"/><path d="M15 4v11l9.53 5.5" fill="none" stroke="#fff" stroke-width="1.4"/>',
+    symbols: '<rect x="3" y="4" width="24" height="22" rx="4" fill="#e9edf1"/><circle cx="11" cy="17.5" r="6" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/><circle cx="20.5" cy="10.5" r="4" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/><circle cx="22" cy="20.5" r="2.4" fill="#B84C97" fill-opacity=".8" stroke="#fff" stroke-width="1.2"/>',
+    composition: '<circle cx="15" cy="15" r="11" fill="' + DEBRIS + '"/><path d="M15 15V4a11 11 0 0 1 9.53 16.5Z" fill="' + BURNED + '"/><path d="M15 15l9.53 5.5A11 11 0 0 1 9 24.2Z" fill="#5D9844"/><path d="M15 4v11l9.53 5.5M15 15 9 24.2" fill="none" stroke="#fff" stroke-width="1.3"/>',
     bivariate: BIVARIATE.map((row, r) => row.map((c, k) => `<rect x="${3.5 + k * 8}" y="${19.5 - r * 8}" width="7" height="7" rx="1.2" fill="${c}"/>`).join('')).join('')
   };
-  function stylesAllowed(spec, output) {
-    const sums = !!spec && spec.kind !== 'pct';
-    return {choropleth: true, symbols: sums, composition: sums && output === 'plas_em', bivariate: true};
+  // Pies: what each pie can split, into released outputs that add up to its total (checked with the 2020 national
+  // means). The pie's size is the total, an output of the catalogue in the chosen Pie size unit; its slices are the
+  // parts' shares. All are outputs, so they are released for municipalities too.
+  const part = ([metric, label, colour]) => ({metric, label, colour});
+  const PIE_SPLITS = [
+    {id: 'em_fate', label: 'Debris or open burned', title: 'Plastic emissions, released as debris or open burned', output: 'plas_em',
+      parts: [['plas_debris_em', 'Released as debris', DEBRIS], ['plas_burn_em', 'Open burned', BURNED]].map(part)},
+    // The emission sources in the order and colours of the site's emission charts (catalog.js SOURCES).
+    {id: 'em_source', label: 'Emissions by source', title: 'Plastic emissions by source', output: 'plas_em',
+      parts: [['plas_uncol_em', 'Uncollected waste', '#F8941C'], ['plas_litter_em', 'Litter', '#F3CE2F'], ['plas_disp_em', 'Uncontrolled disposal', '#B84C97'],
+        ['plas_collection_em', 'Collection system', '#58A9DC'], ['plas_recy_em', 'Recycling rejects', '#5D9844']].map(part)},
+    // The eight shares of MSW generated that add up to 100%.
+    {id: 'msw_fate', label: 'Where MSW goes', title: 'Where municipal solid waste goes', output: 'msw',
+      parts: [['recy_pct_gen', 'Collected for recycling', '#5D9844'], ['compost_pct_gen', 'Composting or AD', '#A8CF86'], ['incin_pct_gen', 'Incineration', '#2F4B7C'],
+        ['cont_disp_pct_gen', 'Controlled disposal', '#58A9DC'], ['uncont_disp_pct_gen', 'Uncontrolled disposal', '#F3CE2F'], ['uncol_em_pct_gen', 'Uncollected', '#F8941C'],
+        ['litter_em_pct_gen', 'Littered', '#B84C97'], ['collection_em_pct_gen', 'Emitted during collection', '#4A1F4F']].map(part)},
+    {id: 'pwg_type', label: 'Rigid or flexible plastic', title: 'Plastic waste generated, rigid or flexible', output: 'plastic',
+      parts: [['rigid_pwg', 'Rigid', '#698DBF'], ['flex_pwg', 'Flexible', '#C9B1D5']].map(part)},
+    {id: 'exposed', label: 'People exposed, by group', title: 'People exposed to open burning of plastic, by group', output: 'exposed',
+      parts: [['exp_uncol_plas_ob', 'Near burning of uncollected plastic', '#F8941C'], ['exp_form_disp_plas_ob', 'Formal workers at disposal sites', '#B84C97'],
+        ['exp_IRS_disp_plas_ob', 'Informal recyclers at disposal sites', '#4A1F4F']].map(part)},
+  ];
+  // The split pies open on, from the output chosen before.
+  const SPLIT_FOR = {plas_em: 'em_fate', debris: 'em_fate', burned: 'em_fate', litter: 'em_source', uncol_em: 'em_source', collection_em: 'em_source', disposal_em: 'em_source', recycling_em: 'em_source',
+    plastic: 'pwg_type', rigid: 'pwg_type', flexible: 'pwg_type', msw: 'msw_fate', coverage: 'msw_fate', uncollected: 'msw_fate', controlled: 'msw_fate', uncontrolled: 'msw_fate', compost: 'msw_fate',
+    incineration: 'msw_fate', recycling: 'msw_fate', sdg: 'msw_fate', mismanaged: 'msw_fate', msw_burned: 'msw_fate', exposed: 'exposed', exposed_uncol: 'exposed', exposed_formal: 'exposed', exposed_informal: 'exposed'};
+  // Two measures: rates and shares only, as two totals together mostly show where people live. Each is an output and
+  // unit of the catalogue; title is how the title and key name it.
+  const PAIRS = [
+    ['Per person', 'msw_pc', 'msw', 'per_person', 'MSW generated', 'MSW generated per person'],
+    ['Per person', 'plastic_pc', 'plastic', 'per_person', 'Plastic waste generated', 'plastic waste generated per person'],
+    ['Per person', 'em_pc', 'plas_em', 'per_person', 'Plastic emissions', 'plastic emissions per person'],
+    ['Per person', 'debris_pc', 'debris', 'per_person', 'Plastic released as debris', 'plastic released as debris per person'],
+    ['Per person', 'burned_pc', 'burned', 'per_person', 'Open burned plastic', 'open burned plastic per person'],
+    ['% of MSW generated', 'coverage', 'coverage', 'pct_gen', 'Collection coverage', 'collection coverage'],
+    ['% of MSW generated', 'uncollected', 'uncollected', 'pct_gen', 'Uncollected waste', 'uncollected waste'],
+    ['% of MSW generated', 'controlled', 'controlled', 'pct_gen', 'Controlled disposal', 'controlled disposal'],
+    ['% of MSW generated', 'uncontrolled', 'uncontrolled', 'pct_gen', 'Uncontrolled disposal', 'uncontrolled disposal'],
+    ['% of MSW generated', 'recycling', 'recycling', 'pct_gen', 'Collected for recycling', 'waste collected for recycling'],
+    ['% of MSW generated', 'sdg', 'sdg', 'pct_gen', 'Managed (SDG 11.6.1)', 'waste managed in controlled facilities'],
+    ['% of MSW generated', 'msw_burned', 'msw_burned', 'pct_gen', 'MSW open burned', 'MSW open burned'],
+    ['% of plastic waste generated', 'em_share', 'plas_em', 'pct_pwg', 'Plastic emissions (%)', 'plastic emissions as a share of plastic waste'],
+  ].map(([group, id, output, unit, label, title]) => ({group, id, output, unit, label, title}));
+  const STYLE_DEFAULTS = {style: 'choropleth', split: 'em_fate', pieUnit: 'mass', pairX: 'coverage', pairY: 'em_pc'};
+  const pieSplit = id => PIE_SPLITS.find(p => p.id === id) || PIE_SPLITS[0];
+  const pairOf = id => PAIRS.find(p => p.id === id) || PAIRS[0];
+  const symbolDrawn = s => s.style === 'symbols' || s.style === 'composition';
+  // A unit the style can draw: circles and pies need values that add up, so not shares.
+  const unitFits = (spec, style) => Boolean(spec?.available) && !(spec.kind === 'pct' && (style === 'symbols' || style === 'composition'));
+  function outputFits(id, style, C, level) { return C.unitsFor(id, level).some(spec => unitFits(spec, style)); }
+  // The units a pie's size can take: the split's total in any unit that adds up.
+  function pieUnits(s, C, level = s.level) { return C.unitsFor(pieSplit(s.split).output, level).filter(spec => unitFits(spec, 'composition')); }
+  function pairSpec(id, C, level) { const p = pairOf(id); return C.unitsFor(p.output, level).find(spec => spec.unit === p.unit && spec.available) || null; }
+  // What the map's colours, circles or pies read for state s: the chosen output and unit for coloured areas and
+  // circles, the split's total for pies, and the Up measure for two measures (the Across one is read alongside).
+  function styleSpec(s, C, level = s.level) {
+    if (s.style === 'bivariate') return pairSpec(s.pairY, C, level);
+    const units = s.style === 'composition' ? pieUnits(s, C, level) : C.unitsFor(s.output, level).filter(spec => unitFits(spec, s.style));
+    return units.find(spec => spec.unit === (s.style === 'composition' ? s.pieUnit : s.unit)) || units[0] || null;
   }
-  // The pane's Map style choices for state s (its style already one that is allowed), then any note for the page.
-  function styleMarkup(s, allowed, note = '') {
-    return '<div class="map-style-list" role="radiogroup" aria-labelledby="map-style-heading">' + Object.entries(STYLES).map(([key, label]) =>
-      `<label class="map-style-opt${allowed[key] ? '' : ' is-disabled'}"><input type="radio" name="map-style" value="${key}"${s.style === key ? ' checked' : ''}${allowed[key] ? '' : ' disabled'}><svg class="map-style-ic" viewBox="0 0 30 30" aria-hidden="true">${STYLE_PICS[key]}</svg><span>${esc(label)}</span></label>`).join('') + '</div>' +
-      (s.output !== 'plas_em' ? '<p class="map-style-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') + note +
-      (s.style === 'symbols' || s.style === 'composition' ? `<label class="map-style-size" for="map-symbol-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
+  function styleOutput(s) { return s.style === 'composition' ? pieSplit(s.split).output : s.style === 'bivariate' ? pairOf(s.pairY).output : s.output; }
+  // Changing the style keeps what still fits: circles keep the output where it has totals; pies open on the split
+  // that matches the output; two measures put the output Up where it is one of them.
+  function setStyle(s, style, C) {
+    if (style === s.style || !STYLES[style]) return;
+    const spec = styleSpec(s, C);
+    if (style === 'symbols' && !outputFits(s.output, 'symbols', C, s.level)) { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; }
+    if (style === 'composition' && s.style !== 'bivariate' && SPLIT_FOR[s.output]) s.split = SPLIT_FOR[s.output];
+    if (style === 'composition' && spec && spec.kind !== 'pct') s.pieUnit = spec.unit;
+    const match = s.style !== 'composition' && spec && PAIRS.find(p => p.output === s.output && p.unit === spec.unit);
+    if (style === 'bivariate' && match && match.id !== s.pairX) s.pairY = match.id;
+    s.style = style;
+  }
+  // When the level changes, an output the style cannot draw there gives way to plastic emissions. Returns the reason.
+  function fitStyle(s, C) {
+    if ((s.style !== 'choropleth' && s.style !== 'symbols') || outputFits(s.output, s.style, C, s.level)) return '';
+    const shares = C.outputAvailable(s.output, s.level);
+    s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit;
+    return shares ? 'Circles need totals, and that output has only shares for municipalities, so the circles show plastic emissions.' : 'That output is released for countries and regions only, so the map shows plastic emissions.';
+  }
+  // A key for everything the style draws, so neighbouring countries reload when any choice changes.
+  const styleKey = s => [s.style, s.output, s.unit, s.split, s.pieUnit, s.pairX, s.pairY].join('|');
+  // The released outputs a style reads beside its main values: each pie's parts, or the Across measure.
+  function styleExtraMetrics(s, C) {
+    if (s.style === 'composition') return pieSplit(s.split).parts.map(p => p.metric);
+    const spec = s.style === 'bivariate' ? pairSpec(s.pairX, C, s.level) : null;
+    return spec ? [C.source(spec).id] : [];
+  }
+  // A row's extra values for the style, from means: metric -> Map(id -> released mean).
+  function styleExtra(s, C, row, means) {
+    if (s.style === 'composition') return {parts: pieSplit(s.split).parts.map(p => means.get(p.metric)?.get(row.id) ?? null)};
+    if (s.style !== 'bivariate') return {};
+    const spec = pairSpec(s.pairX, C, s.level), mean = spec ? means.get(C.source(spec).id)?.get(row.id) : null;
+    return {x: spec ? C.statistics({mean}, spec, row.population).mean : null};
+  }
+  // The two-measure map splits each measure into thirds of the places shown.
+  function styleBounds(s, rows) {
+    return s.style === 'bivariate' ? {xBounds: thirds(rows.map(r => r.extra?.x)), yBounds: thirds(rows.map(r => r.stats?.mean))} : {};
+  }
+  function bivariateColour(row, extra) {
+    const x = classIndex(row?.extra?.x, extra?.xBounds || [null, null]), y = classIndex(row?.stats?.mean, extra?.yBounds || [null, null]);
+    return x == null || y == null ? null : BIVARIATE[y][x];
+  }
+  function rowWedges(row, s) { return pieWedges(row?.extra?.parts, pieSplit(s.split).parts.map(p => p.colour)); }
+  function styleTitle(s, C) {
+    if (s.style === 'composition') return pieSplit(s.split).title;
+    if (s.style === 'bivariate') return cap(pairOf(s.pairX).title) + ' and ' + pairOf(s.pairY).title;
+    return C.output(s.output).label;
+  }
+  // A unit as the key and menus name it ("People", not "People (people)").
+  const unitName = (spec, C) => spec?.kind === 'people' ? spec.label : C.unitLabel(spec);
+  // What a saved map's data holds, as drawn: each measure with its name, catalogue-style spec and released metric.
+  // Pies give their total and each part (parts in tonnes, people or % of MSW generated, as released); two measures
+  // give Across then Up.
+  const lowerFirst = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+  function styleMeasures(s, C, level = s.level) {
+    const spec = styleSpec(s, C, level), named = (name, sp) => sp ? {name, spec: sp, metric: C.source(sp)} : null;
+    if (s.style === 'bivariate') return [named(pairOf(s.pairX).label, pairSpec(s.pairX, C, level)), named(pairOf(s.pairY).label, spec)].filter(Boolean);
+    if (s.style !== 'composition') return [named(C.output(s.output).label, spec)].filter(Boolean);
+    const split = pieSplit(s.split), total = C.output(split.output);
+    const unit = split.id === 'msw_fate' ? {unit: 'pct_gen', label: '% of MSW generated', suffix: '%', kind: 'pct'}
+      : total.units.find(u => u.kind === 'mass' || u.kind === 'people');
+    return [named(total.label, spec), ...split.parts.map(p => ({name: p.label, spec: {...unit, metric: {family: 'outputs', id: p.metric}}, metric: {family: 'outputs', id: p.metric}}))].filter(Boolean);
+  }
+  // The caption line of a saved map: what its colours, circles or pies show.
+  function styleCaption(s, C) {
+    const spec = s.spec || styleSpec(s, C);
+    if (!spec) return '';
+    if (s.style === 'bivariate') {
+      const x = pairOf(s.pairX), xSpec = pairSpec(s.pairX, C, s.level);
+      return 'Means. Across: ' + x.title + ' (' + pairUnit(xSpec) + '); up: ' + pairOf(s.pairY).title + ' (' + pairUnit(spec) + '); colours by thirds of the places shown';
+    }
+    if (s.style === 'composition') {
+      const split = pieSplit(s.split);
+      return 'Means. Pie area: ' + lowerFirst(C.output(split.output).label) + (spec.kind === 'people' ? '' : ' (' + spec.suffix + ')') +
+        '; slices: ' + split.parts.map(p => lowerFirst(p.label)).join(', ');
+    }
+    return 'Means: ' + lowerFirst(C.unitLabel(spec)) + (s.style === 'symbols' ? '; circle area shows the value' : '');
+  }
+  const pairUnit = spec => spec ? (spec.kind === 'pct' ? spec.label : spec.suffix) : '';
+  // The pane's Map style: the four styles as tiles, then the chosen style's help line and its own choices. note is
+  // the page's own line for circles and pies (the globe's).
+  function styleMarkup(s, C, note = '') {
+    const level = s.level, opt = (value, label, chosen, off) => `<option value="${esc(value)}"${chosen ? ' selected' : ''}${off ? ' disabled' : ''}>${esc(label)}</option>`;
+    const field = (id, label, control, caption) => `<div class="map-style-field"><label for="${id}">${esc(label)}</label>${control}${caption ? '<small>' + esc(caption) + '</small>' : ''}</div>`;
+    const tiles = '<div class="map-style-tiles" role="radiogroup" aria-labelledby="map-style-heading">' + Object.entries(STYLES).map(([key, label]) =>
+      `<label class="map-style-tile${s.style === key ? ' is-on' : ''}"><input type="radio" name="map-style" id="map-style-${key}" value="${key}"${s.style === key ? ' checked' : ''}><svg class="map-style-ic" viewBox="0 0 30 30" aria-hidden="true">${STYLE_PICS[key]}</svg><span>${esc(label)}</span></label>`).join('') + '</div>';
+    let body = '<p class="map-style-help">' + STYLE_HELP[s.style] + '</p>';
+    if (s.style === 'choropleth' || s.style === 'symbols') {
+      const circles = s.style === 'symbols', spec = styleSpec(s, C);
+      const outputs = C.GROUPS.map(g => '<optgroup label="' + esc(g.label) + '">' + g.outputs.map(o => {
+        const fits = outputFits(o.id, s.style, C, level), why = fits ? '' : C.outputAvailable(o.id, level) ? ' (shares only)' : ' (countries and regions only)';
+        return opt(o.id, o.label + why, o.id === s.output, !fits);
+      }).join('') + '</optgroup>').join('');
+      const units = C.unitsFor(s.output, level).map(u => opt(u.unit, u.missing ? u.label + ' (not in the release)' : !u.available ? u.label + ' (countries and regions only)' : circles && u.kind === 'pct' ? u.label + ' (not for circles)' : unitName(u, C),
+        spec && u.unit === spec.unit, !unitFits(u, s.style))).join('');
+      body += field('map-output', circles ? 'Circle size shows' : 'Colour shows', '<select id="map-output">' + outputs + '</select>') + field('map-unit', 'Unit', '<select id="map-unit">' + units + '</select>');
+    }
+    if (s.style === 'composition') {
+      const split = pieSplit(s.split), units = pieUnits(s, C), spec = styleSpec(s, C);
+      body += field('map-split', 'Split', '<select id="map-split">' + PIE_SPLITS.map(p => opt(p.id, p.label, p.id === split.id)).join('') + '</select>', split.title) +
+        field('map-pie-unit', 'Pie size', '<select id="map-pie-unit"' + (units.length < 2 ? ' disabled' : '') + '>' + units.map(u => opt(u.unit, unitName(u, C), spec && u.unit === spec.unit)).join('') + '</select>');
+    }
+    if (s.style === 'bivariate') {
+      const groups = [...new Set(PAIRS.map(p => p.group))];
+      const pick = (which, id, label) => {
+        const mine = pairOf(s[which]), other = which === 'pairX' ? s.pairY : s.pairX, taken = which === 'pairX' ? ' (already Up)' : ' (already Across)';
+        return field(id, label, '<select id="' + id + '">' + groups.map(g => '<optgroup label="' + esc(g) + '">' +
+          PAIRS.filter(p => p.group === g).map(p => opt(p.id, p.label + (p.id === other ? taken : ''), p.id === mine.id, p.id === other)).join('') + '</optgroup>').join('') + '</select>', pairUnit(pairSpec(mine.id, C, level)));
+      };
+      body += pick('pairX', 'map-across', 'Across (left to right)') + pick('pairY', 'map-up', 'Up (bottom to top)') +
+        '<button type="button" class="map-style-swap" id="map-swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 7.5 7 4l3.5 3.5M17 20V4M13.5 16.5 17 20l3.5-3.5"/></svg>Swap across and up</button>';
+    }
+    if (symbolDrawn(s)) body += `<label class="map-style-size" for="map-symbol-size">${s.style === 'composition' ? 'Pie size on the map' : 'Circle size on the map'}<input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` + note;
+    return tiles + '<div class="map-style-panel" role="group" aria-label="' + esc(STYLES[s.style]) + ' choices">' + body + '</div>';
+  }
+  // Wires a pane made by styleMarkup: on.changed() after any choice, on.sized() as the size slider moves.
+  function wireStyle(box, s, C, on) {
+    const pick = (id, apply) => box.querySelector('#' + id)?.addEventListener('change', event => { apply(event.target.value); on.changed(); });
+    box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { setStyle(s, input.value, C); on.changed(); }));
+    pick('map-output', v => { s.output = v; });
+    pick('map-unit', v => { s.unit = v; });
+    pick('map-split', v => { s.split = v; });
+    pick('map-pie-unit', v => { s.pieUnit = v; });
+    pick('map-across', v => { s.pairX = v; });
+    pick('map-up', v => { s.pairY = v; });
+    box.querySelector('#map-swap')?.addEventListener('click', () => { [s.pairX, s.pairY] = [s.pairY, s.pairX]; on.changed(); });
+    box.querySelector('#map-symbol-size')?.addEventListener('input', event => { s.size = Number(event.target.value); on.sized(); });
+  }
+  // Draws the pane into box, keeping the keyboard where it was. A menu is not focused again on a touch screen, where
+  // that could open it again.
+  function renderStyle(box, s, C, on, note) {
+    const was = box.contains(document.activeElement) ? document.activeElement : null, touch = window.matchMedia?.('(hover: none)').matches;
+    box.innerHTML = styleMarkup(s, C, note);
+    if (was?.id && !(touch && was.tagName === 'SELECT')) box.querySelector('#' + was.id)?.focus();
+    wireStyle(box, s, C, on);
+  }
+
+  // ---------- search (also used by the globe) ----------
+  // Search opens on every country and territory, A to Z, so it does what Go to did (Ed, 6 Dec 2026); typing narrows
+  // the list and adds regions, then municipalities from the server.
+  function searchMatches(q, entities, groups, C) {
+    const needle = q.toLowerCase(), out = [];
+    if (!needle) return [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')).map(e => ({kind: 'country', id: e.id, name: e.name}));
+    for (const e of entities.values()) if (e.name.toLowerCase().includes(needle) || e.id.toLowerCase() === needle) out.push({kind: 'country', id: e.id, name: e.name});
+    for (const g of groups.values()) { const name = C.groupName(g); if (g.name !== 'NA' && name.toLowerCase().includes(needle)) out.push({kind: 'group', id: g.id, name, scheme: g.scheme}); }
+    return out.sort((a, b) => (a.name.toLowerCase().startsWith(needle) ? 0 : 1) - (b.name.toLowerCase().startsWith(needle) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 10);
+  }
+  // The results list: with no query, the A to Z list with a letter before each new initial.
+  function searchMarkup(list, q, entities) {
+    const head = text => '<li class="map-search-head" role="presentation">' + esc(text) + '</li>';
+    if (!list.length) return q ? '<li class="search-empty">No matches</li>' : '';
+    let last = '', html = q ? '' : head('All countries and territories, A to Z');
+    list.forEach((r, i) => {
+      const letter = r.name.normalize('NFD').charAt(0).toUpperCase();
+      if (!q && letter !== last) { html += '<li class="map-search-letter" aria-hidden="true">' + esc(letter) + '</li>'; last = letter; }
+      const where = r.kind === 'municipality' ? (r.area ? r.area + ', ' : '') + r.country_name : r.kind === 'group' ? r.scheme : !q ? entities?.get(r.id)?.subregion || 'Country / territory' : 'Country / territory';
+      html += `<li><button type="button" data-i="${i}"><strong>${esc(r.name)}</strong><span>${esc(where && where !== 'NA' ? where : 'Country / territory')}</span></button></li>`;
+    });
+    return html;
   }
   // Base looks, as on the globe (Ed, 5 Dec 2026). None needs a key. Street and
   // Satellite are Esri raster tiles under the colours, which let them show
@@ -66,8 +286,9 @@
   // Detail is what the colours show: regional, national or municipal. Only
   // the Detail switch, or a place card's "Show its ..." button, changes it,
   // and it never moves the map. The place is where you are: the world, a
-  // group, a country or a municipality. A click, Go to, Search, the trail or
-  // Whole world changes it and never changes Detail; searching for a
+  // group, a country or a municipality. A click, Search (which opens on
+  // every country, A to Z), the trail or Whole world changes it and never
+  // changes Detail; searching for a
   // municipality is the one exception, as that asks for municipal detail.
   // The entity field that puts a country in each grouping (site_api.SCHEMES).
   const SCHEME_FIELDS = {'UN Region': 'region', 'UN Subregion': 'subregion', 'UN Intermediate region': 'intermediate_region', 'OECD region': 'oecd', 'Income category': 'income', 'World Bank region': 'wb_region'};
@@ -324,11 +545,37 @@
     if (!finite(scale) || !finite(fitScale) || !(scale > 0) || !(fitScale > 0)) return .7;
     return Math.max(.5, Math.min(2.5, .7 * Math.sqrt(scale / fitScale)));
   }
-  // Pie wedges in canvas angles, from 12 o'clock clockwise as d3.pie draws.
-  function pieWedges(debris, burned) {
-    if (!finite(debris) || !finite(burned) || debris < 0 || burned < 0 || !(debris + burned > 0)) return null;
-    const top = -Math.PI / 2, split = top + TAU * debris / (debris + burned);
-    return [{colour: DEBRIS, start: top, end: split}, {colour: BURNED, start: split, end: top + TAU}].filter(w => w.end > w.start);
+  // Pie wedges in canvas angles, from 12 o'clock clockwise as d3.pie draws, one for each part above zero, in order:
+  // [{colour, start, end, share, index}]. Null when a part is missing or below zero, or all are zero. A tiny negative
+  // (a rounding residual, within a millionth of the total) counts as zero.
+  function pieWedges(values, colours) {
+    if (!Array.isArray(values) || !values.length || !values.every(finite)) return null;
+    const total = values.reduce((sum, v) => sum + Math.max(0, v), 0);
+    if (!(total > 0) || values.some(v => v < -1e-6 * total)) return null;
+    const top = -Math.PI / 2, out = [];
+    let at = 0;
+    values.forEach((v, index) => {
+      const share = Math.max(0, v) / total, start = top + TAU * at;
+      at += share;
+      if (share > 0) out.push({colour: colours?.[index], start, end: index === values.length - 1 ? top + TAU : top + TAU * at, share, index});
+    });
+    if (out.length) out[out.length - 1].end = top + TAU;
+    return out;
+  }
+  // A pie on a canvas from its wedges (pieWedges), with white lines between them once it is big enough to read, or
+  // one dot in its largest part's colour when it is too small; missing fills a pie with no parts. Leaves the
+  // circle as the current path, for its outline.
+  function drawPie(ctx, x, y, r, wedges, missing) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    if (!wedges) { ctx.fillStyle = missing; ctx.fill(); return; }
+    if (wedges.length === 1 || r < 2.5) { ctx.fillStyle = wedges.reduce((a, b) => b.share > a.share ? b : a).colour; ctx.fill(); return; }
+    for (const w of wedges) { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, w.start, w.end); ctx.closePath(); ctx.fillStyle = w.colour; ctx.fill(); }
+    if (r >= 4) {
+      ctx.beginPath();
+      for (const w of wedges) { ctx.moveTo(x, y); ctx.lineTo(x + r * Math.cos(w.start), y + r * Math.sin(w.start)); }
+      ctx.lineWidth = .5; ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
   }
   // The mark drawn on top at a point; small marks are drawn last.
   function markAt(drawn, x, y) {
@@ -391,7 +638,7 @@
     const year = String(release.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     // The map opens on Relief with place names, as the globe opens on its relief look (Ed, 5 Dec 2026).
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true,
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, tileset: null, revision: 0, loading: false, size: 1, near: new Map(), nearCount: 0};
     const cache = new Map(), tilesets = new Map(), municipalCache = new Map(), anchorSets = new Map();
     // Municipal circles and pies are drawn on their own canvas above the tiles.
@@ -424,9 +671,9 @@
     async function municipalValues(country, metric) {
       const key = country + '|' + metric;
       if (!municipalCache.has(key)) {
-        // Pies and the two-variable map read two more outputs per country, for
-        // the chosen country and up to NEAR_MAX neighbours.
-        if (municipalCache.size > 47) municipalCache.delete(municipalCache.keys().next().value);
+        // Pies read up to nine outputs per country (where MSW goes), for the
+        // chosen country and up to NEAR_MAX neighbours.
+        if (municipalCache.size > 119) municipalCache.delete(municipalCache.keys().next().value);
         municipalCache.set(key, json('/api/municipal/values?' + new URLSearchParams({country, metric, statistic: 'Mean'})).catch(error => { municipalCache.delete(key); throw error; }));
       }
       return municipalCache.get(key);
@@ -442,39 +689,20 @@
       }
       return anchorSets.get(country);
     }
-    // What a municipal map style needs beyond the chosen output, as the
-    // national map's loadExtras: the debris/burning split, the coverage and
-    // per-person pair, and one label point per unit for circles and pies.
-    async function municipalExtras(country, spec) {
-      const jobs = {};
-      if (s.style === 'composition') {
-        const perPerson = spec.unit === 'per_person';
-        jobs.debris = municipalValues(country, perPerson ? 'plas_debris_em_per_cap' : 'plas_debris_em');
-        jobs.burned = municipalValues(country, perPerson ? 'plas_burn_em_per_cap' : 'plas_burn_em');
-      }
-      if (s.style === 'bivariate') {
-        jobs.coverage = municipalValues(country, 'col_cov_pct_gen_exc_lit');
-        jobs.perPerson = municipalValues(country, 'plas_em_per_cap');
-      }
-      if (symbolStyle()) jobs.anchors = anchorsFor(country);
-      return Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([key, job]) => [key, await job])));
+    // What a municipal map style needs beyond its main values, as the
+    // national map's loadExtras: each pie's parts or the Across measure
+    // (metric -> Map(unit -> mean)), and one label point per unit for
+    // circles and pies.
+    async function municipalExtras(country) {
+      const means = Promise.all(styleExtraMetrics(s, C).map(async metric => [metric,
+        new Map(((await municipalValues(country, metric))?.rows || []).map(r => [r.id, r.values?.[metric]?.mean]))]));
+      const [list, anchors] = await Promise.all([means, symbolStyle() ? anchorsFor(country) : null]);
+      return {means: new Map(list), anchors};
     }
-    function attachExtras(rows, extras) {
-      // Each payload holds one output, so its rows carry one released summary.
-      const means = payload => new Map((payload?.rows || []).map(r => [r.id, Object.values(r.values || {})[0]?.mean]));
-      if (extras.debris && extras.burned) {
-        const dm = means(extras.debris), bm = means(extras.burned);
-        for (const row of rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)};
-      }
-      if (extras.coverage && extras.perPerson) {
-        const cm = means(extras.coverage), pm = means(extras.perPerson);
-        for (const row of rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
-      }
-    }
+    function attachExtras(rows, extras) { for (const row of rows) row.extra = styleExtra(s, C, row, extras.means); }
     function applyMunicipalExtras(rows, extras) {
       attachExtras(rows, extras);
-      s.extra = {};
-      if (extras.coverage && extras.perPerson) { s.extra.xBounds = thirds(rows.map(r => r.extra.coverage)); s.extra.yBounds = thirds(rows.map(r => r.extra.perPerson)); }
+      s.extra = styleBounds(s, rows);
       s.marks = symbolStyle() && extras.anchors?.available ? municipalMarks(rows, extras.anchors.anchors, s.municipal?.bounds || s.tileset?.bounds) : [];
       for (const m of s.marks) m.country = s.country;
       s.marksMax = Math.max(0, ...s.marks.map(m => m.value).filter(finite));
@@ -489,7 +717,7 @@
     // the current output, unit and style is waiting to be reloaded and is not drawn.
     const NEAR_MAX = 8, noMunicipal = new Set();
     let landBoxesById = new Map(), nearTimer = null, nearRun = 0;
-    const nearKey = () => s.output + '|' + s.unit + '|' + s.style;
+    const nearKey = () => styleKey(s);
     const nearShown = id => s.level === 'municipal' && Boolean(s.country) && id !== s.country && s.near.get(id)?.key === nearKey();
     const nearList = () => [...s.near].filter(([id]) => nearShown(id));
     function scheduleNear(delay = 250) { clearTimeout(nearTimer); nearTimer = setTimeout(syncNear, delay); }
@@ -497,7 +725,7 @@
     async function loadNear(id, spec) {
       const tileset = await tilesetFor(id);
       if (!tileset?.available || tileset.country !== id) { noMunicipal.add(id); return null; }
-      const metric = C.source(spec), [payload, extras] = await Promise.all([municipalValues(id, metric.id), municipalExtras(id, spec)]);
+      const metric = C.source(spec), [payload, extras] = await Promise.all([municipalValues(id, metric.id), municipalExtras(id)]);
       const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
       attachExtras(rows, extras);
       const marks = symbolStyle() && extras.anchors?.available ? municipalMarks(rows, extras.anchors.anchors, tileset.bounds) : [];
@@ -506,7 +734,7 @@
     }
     async function syncNear() {
       const run = ++nearRun, key = nearKey(), spec = s.spec;
-      const on = s.level === 'municipal' && Boolean(s.country) && Boolean(spec) && !s.loading && Boolean(tiles) && C.outputAvailable(s.output, 'municipal');
+      const on = s.level === 'municipal' && Boolean(s.country) && Boolean(spec) && !s.loading && Boolean(tiles) && C.outputAvailable(styleOutput(s), 'municipal');
       const want = on ? countriesInView(landBoxesById, camera(), width, height).filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX) : [];
       for (const id of [...s.near.keys()]) if (!want.includes(id)) s.near.delete(id);
       showNear();
@@ -529,8 +757,8 @@
       s.nearCount = nearList().length;
     }
     function showNear() { nearLayers(); paintTiles(); paint(); drawMunicipalSymbols(); legend(); }
-    const symbolStyle = () => s.style === 'symbols' || s.style === 'composition';
-    const specNow = () => C.resolve(s.output, s.unit, s.level);
+    const symbolStyle = () => symbolDrawn(s);
+    const specNow = () => styleSpec(s, C);
     function statsOf(row) { return row ? row.stats : null; }
 
     // ---------- camera ----------
@@ -1027,10 +1255,7 @@
     // ---------- colours ----------
     function colourOf(row) {
       if (!row) return null;
-      if (s.style === 'bivariate' && s.level !== 'municipal') {
-        const x = classIndex(row.extra?.coverage, s.extra.xBounds), y = classIndex(row.extra?.perPerson, s.extra.yBounds);
-        return x == null || y == null ? 'url(#map-missing)' : BIVARIATE[y][x];
-      }
+      if (s.style === 'bivariate' && s.level !== 'municipal') return bivariateColour(row, s.extra) || 'url(#map-missing)';
       if (s.style === 'symbols' || s.style === 'composition') return '#eef0ec';
       const v = row.stats?.mean;
       return valueColour(v, s.scale, ramp) || 'url(#map-missing)';
@@ -1101,25 +1326,10 @@
         if (onLake(m)) continue;
         const mark = {x, y, r, row: m.row, country: m.country}; drawnMarks.push(mark);
         if (m.id === selectedId) selected = mark;
-        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
         if (pies) {
-          if (m.wedges === undefined) m.wedges = pieWedges(m.row.extra?.debris, m.row.extra?.burned);
-          const wedges = m.wedges;
-          if (!wedges) { ctx.fillStyle = missingFill; ctx.fill(); }
-          else if (wedges.length === 1) { ctx.fillStyle = wedges[0].colour; ctx.fill(); }
-          else if (r < 2.5) {
-            // Too small to read as a pie: one dot in the two colours' mix.
-            m.blend ||= d3.interpolateRgb(DEBRIS, BURNED)((wedges[1].end - wedges[1].start) / TAU);
-            ctx.fillStyle = m.blend; ctx.fill();
-          } else {
-            // Burned fills the disc; the debris wedge is laid over it.
-            const w = wedges[0];
-            ctx.fillStyle = BURNED; ctx.fill();
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, w.start, w.end); ctx.closePath(); ctx.fillStyle = w.colour; ctx.fill();
-            if (r >= 4) { ctx.beginPath(); ctx.moveTo(x + r * Math.cos(w.start), y + r * Math.sin(w.start)); ctx.lineTo(x, y); ctx.lineTo(x + r * Math.cos(w.end), y + r * Math.sin(w.end)); ctx.lineWidth = .5; ctx.stroke(); }
-            ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-          }
-        } else { ctx.fillStyle = circleFill; ctx.fill(); }
+          if (m.wedges === undefined) m.wedges = rowWedges(m.row, s);
+          drawPie(ctx, x, y, r, m.wedges, missingFill);
+        } else { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = circleFill; ctx.fill(); }
         if (r >= 2) { ctx.lineWidth = r >= 4 ? 1 : .6; ctx.stroke(); }
       }
       if (selected) {
@@ -1142,6 +1352,8 @@
         list.push({id, row, point});
       }
       const max = Math.max(0, ...list.map(d => d.row.stats.mean).filter(finite)), k = camera().scale / rendered.scale;
+      // The key's circle sizes follow the largest circle drawn.
+      if (max !== s.symbolMax || width !== s.symbolWidth) { s.symbolMax = max; s.symbolWidth = width; legend(); }
       list.sort((a, b) => (b.row.stats.mean || 0) - (a.row.stats.mean || 0));
       const marks = symbolLayer.selectAll('g').data(list).join('g').attr('class', 'map-symbol').attr('transform', d => `translate(${d.point[0]},${d.point[1]}) scale(${1 / k})`);
       marks.each(function (d) {
@@ -1149,10 +1361,11 @@
         if (!finite(d.row.stats.mean)) { mark.append('path').attr('d', 'M-3,-3L3,3M-3,3L3,-3').attr('stroke', '#7d837b').attr('stroke-width', 1.5); return; }
         if (r <= 0) { mark.append('circle').attr('r', 2.5).attr('fill', 'white').attr('stroke', '#7d837b'); return; }
         if (s.style === 'composition') {
-          const debris = d.row.extra?.debris, burned = d.row.extra?.burned;
-          if (!finite(debris) || !finite(burned) || debris < 0 || burned < 0) { mark.append('circle').attr('r', r).attr('fill', 'url(#map-missing)'); return; }
-          const arcs = d3.pie().sort(null).value(x => x.value)([{value: debris, colour: DEBRIS}, {value: burned, colour: BURNED}]);
-          mark.selectAll('path').data(arcs).join('path').attr('d', d3.arc().innerRadius(0).outerRadius(r)).attr('fill', a => a.data.colour).attr('stroke', '#fff').attr('stroke-width', .5);
+          const wedges = rowWedges(d.row, s);
+          if (!wedges) { mark.append('circle').attr('r', r).attr('fill', 'url(#map-missing)'); return; }
+          // Canvas angles from 12 o'clock are d3.arc's, less a quarter turn.
+          const arc = d3.arc().innerRadius(0).outerRadius(r);
+          mark.selectAll('path').data(wedges).join('path').attr('d', w => arc({startAngle: w.start + Math.PI / 2, endAngle: w.end + Math.PI / 2})).attr('fill', w => w.colour).attr('stroke', '#fff').attr('stroke-width', .5);
         } else mark.append('circle').attr('r', r).attr('fill', C.BRAND.magenta).attr('fill-opacity', .62);
         mark.append('circle').attr('class', 'map-symbol-outline').attr('r', r).attr('fill', 'none');
       });
@@ -1197,7 +1410,7 @@
       popup.querySelector('.popup-close')?.addEventListener('click', unpin);
       popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
       $('map-live').textContent = target.name + ': ' + (target.row ? popupWithUnit(target.stats?.mean, s.spec, C) : 'no released value') + ', ' + year + '.';
-      const plastic = C.output(s.output).plastic && target.row;
+      const plastic = C.output(styleOutput(s)).plastic && target.row;
       if (plastic || hasFacts(target)) showDetails(target, plastic);
     }
     function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); popup.style.maxHeight = ''; }
@@ -1391,7 +1604,7 @@
       clearOfCard(box ? {...box, x, y} : {x0: x - 20, x1: x + 20, y0: y - 20, y1: y + 20, x, y});
     }
     function addStep(target) {
-      const label = stepFor(target.kind, s.level, C.outputAvailable(s.output, 'municipal')); if (!label) return;
+      const label = stepFor(target.kind, s.level, C.outputAvailable(styleOutput(s), 'municipal')); if (!label) return;
       let box = popup.querySelector('.popup-actions');
       if (!box) { box = document.createElement('div'); box.className = 'popup-actions'; popup.append(box); }
       const button = document.createElement('button'); button.type = 'button'; button.className = 'popup-step'; button.textContent = label;
@@ -1454,7 +1667,7 @@
       push(); unpin();
       s.level = 'municipal';
       setPlace({kind: 'municipality', id: result.id, name: result.name, country: result.country});
-      if (!C.outputAvailable(s.output, 'municipal')) { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; }
+      fitStyle(s, C);
       options.onSelect?.(result.country);
       syncControls();
       await refresh();
@@ -1468,7 +1681,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', look: 'relief', colour: null, labels: true, water: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true});
       setPlace(null);
       syncControls(); attribution(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
@@ -1503,10 +1716,9 @@
     function status(message, error) { const el = $('map-status'); if (el) { el.textContent = message || ''; el.classList.toggle('error', Boolean(error)); } }
     async function refresh() {
       const revision = ++s.revision;
-      if (!C.outputAvailable(s.output, s.level)) {
-        if (s.level === 'municipal') { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; status('That output is released for countries and regions only, so the map shows plastic emissions.'); }
-      }
-      const spec = specNow(); s.spec = spec; populateUnits();
+      const gaveWay = fitStyle(s, C);
+      if (gaveWay) { status(gaveWay); styleControls(); }
+      const spec = specNow(); s.spec = spec;
       if (!spec) return;
       s.loading = true; chart.setAttribute('aria-busy', 'true'); status('Loading…');
       try {
@@ -1517,7 +1729,7 @@
           s.rows = []; s.byId = new Map(); s.countryRows = new Map(); s.scale = null;
           status('');
         } else if (s.level === 'municipal') {
-          const [payload, tileset, extras] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country), municipalExtras(s.country, spec)]);
+          const [payload, tileset, extras] = await Promise.all([municipalValues(s.country, metric.id), tilesetFor(s.country), municipalExtras(s.country)]);
           if (revision !== s.revision) return;
           s.municipal = payload; s.tileset = tileset?.available && tileset.country === s.country ? tileset : {available: false};
           const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
@@ -1553,30 +1765,23 @@
         s.loading = false; chart.setAttribute('aria-busy', 'false'); status(error.message, true);
       }
     }
+    // Each pie's parts, or the Across measure, for the regions or countries.
     async function loadExtras(revision) {
       s.extra = {};
-      const O = id => ({family: 'outputs', id});
-      if (s.style === 'composition') {
-        const perPerson = s.spec.unit === 'per_person';
-        const [d, b] = await Promise.all([load(s.level, O(perPerson ? 'plas_debris_em_per_cap' : 'plas_debris_em')), load(s.level, O(perPerson ? 'plas_burn_em_per_cap' : 'plas_burn_em'))]);
-        if (revision !== s.revision) return;
-        const dm = new Map(d.rows.map(r => [r.id, r.v.mean])), bm = new Map(b.rows.map(r => [r.id, r.v.mean]));
-        for (const row of s.rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)};
-      }
-      if (s.style === 'bivariate') {
-        const [c, p] = await Promise.all([load(s.level, O('col_cov_pct_gen_exc_lit')), load(s.level, O('plas_em_per_cap'))]);
-        if (revision !== s.revision) return;
-        const cm = new Map(c.rows.map(r => [r.id, r.v.mean])), pm = new Map(p.rows.map(r => [r.id, r.v.mean]));
-        for (const row of s.rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
-        s.extra.xBounds = thirds(s.rows.map(r => r.extra.coverage)); s.extra.yBounds = thirds(s.rows.map(r => r.extra.perPerson));
-      }
+      const metrics = styleExtraMetrics(s, C);
+      if (!metrics.length) return;
+      const payloads = await Promise.all(metrics.map(id => load(s.level, {family: 'outputs', id})));
+      if (revision !== s.revision) return;
+      const means = new Map(metrics.map((id, i) => [id, new Map(payloads[i].rows.map(r => [r.id, r.v?.mean]))]));
+      for (const row of s.rows) row.extra = styleExtra(s, C, row, means);
+      s.extra = styleBounds(s, s.rows);
     }
     function paintTiles() {
       if (!tiles || !s.municipalRows) return;
       const rgb = value => { const fill = valueColour(value, s.scale, ramp); if (!fill) return MUNICIPAL_MISSING; const c = d3.rgb(fill); return [c.r, c.g, c.b]; };
       // Under circles and pies the areas stay quiet (grey where no value); the
-      // two-variable map colours each unit by its coverage and emissions thirds.
-      const bivariate = row => { const x = classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); if (x == null || y == null) return MUNICIPAL_MISSING; const c = d3.rgb(BIVARIATE[y][x]); return [c.r, c.g, c.b]; };
+      // two-measure map colours each unit by its thirds on the two measures.
+      const bivariate = row => { const fill = bivariateColour(row, s.extra); if (!fill) return MUNICIPAL_MISSING; const c = d3.rgb(fill); return [c.r, c.g, c.b]; };
       const colour = s.style === 'bivariate' ? bivariate : symbolStyle() ? row => finite(row.stats.mean) ? MUNICIPAL_BASE : MUNICIPAL_MISSING : row => rgb(row.stats.mean);
       tileColour = colour; tones.clear();
       // Places chosen to compare are tinted like the selected municipality.
@@ -1591,43 +1796,17 @@
     // Beside the title only the year: the key's title already gives the unit (Ed, 6 Dec 2026: "remove the
     // duplication").
     function titles() {
-      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-chart-title').textContent = styleTitle(s, C);
       $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
-    function populateOutputs() {
-      const select = $('map-output'); select.replaceChildren();
-      for (const group of C.GROUPS) {
-        const og = document.createElement('optgroup'); og.label = group.label;
-        for (const output of group.outputs) { const o = new Option(output.label, output.id); o.disabled = !C.outputAvailable(output.id, s.level); if (o.disabled) o.textContent += ' (countries and regions only)'; og.append(o); }
-        select.append(og);
-      }
-      select.value = s.output;
-    }
-    function populateUnits() {
-      const select = $('map-unit'); select.replaceChildren();
-      const units = C.unitsFor(s.output, s.level), chosen = C.resolve(s.output, s.unit, s.level);
-      for (const spec of units) {
-        const o = new Option(spec.missing ? spec.label + ' (not in the release)' : !spec.available ? spec.label + ' (countries and regions only)' : C.unitLabel(spec), spec.unit);
-        o.disabled = !spec.available; select.append(o);
-      }
-      if (chosen) select.value = chosen.unit;
-      select.disabled = s.style === 'bivariate';
-      $('map-output').disabled = select.disabled;
-    }
-    function populatePlaces() {
-      const select = $('map-place'); select.replaceChildren(new Option('Whole world', ''));
-      [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => select.append(new Option(e.name, e.id)));
-    }
     function syncControls() {
       const detail = $('map-resolution');
       detail.dataset.value = s.level;
       detail.querySelectorAll('button[data-level]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.level === s.level)));
       $('map-grouping').value = s.scheme;
       $('map-grouping-control').hidden = s.level !== 'regional';
-      $('map-place').value = s.country || '';
-      populateOutputs(); populateUnits();
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
@@ -1640,14 +1819,11 @@
       $('map-zoom-in').disabled = transform.k >= maxZoom() * .99;
       $('map-zoom-out').disabled = transform.k <= .81;
     }
-    // Map style, in the left pane: how the values are drawn (on phones the pane sits above the map).
+    // Map style, in the left pane: how the values are drawn, then that style's own choices (on phones the pane sits
+    // above the map).
     function styleControls() {
       const box = $('map-style-box'); if (!box) return;
-      const allowed = stylesAllowed(specNow(), s.output);
-      if (!allowed[s.style]) s.style = 'choropleth';
-      box.innerHTML = styleMarkup(s, allowed);
-      box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      box.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
+      renderStyle(box, s, C, {changed() { unpin(); styleControls(); refresh(); }, sized() { drawSymbols(); legend(); }});
     }
     // Layers, the stacked squares on the map: its look (Plain, Relief, Street, Satellite),
     // the look's strength, and the place names and water switches, wired once;
@@ -1687,21 +1863,15 @@
       const open = panel.hidden;
       for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
       panel.hidden = !open; button.setAttribute('aria-expanded', String(open));
-      if (open && panel.id === 'map-search-panel') $('map-search-input').focus();
+      // Search opens on every country and territory, A to Z.
+      if (open && panel.id === 'map-search-panel') { $('map-search-input').value = ''; search(''); $('map-search-input').focus(); }
     }
 
     // ---------- search ----------
     let searchTimer = null, searchController = null;
-    function localMatches(q) {
-      const needle = q.toLowerCase(), out = [];
-      for (const e of entities.values()) if (e.name.toLowerCase().includes(needle) || e.id.toLowerCase() === needle) out.push({kind: 'country', id: e.id, name: e.name});
-      for (const g of groupsById.values()) { const name = C.groupName(g); if (g.name !== 'NA' && name.toLowerCase().includes(needle)) out.push({kind: 'group', id: g.id, name, scheme: g.scheme}); }
-      return out.sort((a, b) => (a.name.toLowerCase().startsWith(needle) ? 0 : 1) - (b.name.toLowerCase().startsWith(needle) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 10);
-    }
     function renderResults(list, q) {
       const box = $('map-search-results');
-      if (!list.length) { box.innerHTML = q.length >= 2 ? '<li class="search-empty">No matches</li>' : ''; return; }
-      box.innerHTML = list.map((r, i) => `<li><button type="button" data-i="${i}"><strong>${esc(r.name)}</strong><span>${esc(r.kind === 'municipality' ? (r.area ? r.area + ', ' : '') + r.country_name : r.kind === 'group' ? r.scheme : 'Country / territory')}</span></button></li>`).join('');
+      box.innerHTML = searchMarkup(list, q, entities);
       box.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
         const r = list[Number(button.dataset.i)];
         $('map-search-panel').hidden = true; $('map-tool-search').setAttribute('aria-expanded', 'false');
@@ -1711,7 +1881,7 @@
     }
     function search(q) {
       clearTimeout(searchTimer); searchController?.abort();
-      const local = q.length >= 2 ? localMatches(q) : [];
+      const local = searchMatches(q, entities, groupsById, C);
       renderResults(local, q);
       if (q.length < 2) return;
       searchTimer = setTimeout(async () => {
@@ -1729,9 +1899,6 @@
       $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
       // A new grouping keeps a country place; a group of the old grouping is gone.
       $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
-      $('map-place').addEventListener('change', () => { const id = $('map-place').value; if (id) goToCountry(id, 'menu'); else goWorld(); });
-      $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); styleControls(); refresh(); });
-      $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); styleControls(); refresh(); });
       $('map-reset-all').addEventListener('click', resetAll);
       $('map-profile-link').addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
       $('map-zoom-in').addEventListener('click', () => zoomBy(2));
@@ -1742,7 +1909,7 @@
       $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
       $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
       $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
-      $('map-search-input').addEventListener('keydown', event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter') { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
+      $('map-search-input').addEventListener('keydown', event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter' && event.target.value.trim()) { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
       let resizeTimer;
       // A new size keeps the camera, unless the view is still a fitted place:
       // then the place is fitted again, clear of the legend at its new size.
@@ -1758,7 +1925,7 @@
       });
     }
 
-    populatePlaces(); wire(); wireLook(); syncControls(); measure(); build(); crumbs(); attribution();
+    wire(); wireLook(); syncControls(); measure(); build(); crumbs(); attribution();
     cmp = window.SPOTMapCompare?.create({
       state: s, stage, chart, entities, groups: groupsById, year,
       root: () => overlayRoot, countryLayer: () => countryLayer,
@@ -1817,7 +1984,7 @@
       dockCard(); refit(true);
       cmp?.ready();
     }
-    return {
+    const view = {
       resize: ensureSize,
       // From the country profile: a country's municipalities (its button asks
       // for them), or a region.
@@ -1825,7 +1992,7 @@
         ensureSize();
         if (groupsById.has(id)) { goToGroup(id, 'menu'); return; }
         if (!entities.has(id)) return;
-        if (!C.outputAvailable(s.output, 'municipal')) { goToCountry(id, 'menu'); return; }
+        if (!C.outputAvailable(styleOutput(s), 'municipal')) { goToCountry(id, 'menu'); return; }
         push(); unpin();
         s.level = 'municipal'; setPlace({kind: 'country', id, name: entities.get(id).name});
         syncControls();
@@ -1836,7 +2003,11 @@
       // at elsewhere (Ed, 5 Dec 2026).
       select() {},
       state: () => ({...s}),
+      // For the Save bar (save.js): the place, grouping and measures as drawn, and the caption line.
+      saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: styleCaption(s, C), measures: styleMeasures(s, C)}),
     };
+    api.view = view;
+    return view;
   }
 
   // ---------- the key (also used by the globe) ----------
@@ -1848,17 +2019,30 @@
     if (!spec) return null;
     const out = (title, sub, body) => ({title, sub, body});
     const notes = spec => legendNotes(spec, s, C, opts);
-    if (s.level === 'municipal' && !s.country) return out(esc(C.unitLabel(spec)), 'Click a country to see its municipalities', '');
+    const unitTitle = esc(unitName(spec, C));
+    if (s.level === 'municipal' && !s.country) return out(s.style === 'bivariate' ? 'Two measures' : unitTitle, 'Click a country to see its municipalities', '');
     if (s.style === 'bivariate') {
-      const xb = s.extra.xBounds, yb = s.extra.yBounds, f = v => C.compact(v);
-      const xl = ['≤ ' + f(xb[0]) + '%', f(xb[0]) + '–' + f(xb[1]) + '%', '> ' + f(xb[1]) + '%'], yl = ['≤ ' + f(yb[0]), f(yb[0]) + '–' + f(yb[1]), '> ' + f(yb[1])];
-      let grid = '<div class="bivariate-grid"><span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('');
-      for (const y of [2, 1, 0]) { grid += '<span class="bv-y">' + esc(yl[y]) + '</span>'; for (const x of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[y][x]}" title="Collection ${esc(xl[x])}; emissions ${esc(yl[y])} kg/person/year"></span>`; }
-      return out('Collection coverage → · plastic emissions per person ↑ (kg/person/year)', 'Mean · thirds of the ' + esc(s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown'), grid + '</div>' + (nearNote(s) ? '<p class="legend-note">' + esc(nearNote(s)) + '</p>' : ''));
+      // A 3 x 3 grid with each measure named on its own axis (Ed, 6 Dec 2026: the key should say what both are).
+      const x = pairOf(s.pairX), y = pairOf(s.pairY), xSpec = pairSpec(x.id, C, s.level);
+      const labels = (b, sp) => { const pc = sp?.kind === 'pct' ? '%' : '', f = v => C.compact(v); return ['≤ ' + f(b[0]) + pc, b[0] === b[1] ? 'none' : f(b[0]) + '–' + f(b[1]) + pc, '> ' + f(b[1]) + pc]; };
+      const xl = labels(s.extra?.xBounds || [null, null], xSpec), yl = labels(s.extra?.yBounds || [null, null], spec);
+      let grid = '<div class="bivariate-grid"><span class="bv-head">↑ ' + esc(cap(y.title)) + ', ' + esc(pairUnit(spec)) + '</span>';
+      for (const r of [2, 1, 0]) {
+        grid += '<span class="bv-y">' + esc(yl[r]) + '</span>';
+        for (const c of [0, 1, 2]) grid += `<span class="bv-cell" style="background:${BIVARIATE[r][c]}" title="${esc(cap(x.title) + ' ' + xl[c] + '; ' + y.title + ' ' + yl[r])}"></span>`;
+      }
+      grid += '<span></span>' + xl.map(l => '<span class="bv-x">' + esc(l) + '</span>').join('') + '<span class="bv-head bv-head-x">' + esc(cap(x.title)) + ' →<br>' + esc(pairUnit(xSpec)) + '</span></div>';
+      const read = '<div class="bv-read">' + [[2, 0, 'High up, low across'], [2, 2, 'High on both'], [0, 2, 'Low up, high across'], [0, 0, 'Low on both']]
+        .map(([r, c, text]) => `<span><i style="background:${BIVARIATE[r][c]}"></i>${text}</span>`).join('') + '</div>';
+      const where = s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown';
+      return out('Thirds of the ' + esc(where), 'Mean · the colour shows where a place falls on both measures', grid + read + notes(spec));
     }
     if (s.style === 'symbols' || s.style === 'composition') {
-      const keys = s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Released as debris</span><span><i style="background:${BURNED}"></i>Open burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`;
-      return out(esc(C.unitLabel(spec)), 'Mean', '<div class="legend-keys">' + keys + '</div>' + notes(spec));
+      const pies = s.style === 'composition';
+      // Sample circles at Regions and Countries; municipal circles grow as the map zooms in.
+      const sizes = s.level !== 'municipal' && finite(s.symbolMax) && s.symbolMax > 0 ? circleKey(s.symbolMax, spec, s.size, s.symbolWidth, C, pies) : '';
+      const keys = pies ? pieSplit(s.split).parts.map(p => `<span><i style="background:${p.colour}"></i>${esc(p.label)}</span>`).join('') : sizes ? '' : '<span><i class="legend-circle"></i>Circle area shows the value</span>';
+      return out(unitTitle, 'Mean · ' + (pies ? 'pie area shows the total, slices its parts' : 'circle area shows the value'), sizes + (keys ? '<div class="legend-keys">' + keys + '</div>' : '') + notes(spec));
     }
     const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
     // When every value shown is zero (no uncollected waste in any of
@@ -1870,15 +2054,30 @@
     const stepTicks = steps => steps.map((v, i, all) => all.length <= 9 || i === 0 || i === all.length - 1 || (i % 2 === 0 && i < all.length - 2) ? '<span style="left:' + (i / (all.length - 1) * 100) + '%">' + (i ? '' : '≤ ') + esc(C.compact(v)) + '</span>' : '').join('');
     const ticks = sc?.steps ? stepTicks(sc.steps) : sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
     const scope = sc?.world ? 'one key for municipalities worldwide' + (sc.steps ? ', each step 10 times the last' : '') : s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
-    return out(esc(C.unitLabel(spec)), 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear || sc?.steps ? '' : ' (log scale)')),
+    return out(unitTitle, 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear || sc?.steps ? '' : ' (log scale)')),
       '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' + notes(spec));
+  }
+  // The circle sizes for the key: up to three round values below the largest, each drawn at the size the map draws
+  // it, with its label beside it.
+  function niceBelow(v) { const e = 10 ** Math.floor(Math.log10(v)); for (const m of [5, 2, 1]) if (m * e <= v) return m * e; return e; }
+  function circleKey(max, spec, size, width, C, pies) {
+    const refs = [niceBelow(max), niceBelow(max / 8), niceBelow(max / 60)].filter((v, k, all) => v > 0 && all.indexOf(v) === k);
+    const rs = refs.map(v => symbolRadius(v, max, size, width)), R = Math.max(rs[0], 2), base = 2 * R + 3, ly = [];
+    refs.forEach((v, k) => { const top = base - 2 * rs[k] + 4; ly.push(k ? Math.max(top, ly[k - 1] + 13) : Math.max(top, 9)); });
+    const unit = spec.kind === 'mass' ? ' t' : spec.kind === 'people' ? ' people' : spec.kind === 'pct' ? '%' : ' ' + spec.suffix;
+    const h = Math.ceil(Math.max(base + 2, ly[ly.length - 1] + 4)), w = Math.ceil(2 * R + 130), ink = pies ? '#6b7682' : C.BRAND.magenta;
+    return `<svg class="legend-sizes" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Circle sizes">` + refs.map((v, k) => {
+      const r = rs[k], cy = base - r, x = 2 * R + 8;
+      return `<circle cx="${R + 1}" cy="${cy}" r="${r}" fill="${ink}" fill-opacity=".1" stroke="${ink}"/><polyline points="${R + 1},${cy - r} ${x},${cy - r} ${x + 5},${ly[k] - 4}" fill="none" stroke="#8a97a6" stroke-dasharray="2 2"/>` +
+        `<text x="${x + 9}" y="${ly[k]}">${esc(C.compact(v) + unit)}</text>`;
+    }).join('') + '</svg>';
   }
   // Neighbouring countries' municipalities use the chosen country's key.
   function nearNote(s) {
     if (s.level !== 'municipal' || !s.country || !(s.nearCount > 0)) return '';
     const name = s.municipal?.country?.name || 'this country';
     return s.style === 'bivariate' ? 'The countries around ' + name + ' are split at the same thirds.'
-      : s.style === 'symbols' || s.style === 'composition' ? 'Circles in the countries around ' + name + ' are sized on the same scale.'
+      : s.style === 'symbols' || s.style === 'composition' ? (s.style === 'composition' ? 'Pies' : 'Circles') + ' in the countries around ' + name + ' are sized on the same scale.'
       : s.scale?.world ? '' : 'The countries around ' + name + ' use the same colours; a value above the top of the key takes its darkest colour.';
   }
   function legendNotes(spec, s, C, opts) {
@@ -1886,9 +2085,9 @@
     if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
     if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
     if (s.level === 'regional' && s.scheme === C.INTERMEDIATE) parts.push(C.INTERMEDIATE_NOTE);
-    if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
+    if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push((s.style === 'composition' ? 'Pies' : 'Circles') + ' grow as you zoom in; at any zoom their areas stay proportional to the values.');
     if (nearNote(s)) parts.push(nearNote(s));
-    if (opts.globe && s.level !== 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles keep their size on screen as the globe turns and zooms.');
+    if (opts.globe && s.level !== 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push((s.style === 'composition' ? 'Pies' : 'Circles') + ' keep their size on screen as the globe turns and zooms.');
     return parts.length ? '<p class="legend-note">' + esc(parts.join(' ')) + '</p>' : '';
   }
 
@@ -1911,8 +2110,17 @@
     const code = kind === 'municipality' ? target.id : kind === 'country' ? target.id : '';
     let body = '';
     if (!target.row) body = '<p class="popup-note">' + esc(target.note || 'No released value here.') + '</p>';
-    else if (s.style === 'bivariate') body = '<p class="popup-value">' + esc(popupWithUnit(target.row.extra?.coverage, {kind: 'pct'}, C)) + ' <small>collection coverage</small></p><p class="popup-value">' + esc(C.format(target.row.extra?.perPerson, 'rate')) + ' <small>kg/person/year plastic emissions</small></p>';
-    else if (s.style === 'composition') body = '<p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + '</p><p class="popup-split"><span><i style="background:' + DEBRIS + '"></i>Released as debris ' + esc(popupNumber(target.row.extra?.debris, spec.kind, C)) + '</span><span><i style="background:' + BURNED + '"></i>Open burned ' + esc(popupNumber(target.row.extra?.burned, spec.kind, C)) + '</span></p>';
+    else if (s.style === 'bivariate') {
+      const x = pairOf(s.pairX), y = pairOf(s.pairY);
+      body = '<p class="popup-label">' + esc(cap(x.title)) + ', mean</p><p class="popup-value">' + esc(popupWithUnit(target.row.extra?.x, pairSpec(x.id, C, s.level), C)) + '</p>' +
+        '<p class="popup-label">' + esc(cap(y.title)) + ', mean</p><p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + '</p>';
+    } else if (s.style === 'composition') {
+      // The total, then each part's share of it.
+      const split = pieSplit(s.split), wedges = rowWedges(target.row, s);
+      body = '<p class="popup-label">' + esc(split.title) + ', mean</p><p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + ' <small>in all</small></p>' +
+        '<p class="popup-split">' + split.parts.map((p, i) => '<span><i style="background:' + p.colour + '"></i>' + esc(p.label) + ' <b>' +
+          esc(wedges ? popupNumber((wedges.find(w => w.index === i)?.share || 0) * 100, 'pct', C) + '%' : '–') + '</b></span>').join('') + '</p>';
+    }
     else body = '<p class="popup-label">' + esc(C.output(s.output).label) + ', mean</p><p class="popup-value">' + esc(popupWithUnit(stats.mean, spec, C)) + '</p>' + statsTable(stats, spec, C);
     let hint = !pinnedView ? hintFor(kind, s.level) : '';
     if (cmp && !pinnedView) hint = cmp.hint(target, hint);
@@ -2007,7 +2215,11 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
-  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, STYLE_PICS, stylesAllowed, styleMarkup, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote,
+    STYLES, STYLE_HELP, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
+    styleMeasures, styleCaption,
+    styleExtraMetrics, styleExtra, styleBounds, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
+    BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
