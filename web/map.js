@@ -1588,11 +1588,11 @@
       // Neighbours take the chosen country's colours (tileColour uses its scale and thirds).
       for (const [id, n] of s.near) tiles.setNeighbourPalette(id, nearShown(id) ? palette(n.tileset.ids, [...n.rows.values()]) : null);
     }
+    // Beside the title only the year: the key's title already gives the unit (Ed, 6 Dec 2026: "remove the
+    // duplication").
     function titles() {
-      const spec = s.spec, out = C.output(s.output);
-      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : out.label;
-      const bivariate = s.style === 'bivariate';
-      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + year;
+      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
@@ -1671,20 +1671,17 @@
       input.value = String(value); input.setAttribute('aria-valuetext', Math.round(value * 100) + '%');
       $('map-labels-toggle').checked = s.labels; $('map-water-toggle').checked = s.water;
     }
-    // The credit line under the map names the sources of what it shows now: the
-    // base map's (Esri asks for "Powered by Esri" and the service's sources, always
-    // visible; Terrain Tiles ask for Mapzen and their elevation sources, listed in
-    // full on the credits page), then the map data: Natural Earth for boundaries,
-    // names, lakes and rivers, and GADM for municipal areas when they are drawn.
+    // The map's sources are on the credits page, not under the map (Ed, 6 Dec 2026:
+    // the credit lines cluttered the map). Only Esri's base maps keep a line here:
+    // Esri asks for "Powered by Esri" and the service's sources on the map, always
+    // visible, while its Street or Satellite map shows.
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
-      const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
       const look = lookNow();
-      if (look.url) el.append('Powered by ', link('https://www.esri.com', 'Esri'), (s.look === 'satellite' ? ' · Source: ' : ' · Sources: ') + look.sources, ' · ');
-      else if (s.look === 'relief') el.append('Relief: ', link('https://registry.opendata.aws/terrain-tiles', 'Terrain Tiles'), ' by Mapzen, from USGS, NOAA, Copernicus and ', link('/credits#src-terrain', 'others'), ' · ');
-      el.append('Map data: ', link('https://www.naturalearthdata.com', 'Natural Earth'));
-      if (s.level === 'municipal' && s.tileset?.available) el.append(', ', link('https://gadm.org', 'GADM'));
+      if (!look.url) return;
+      const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+      el.append('Powered by ', link('https://www.esri.com', 'Esri'), (s.look === 'satellite' ? ' · Source: ' : ' · Sources: ') + look.sources);
     }
     function togglePanel(button, panel) {
       const open = panel.hidden;
@@ -1841,8 +1838,9 @@
   }
 
   // ---------- the key (also used by the globe) ----------
-  // The key's head and body for the map's state s (title and sub are HTML). opts.globe leaves out the note on Web
-  // Mercator, which the globe does not use. Also used by the globe (globe-explore.js).
+  // The key's head and body for the map's state s (title and sub are HTML). opts.globe is for the globe
+  // (globe-explore.js). The key has no swatch for places without a value (Ed, 6 Dec 2026: "it will be obvious"),
+  // and the note on Web Mercator is on the credits page and in Methods.
   function legendParts(s, C, ramp, opts = {}) {
     const spec = s.spec;
     if (!spec) return null;
@@ -1857,8 +1855,7 @@
       return out('Collection coverage → · plastic emissions per person ↑ (kg/person/year)', 'Mean · thirds of the ' + esc(s.level === 'regional' ? 'groups shown' : s.level === 'municipal' ? 'municipalities in ' + (s.municipal?.country?.name || 'this country') : 'countries shown'), grid + '</div>' + (nearNote(s) ? '<p class="legend-note">' + esc(nearNote(s)) + '</p>' : ''));
     }
     if (s.style === 'symbols' || s.style === 'composition') {
-      const keys = (s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Released as debris</span><span><i style="background:${BURNED}"></i>Open burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`) +
-        (s.level === 'municipal' ? '<span><i class="legend-missing"></i>Unavailable</span>' : '');
+      const keys = s.style === 'composition' ? `<span><i style="background:${DEBRIS}"></i>Released as debris</span><span><i style="background:${BURNED}"></i>Open burned</span>` : `<span><i class="legend-circle"></i>Circle area shows the value</span>`;
       return out(esc(C.unitLabel(spec)), 'Mean', '<div class="legend-keys">' + keys + '</div>' + notes(spec));
     }
     const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
@@ -1872,8 +1869,7 @@
     const ticks = sc?.steps ? stepTicks(sc.steps) : sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
     const scope = sc?.world ? 'one key for municipalities worldwide' + (sc.steps ? ', each step 10 times the last' : '') : s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
     return out(esc(C.unitLabel(spec)), 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear || sc?.steps ? '' : ' (log scale)')),
-      '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' +
-      '<div class="legend-keys"><span><i class="legend-missing"></i>Unavailable</span></div>' + notes(spec));
+      '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' + notes(spec));
   }
   // Neighbouring countries' municipalities use the chosen country's key.
   function nearNote(s) {
@@ -1888,7 +1884,6 @@
     if (spec.calculated) parts.push('Calculated from the released mean and population; no uncertainty range.');
     if (s.level === 'regional' && s.scheme === C.WB) parts.push(C.REGION_NOTE);
     if (s.level === 'regional' && s.scheme === C.INTERMEDIATE) parts.push(C.INTERMEDIATE_NOTE);
-    if (!opts.globe && s.level !== 'municipal' && s.style === 'choropleth') parts.push('Web Mercator map: areas far from the equator look larger than they are.');
     if (s.level === 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles grow as you zoom in; at any zoom their areas stay proportional to the values.');
     if (nearNote(s)) parts.push(nearNote(s));
     if (opts.globe && s.level !== 'municipal' && (s.style === 'symbols' || s.style === 'composition')) parts.push('Circles keep their size on screen as the globe turns and zooms.');
