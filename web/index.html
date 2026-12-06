@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/static/sankey.css">
 <link rel="stylesheet" href="/static/profile.css">
 <link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="/static/foot.css">
 <script src="/static/vendor/d3.v7.9.0.min.js" defer></script>
 <script src="/static/share.js" defer></script>
 <script src="/static/download.js" defer></script>
@@ -100,7 +101,6 @@
       <a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>
     </div>
   </nav>
-  <footer class="site-foot" data-updated="2026-12-01"></footer>
 </section>
 
 <!-- Maps -->
@@ -231,7 +231,6 @@
 <!-- Country profile -->
 <section id="tab-country" class="app-tab-panel scroll-panel" role="tabpanel" aria-labelledby="nav-country" hidden>
   <div id="profile-root" class="profile-workspace"></div>
-  <footer class="site-foot" data-updated="2026-12-01"></footer>
 </section>
 
 <!-- Compare -->
@@ -242,7 +241,6 @@
 <!-- Relationships -->
 <section id="tab-relationships" class="app-tab-panel scroll-panel" role="tabpanel" aria-labelledby="nav-relationships" hidden>
   <div id="relationships-panel" class="relationships-workspace"></div>
-  <footer class="site-foot" data-updated="2026-12-01"></footer>
 </section>
 
 <!-- Data -->
@@ -300,10 +298,9 @@
       <div><dt>Statistics</dt><dd>Mean, median and the 5th, 25th, 75th and 95th percentiles</dd></div>
     </dl>
   </div>
-  <footer class="site-foot" data-updated="2026-12-01"></footer>
 </section>
 </main>
-<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
+<footer class="site-foot"></footer>
 
 <!-- Download form -->
 <dialog id="download-dialog" class="app-dialog download-dialog" aria-labelledby="download-title">

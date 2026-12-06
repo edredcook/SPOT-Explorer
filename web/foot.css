@@ -1,0 +1,99 @@
+/* The site footer, the same on every page, and the Share this page row and share menu it uses (Ed, 6 Dec 2026).
+   Laid out like the Global Waste Trade Data Observatory's footer, in SPOT's navy masthead colour with its rainbow line.
+   Every page loads this file with share.js and foot.js and holds one empty <footer class="site-foot"></footer>.
+   Its colours and type are set here, so pages with their own stylesheets (How it works, the homepage trial) match. */
+
+footer.site-foot{--f-ink:#eef3f8;--f-muted:#a9b8c9;--f-rule:rgba(255,255,255,.14);--f-well:#1f3550;--f-edge:#3a5271;--f-ul:rgba(238,243,248,.38);
+  --f-orange:#F8941C;--ink:var(--f-ink);--muted:var(--f-muted);
+  position:relative;flex:none;margin:0;padding:0;width:auto;max-width:none;background:#16273a;color:var(--f-ink);font:14px/1.5 Poppins,"Segoe UI",Arial,sans-serif;color-scheme:dark;-webkit-font-smoothing:antialiased}
+footer.site-foot:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#F8941C 0 20%,#F3CE2F 20% 34%,#5D9844 34% 50%,#58A9DC 50% 66%,#698DBF 66% 80%,#B84C97 80% 92%,#C9B1D5 92%)}
+footer.site-foot .sf-in{max-width:1360px;margin:0 auto;padding:22px max(24px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(24px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"share" "mid" "nav"}
+footer.site-foot a{color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--f-ul)}
+footer.site-foot a:hover{text-decoration-color:currentColor}
+footer.site-foot :focus-visible{outline:2px solid #fff;outline-offset:2px}
+footer.site-foot h2{margin:0 0 6px;font-size:11px;font-weight:600;line-height:1.2;letter-spacing:.12em;text-transform:uppercase;color:var(--f-muted)}
+footer.site-foot p{margin:0}
+footer.site-foot ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+footer.site-foot button,footer.site-foot select{font-family:inherit;min-height:0}
+/* Share this page */
+footer.site-foot .sf-share{grid-area:share;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-bottom:16px}
+footer.site-foot .sf-share h2{margin:0;white-space:nowrap}
+footer.site-foot .sf-share:not(:has(.sps-copy)){display:none}
+footer.site-foot .sf-share:not(:has(.sps-copy))+.sf-mid{padding-top:0;border-top:0}
+/* on short pages the footer sits at the bottom of the window */
+body>footer.site-foot{margin-top:auto}
+footer.site-foot .sps-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+footer.site-foot .sps-copy{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1;border:1px solid var(--f-orange);background:var(--f-orange);color:#1d1205;border-radius:999px;padding:8px 14px;cursor:pointer}
+footer.site-foot .sps-copy:hover{background:#ffa53d}
+footer.site-foot .sps-net,footer.site-foot .sps-more{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--f-edge);background:var(--f-well);color:var(--f-ink);text-decoration:none;cursor:pointer}
+footer.site-foot .sps-net svg{width:17px;height:17px}
+footer.site-foot .sps-more svg{width:15px;height:15px}
+footer.site-foot .sps-net:hover,footer.site-foot .sps-net:focus-visible,footer.site-foot .sps-more:hover,footer.site-foot .sps-more:focus-visible{border-color:var(--f-orange)}
+/* Please cite as, Data, Licence, Contact, Built with */
+footer.site-foot .sf-mid{grid-area:mid;display:grid;grid-template-columns:minmax(0,2.9fr) repeat(4,minmax(0,1fr));gap:20px 32px;padding-top:18px;border-top:1px solid var(--f-rule)}
+footer.site-foot .sf-mid>div p,footer.site-foot .sf-mid li{font-size:14px}
+footer.site-foot .sf-cite-text{font-size:13.5px;line-height:1.6;overflow-wrap:anywhere;user-select:text}
+footer.site-foot .sf-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px;font-size:13px}
+footer.site-foot .sf-style{width:auto;max-width:none;font-size:13px;font-weight:500;line-height:1.2;border:1px solid var(--f-edge);background:var(--f-well);color:var(--f-ink);border-radius:6px;padding:5px 8px;cursor:pointer}
+footer.site-foot .sf-btn{font-size:13px;font-weight:600;line-height:1;border:1px solid var(--f-edge);background:transparent;color:var(--f-ink);border-radius:6px;padding:7px 12px;cursor:pointer}
+footer.site-foot .sf-btn:hover,footer.site-foot .sf-style:hover{border-color:var(--f-muted)}
+footer.site-foot .sf-upd{color:var(--f-muted)}
+footer.site-foot .sf-dl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+footer.site-foot .sf-lab{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--f-muted);margin-right:4px}
+footer.site-foot .sf-dl button{font:600 12px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--f-edge);background:transparent;color:var(--f-ink);border-radius:999px;padding:3px 10px;cursor:pointer}
+footer.site-foot .sf-dl button:hover{border-color:var(--f-orange)}
+footer.site-foot .sf-more>button{font-size:14px;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--f-ul);display:inline-flex;align-items:center;gap:7px}
+footer.site-foot .sf-more>button:after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+footer.site-foot .sf-more>button[aria-expanded="true"]:after{transform:translateY(1px) rotate(-135deg)}
+footer.site-foot .sf-pop{margin:6px 0 2px;padding-left:12px;border-left:2px solid var(--f-rule);display:grid;gap:4px}
+footer.site-foot .sf-pop[hidden]{display:none}
+footer.site-foot .tbc{background:rgba(243,206,47,.16);outline:1px dashed rgba(243,206,47,.7);outline-offset:1px;border-radius:3px;padding:0 5px;color:#f7e08a;font-style:normal}
+/* the site's own pages, bottom right beside Download on wide screens */
+footer.site-foot .sf-nav{grid-area:nav;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13.5px;color:var(--f-muted)}
+footer.site-foot .sf-nav a{color:var(--f-muted)}
+@media (min-width:1101px){footer.site-foot .sf-nav{grid-area:mid;justify-self:end;align-self:end;margin-bottom:4px;position:relative;z-index:1}}
+@media (max-width:1100px){footer.site-foot .sf-mid{grid-template-columns:repeat(4,minmax(0,1fr))}footer.site-foot .sf-cite{grid-column:1/-1}footer.site-foot .sf-nav{justify-content:flex-end;margin-top:14px}}
+@media (max-width:700px){
+  footer.site-foot .sf-in{padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+  footer.site-foot .sf-mid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  footer.site-foot .sf-nav{justify-content:flex-start;padding-top:14px;margin-top:18px;border-top:1px solid var(--f-rule)}
+  /* six networks plus More on a phone, the rest under More */
+  footer.site-foot .sps-net:is([data-net="Threads"],[data-net="Reddit"],[data-net="Telegram"],[data-net="Mastodon"]){display:none}
+  footer.site-foot .sps-row{gap:5px}
+  footer.site-foot .sps-copy{padding:7px 10px;font-size:12.5px;gap:6px}
+  footer.site-foot .sps-net,footer.site-foot .sps-more{width:31px;height:31px}
+}
+@media print{footer.site-foot{display:none}}
+
+/* ---------- share menu (share.js): opened by Share buttons and the footer's More ---------- */
+.spot-share,.spot-note{--ink:#16273a;--muted:#46566a;--line:#d0d8e1;--orange-ink:#a35100;--panel:#f4f7fa;--shadow:0 8px 28px rgba(22,39,58,.18);font-family:Poppins,"Segoe UI",Arial,sans-serif}
+.spot-share{position:fixed;z-index:80;width:330px;max-width:calc(100vw - 16px);background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px 14px;font-size:14px;line-height:1.4;text-align:left}
+.spot-share.sheet{left:8px!important;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));top:auto!important;width:auto;max-width:none}
+.spot-share .ss-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.spot-share .ss-hd b{font-size:12px;font-weight:600;line-height:1;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.spot-share .ss-x{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;padding:0 4px}
+.spot-share .ss-link{display:flex;gap:6px;margin-bottom:12px}
+.spot-share .ss-link input{flex:1;min-width:0;min-height:0;font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:7px 8px;background:var(--panel);color:var(--ink)}
+.spot-share .ss-copy,.spot-share .ss-masto button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;line-height:1;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:6px;padding:8px 12px;white-space:nowrap}
+.spot-share .ss-copy:hover,.spot-share .ss-masto button:hover{background:#2a3f56}
+.spot-share .ss-nets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.spot-share .ss-net{display:flex;align-items:center;gap:9px;text-align:left;font-size:14px;font-weight:500;line-height:1.2;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 10px}
+.spot-share .ss-net:hover,.spot-share .ss-net:focus-visible,.spot-share .ss-net[aria-expanded="true"]{border-color:var(--orange-ink);color:var(--orange-ink)}
+.spot-share .ss-ic{flex:none;width:20px;height:20px}
+.spot-share .ss-masto{display:flex;gap:6px;align-items:flex-end;margin-top:8px}
+.spot-share .ss-masto label{flex:1;min-width:0;display:grid;gap:4px}
+.spot-share .ss-masto label span{font-size:11px;font-weight:600;line-height:1;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.spot-share .ss-masto input{min-height:0;font-size:13px;padding:7px 8px;min-width:0}
+.spot-share .ss-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;font-size:13px;font-weight:600;line-height:1;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.spot-share .ss-more:hover{border-color:var(--orange-ink);color:var(--orange-ink)}
+.spot-note{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;line-height:1.3;z-index:81;max-width:calc(100vw - 32px)}
+
+/* ---------- share this page: copy link, then each network ---------- */
+.sps-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sps-copy{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:1;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:999px;padding:8px 14px}
+.sps-copy:hover{background:#2a3f56}
+.sps-net,.sps-more{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+.sps-net svg{width:17px;height:17px}
+.sps-more svg{width:15px;height:15px}
+.sps-net:hover,.sps-net:focus-visible,.sps-more:hover,.sps-more:focus-visible{border-color:var(--orange-ink)}
+@media print{.spot-share{display:none!important}}

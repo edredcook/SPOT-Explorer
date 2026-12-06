@@ -97,6 +97,15 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
   </div>
 </section>''')
 
+# ---------- 6 Dec 2026: the site footer, the same on every page ----------
+# Ed: one dark footer for every page, like the waste trade site's (foot.css, foot.js, share.js). It ends the page, after
+# the trial notes, in place of the page's own line of credits (the map sources are on /credits).
+i = body.index('<footer class="foot gut">')
+body = body[:i] + body[body.index('</footer>\n', i) + len('</footer>\n'):]
+assert 'class="foot' not in body
+body = body.rstrip('\n') + '\n<footer class="site-foot"></footer>'
+css = rep(css, '.foot{background:#fff;border-top:1px solid var(--line);padding-block:16px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}\n.foot a{color:var(--ink)}\n', '')
+
 html = '''<!doctype html>
 <html lang="en">
 <head>
@@ -107,10 +116,12 @@ html = '''<!doctype html>
 <meta name="description" content="A trial SPOT Explorer homepage for feedback: plastic emitted in 2020 shown on a turning globe, with fires where plastic is open burned and litter where debris is emitted.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/home-globe.css">
+<link rel="stylesheet" href="/static/foot.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/globe-core.js" defer></script>
 <script src="/static/municipal_tiles.js" defer></script>
 <script src="/static/globe-municipal.js" defer></script>
+<script src="/static/share.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/globe-aliens.js" defer></script>
 <script src="/static/globe-standoff.js" defer></script>
