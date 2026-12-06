@@ -20,7 +20,7 @@ KEEP = ('.map-detail', '.map-breadcrumb', '.crumb-sep', '.map-where-bar', '.map-
         '.map-popover', '.map-search', '.search-empty', '.map-layers-panel', '.layers-', '.map-popup', '.popup-', '.strip-',
         '.map-prompt', '.mini-', '.map-legend', '.legend-', '.bivariate-grid', '.bv-', '.map-attribution', '.cmp-',
         '.map-compare-open', '.button', '.plain-button', '.secondary-button', '.sr-only', '.chart-legend', '.swatch-',
-        '.map-style-', '.map-look-', '.map-layer', '.map-switch', '.spot-bar', '.spot-share', '.spot-sharebtn', '.spot-note', '.plot-edition', '.sps-')
+        '.map-style-', '.map-look-', '.map-layer', '.map-switch', '.spot-bar', '.spot-share', '.spot-sharebtn', '.spot-morebtn', '.spot-save', '.spot-note', '.plot-edition', '.sps-')
 # kept even though SKIP has '.app-': the credit bar is at the foot of the Globe page too
 ALSO = ('.app-foot',)
 SKIP = ('.map-main', '.map-stage', '.world-map', '.plot-heading', '.analysis-', '.home-', '.compare-', '.kpi-', '.app-',

@@ -161,8 +161,10 @@
       const lines = [['release', 'model_year', 'entity_id', 'entity_name', 'x_output', 'x_unit', 'x_mean', 'y_output', 'y_unit', 'y_mean', 'income', 'region', 'wb_region'],
         ...rows.map(r => [release.version || '', release.model_year || 2020, r.id, r.name, s.x[0], s.xs.suffix + (s.xs.calculated ? ' (calculated)' : ''), r.x, s.y[0], s.ys.suffix + (s.ys.calculated ? ' (calculated)' : ''), r.y, r.income, r.region, r.wb_region || ''])];
       if (blobURL) URL.revokeObjectURL(blobURL);
-      blobURL = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(q).join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}));
-      $('rel-csv').href = blobURL; $('rel-csv').download = `SPOT_2020_${s.x[0]}_${s.x[1]}_vs_${s.y[0]}_${s.y[1]}_means.csv`;
+      const csv = '﻿' + lines.map(l => l.map(q).join(',')).join('\r\n') + '\r\n';
+      blobURL = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+      // the Save bar reads the text here: the page's rules do not let it fetch a blob: link
+      $('rel-csv').spotCSV = csv; $('rel-csv').href = blobURL; $('rel-csv').download = `SPOT_2020_${s.x[0]}_${s.x[1]}_vs_${s.y[0]}_${s.y[1]}_means.csv`;
     }
     refresh();
     return {resize: draw, select(id) { s.selected = id; draw(); }};

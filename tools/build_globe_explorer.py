@@ -961,6 +961,27 @@ css = rep(css, '.art-credit+.art-credit{margin-top:-4px}\n.foot a{color:inherit}
 css += '.app-foot{padding-inline:max(3vw,16px)}\n'
 html = rep(html, '    <a href="/#data">Data</a>\n    <a href="/globe" aria-current="page">Globe</a>\n', '    <a href="/#data">Data</a>\n')
 html = rep(html, '    <a href="/#maps">Maps</a>\n', '    <a href="/#maps">Maps</a>\n    <a href="/globe" aria-current="page">Globe</a>\n')
+# ---------- 6 Dec 2026: the Save bar at the foot of the globe, with More options ----------
+# Ed: "put the save chart controls at the bottom, along with some options to personalise, different formats and sizes,
+# download a csv or excel". save.js puts the bar under the key (Save PNG SVG, Data CSV Excel, More options, Share);
+# More options is the Save and download panel (savepanel.js), and data files are built by download.js. When comparing,
+# the cards' bar goes under the cards.
+html = rep(html, '<script src="/static/share.js" defer></script>\n', '<script src="/static/share.js" defer></script>\n<script src="/static/download.js" defer></script>\n<script src="/static/savepanel.js" defer></script>\n')
+html = rep(html, """        <span id="map-compare-save" class="cmp-grid-save"></span>
+        <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+      </div>
+    </div>
+    <div id="map-compare-cards" class="cmp-cards"></div>
+""", """        <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+      </div>
+    </div>
+    <div id="map-compare-cards" class="cmp-cards"></div>
+    <div id="map-compare-save" class="cmp-grid-save"></div>
+""")
+css += """/* the Save bar at the foot of the key, on the key's white */
+.gx-key .spot-bar{margin:0;padding:6px 14px 8px;background:var(--white,#fff);border-top:1px solid #e1e8ef;color:var(--ink)}
+.gx-key .spot-bar:has(+ .map-attribution:not(:empty)){padding-bottom:4px}
+"""
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')
