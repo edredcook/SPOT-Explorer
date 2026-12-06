@@ -320,6 +320,15 @@ class HomeTests(unittest.TestCase):
         for url in ('World_Light_Gray_Base/MapServer/tile/', 'World_Imagery/MapServer/tile/'):
             self.assertIn(url, script)
 
+    def test_map_key_has_no_unavailable_swatch(self):
+        # Ed (6 Dec 2026): "get rid of the 'unavailable' tile in the legend, I think it will be obvious".
+        # The key is shared by the Maps tab and the globe (map.js legendParts).
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        key = script[script.index('  function legendParts('):script.index('  // ---------- the popup and place card')]
+        self.assertNotIn('Unavailable', key)
+        self.assertNotIn('legend-missing', key)
+        self.assertIn('Circle area shows the value', key)
+
     def test_map_sources_are_on_the_credits_page_with_only_esri_under_the_map(self):
         # Ed (6 Dec 2026): the credit lines under the maps cluttered them; move them to the
         # credits page. Esri asks for "Powered by Esri" and its sources on the map while its
@@ -359,15 +368,6 @@ class HomeTests(unittest.TestCase):
                      'href="https://www.naturalearthdata.com"', 'href="https://gadm.org"', 'powered by Esri', 'Esri, HERE, Garmin', 'Esri, Vantor, Earthstar Geographics',
                      '<dt>Map projection</dt>', 'Web Mercator on the Maps tab: areas far from the equator look larger than they are'):
             self.assertIn(text, credits)
-
-    def test_map_key_has_no_unavailable_swatch(self):
-        # Ed (6 Dec 2026): "get rid of the 'unavailable' tile in the legend, I think it will be obvious".
-        # The key is shared by the Maps tab and the globe (map.js legendParts).
-        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
-        key = script[script.index('  function legendParts('):script.index('  // ---------- the popup and place card')]
-        self.assertNotIn('Unavailable', key)
-        self.assertNotIn('legend-missing', key)
-        self.assertIn('Circle area shows the value', key)
 
     def test_map_look_and_layer_switches_sit_in_the_left_pane_on_both_pages(self):
         # Ed (5 Dec 2026): the Maps tab's styles in its left pane, as the globe has them, in harmony.
