@@ -985,7 +985,7 @@
             await municipalExtras(s.country, spec, rows);
             if (revision !== s.revision) return;
             s.municipal = payload; s.municipalRows = new Map(rows.map(r => [r.id, r]));
-            s.scale = M.scaleFor(rows.map(r => r.stats.mean), spec.kind);
+            s.scale = M.worldScale(payload.world, spec) || M.scaleFor(rows.map(r => r.stats.mean), spec.kind);
             s.fitZoom = viewFor([s.country])?.zoom || 3;
             status(symbolStyle() && !s.marks.length ? 'Circle positions are unavailable for ' + (payload.country?.name || s.country) + '. Hover the globe to read values.' : '');
           }

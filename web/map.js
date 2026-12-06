@@ -272,6 +272,25 @@
     const inverse = f => linear ? f * max : max * (Math.exp(f * Math.log(101)) - 1) / 100;
     return {max, count, linear, fraction, inverse};
   }
+  // At Municipalities every country shares one key, built from all the
+  // world's municipalities (`world` from /api/municipal/values), so a colour
+  // means the same value in Germany as in Nigeria. Shares run from 0 to the
+  // largest share anywhere. Masses, rates and counts step in powers of ten,
+  // from below the 1st percentile of the values above zero to above the
+  // largest, so places thousands of times apart are all tinted. Null where
+  // the range is unavailable: the map then scales to the chosen country.
+  function worldScale(world, spec) {
+    const range = spec?.calculated ? world?.per_person : world?.metric;
+    if (!range || !finite(range.max) || !(range.max > 0)) return null;
+    if (spec.kind === 'pct') return {...scaleFor([range.max], 'pct'), count: range.count, world: true};
+    if (!finite(range.low) || !(range.low > 0)) return null;
+    const low = Math.floor(Math.log10(range.low) + 1e-9), high = Math.max(low + 1, Math.ceil(Math.log10(range.max) - 1e-9));
+    const fraction = v => !finite(v) || v <= 0 ? 0 : Math.max(0, Math.min(1, (Math.log10(v) - low) / (high - low)));
+    const inverse = f => 10 ** (low + f * (high - low));
+    const steps = [];
+    for (let k = low; k <= high; k++) steps.push(Number((10 ** k).toPrecision(1)));
+    return {max: 10 ** high, count: range.count, linear: false, fraction, inverse, steps, world: true};
+  }
   // The scale colour for a value, or null where there is no value. Zero (and
   // a tiny negative residual) sits at the start of the scale, like the 0 tick.
   function valueColour(value, scale, ramp) {
@@ -1504,7 +1523,7 @@
           const rows = payload.rows.map(row => ({...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}));
           applyMunicipalExtras(rows, extras);
           s.municipalRows = new Map(rows.map(r => [r.id, r]));
-          s.scale = scaleFor(rows.map(r => r.stats.mean), spec.kind);
+          s.scale = worldScale(payload.world, spec) || scaleFor(rows.map(r => r.stats.mean), spec.kind);
           s.rows = []; s.byId = new Map(); s.countryRows = new Map();
           // The chosen country leaves the neighbours (and the last one may join them).
           s.near.delete(s.country); nearLayers();
@@ -1844,9 +1863,12 @@
     // Germany's districts, say) the scale has no range: the key still shows
     // where 0 sits and says so.
     const allZero = sc && !(sc.max > 0) && sc.count > 0;
-    const ticks = sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
-    const scope = s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
-    return out(esc(C.unitLabel(spec)), 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear ? '' : ' (log scale)')),
+    // A key in powers of ten labels each step; past nine steps, every other
+    // one, always keeping both ends.
+    const stepTicks = steps => steps.map((v, i, all) => all.length <= 9 || i === 0 || i === all.length - 1 || (i % 2 === 0 && i < all.length - 2) ? '<span style="left:' + (i / (all.length - 1) * 100) + '%">' + (i ? '' : '≤ ') + esc(C.compact(v)) + '</span>' : '').join('');
+    const ticks = sc?.steps ? stepTicks(sc.steps) : sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
+    const scope = sc?.world ? 'one key for municipalities worldwide' + (sc.steps ? ', each step 10 times the last' : '') : s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
+    return out(esc(C.unitLabel(spec)), 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear || sc?.steps ? '' : ' (log scale)')),
       '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' + notes(spec));
   }
   // Neighbouring countries' municipalities use the chosen country's key.
@@ -1855,7 +1877,7 @@
     const name = s.municipal?.country?.name || 'this country';
     return s.style === 'bivariate' ? 'The countries around ' + name + ' are split at the same thirds.'
       : s.style === 'symbols' || s.style === 'composition' ? 'Circles in the countries around ' + name + ' are sized on the same scale.'
-      : 'The countries around ' + name + ' use the same colours; a value above the top of the key takes its darkest colour.';
+      : s.scale?.world ? '' : 'The countries around ' + name + ' use the same colours; a value above the top of the key takes its darkest colour.';
   }
   function legendNotes(spec, s, C, opts) {
     const parts = [];
@@ -1983,7 +2005,7 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
-  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, STYLE_PICS, stylesAllowed, styleMarkup, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, STYLE_PICS, stylesAllowed, styleMarkup, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
