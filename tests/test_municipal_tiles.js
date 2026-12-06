@@ -97,3 +97,24 @@ test('borders lighten coloured pixels only, and empty pixels stay transparent',(
   assert.deepEqual(rgba(out[3]),[50+Math.round(205*128/255),100+Math.round(155*128/255),Math.round(255*128/255),255]);
   assert.deepEqual(rgba(tiles.colourPixels(new Uint32Array(2),new Uint16Array([1,1]),null,palette)[1]),[50,100,0,255]);
 });
+
+test('world squares: a palette aligned to the tile order, and squares with nothing coloured known to be blank',()=>{
+  const ids=['A','B','C'],rows=[{id:'A',v:1},{id:'X',v:10},{id:'C',v:null}];
+  // aligned: rows[i] is ids[i] (the world's 50,000 units need no lookup by id)
+  const palette=tiles.unitPalette(ids,rows,{value:row=>row.v,maximum:10,d3,aligned:true});
+  const byId=tiles.unitPalette(ids,rows,{value:row=>row.v,maximum:10,d3});
+  assert.notEqual(palette[2],0,'B takes the second row (X) by its place');assert.equal(byId[2],0,'by id, B has no row');
+  assert.equal(palette[1],byId[1]);
+  const info={},blank={};
+  tiles.colourPixels(new Uint32Array(3),new Uint16Array([0,1,2]),null,palette,info);
+  tiles.colourPixels(new Uint32Array(3),new Uint16Array([0,1,2]),null,new Uint32Array(4),blank);
+  assert.equal(info.any,true);assert.equal(blank.any,false);
+});
+
+test('coverage maps say which squares a tile set has anything in',()=>{
+  const bits=list=>Buffer.from(list).toString('base64');
+  const covers=tiles.coverOf({coverage:[[0,0,1,1,bits([128])],[1,0,1,1,bits([128])]]});
+  assert.equal(covers(0,0,0),true);assert.equal(covers(1,1,0),true);assert.equal(covers(1,0,0),false);assert.equal(covers(1,1,1),false);
+  assert.equal(covers(3,4,0),true,'finer squares use their ancestor');assert.equal(covers(3,0,0),false);
+  assert.equal(tiles.coverOf({}),null);
+});

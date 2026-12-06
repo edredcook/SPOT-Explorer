@@ -997,13 +997,14 @@ function mount(o) {
     TL.push(Ly); tDirty = true; need = 2; kick();
     return Ly.api;
   }
-  // which tile layer (topmost first) has something under canvas client point (x, y)
+  // which tile layer (topmost first: the highest order, then the last added) has something under canvas client point (x, y)
   function pickTiles(clientX, clientY) {
     if (!TL.some(Ly => Ly.shown.length)) return null;
     const rc = cv.getBoundingClientRect(); spin.updateMatrixWorld(true); camera.updateMatrixWorld();
     const h = hitLL(clientX - rc.left, clientY - rc.top); if (!h) return null;
-    for (let li = TL.length - 1; li >= 0; li--) {
-      const Ly = TL[li]; if (!Ly.visible || Ly.fade < 0.3 || !Ly.def.pick) continue;
+    const top = TL.map((Ly, i) => [Ly, i]).sort((a, b) => (b[0].def.order || 0) - (a[0].def.order || 0) || b[1] - a[1]).map(a => a[0]);
+    for (const Ly of top) {
+      if (!Ly.visible || Ly.fade < 0.3 || !Ly.def.pick) continue;
       let best = null;
       for (const r of Ly.shown) {
         const n = 2 ** r.z, fx = (h.lon + 180) / 360 * n - r.x, fy = (1 - h.my / Math.PI) / 2 * n - r.y;

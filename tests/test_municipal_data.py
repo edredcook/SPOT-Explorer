@@ -54,6 +54,13 @@ class MunicipalStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_world_means_and_population_cover_every_country(self):
+        self.assertEqual(self.store.world_means('plas_em'), {'AAA.1.1_1': 0.0, 'AAA.2.1_1': None, 'BBB.1_1': 0.0})
+        self.assertEqual(self.store.world_means('plas_recy_em'), {'AAA.1.1_1': -1e-25, 'AAA.2.1_1': None, 'BBB.1_1': -1e-25})
+        self.assertEqual(self.store.world_population(), {'AAA.1.1_1': 12.5, 'AAA.2.1_1': 0.0, 'BBB.1_1': 12.5})
+        with self.assertRaises(KeyError):
+            self.store.world_means('nope')
+
     def test_unknown_or_unprepared_store_is_explicit(self):
         absent = MunicipalStore(self.root / 'missing')
         self.assertFalse(absent.available)
