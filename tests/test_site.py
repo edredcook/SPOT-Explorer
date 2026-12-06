@@ -210,22 +210,28 @@ class PageTests(unittest.TestCase):
         import re
         for asset in re.findall(r'(?:src|href)="(/static/[^"]+)"', html):
             self.assertEqual(client.get(asset).status_code, 200, asset)
-        for ident in ('map-output', 'map-unit', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
+        for ident in ('map-style-heading', 'map-style-box', 'map-tool-search', 'map-tool-layers', 'map-popup', 'map-legend', 'profile-root', 'compare-root', 'download-dialog', 'cite-dialog'):
             self.assertIn(f'id="{ident}"', html)
         self.assertIn('href="/credits"', html)
         self.assertEqual(html.count('class="site-foot"'), 4)  # home, profile, relationships, data
         self.assertIn('data-app-foot', html)
 
-    def test_maps_tab_has_a_detail_switch_beside_the_trail_and_a_go_to_menu(self):
+    def test_maps_tab_has_a_detail_switch_beside_the_trail_and_search_not_go_to(self):
         # Detail (what the colours show) is a three-way switch above the map,
-        # beside the trail; Go to moves the map. The old Level menu is gone.
+        # beside the trail. The old Level menu is gone, and so is Go to (Ed, 6 Dec 2026:
+        # what is it for now?): Search, on the map, opens on every country A to Z.
         html = APP.test_client().get('/').get_data(as_text=True)
         import re
         bar = re.search(r'<div class="map-where-bar">(.*?)</nav>', html, re.S)
         self.assertIsNotNone(bar)
         self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'national', 'municipal'])
         self.assertIn('id="map-breadcrumb"', bar.group(1))
-        self.assertIn('<label for="map-place">Go to</label>', html)
+        self.assertNotIn('id="map-place"', html)
+        self.assertNotIn('<label for="map-place">', html)
+        self.assertIn('id="map-tool-search"', html)
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        self.assertIn('All countries and territories, A to Z', script)
+        self.assertNotIn('populatePlaces', script)
         self.assertIn('id="map-prompt"', html)
         self.assertNotIn('<select id="map-resolution">', html)
         self.assertNotIn('Country / territory</label>', html)
@@ -334,9 +340,11 @@ class HomeTests(unittest.TestCase):
         for js in (script, globe):
             self.assertIn("$('map-edition').textContent = year;", js)
             self.assertNotIn('spec.suffix) + (spec.calculated', js)
-        self.assertIn('return out(esc(C.unitLabel(spec))', key)
+        self.assertIn('const unitTitle = esc(unitName(spec, C));', key)
+        self.assertIn("const unitName = (spec, C) => spec?.kind === 'people' ? spec.label : C.unitLabel(spec);", script)
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
-        self.assertIn("caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0]))", save)
+        self.assertIn("caption(window.SPOTMap?.view?.saved().caption || ''", save)
+        self.assertIn("return 'Means: ' + lowerFirst(C.unitLabel(spec))", script)
 
     def test_map_sources_are_on_the_credits_page_with_only_esri_under_the_map(self):
         # Ed (6 Dec 2026): the credit lines under the maps cluttered them; move them to the
@@ -353,7 +361,8 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Web Mercator map: areas far from the equator', script)
         self.assertIn('attribution(); refit();', script)
         # it opens, and resets, on Relief with place names, as the globe opens on its relief look
-        self.assertEqual(script.count("style: 'choropleth', look: 'relief', colour: null, labels: true, water: true"), 2)
+        self.assertEqual(script.count("...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true"), 2)
+        self.assertIn("const STYLE_DEFAULTS = {style: 'choropleth',", script)
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
         self.assertIn(".map-relief,.map-attribution'", save)
         self.assertIn('municipal areas derived from GADM', save)
@@ -398,20 +407,22 @@ class HomeTests(unittest.TestCase):
         script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
         controls = script[script.index('    function styleControls() {'):script.index('    function wireLook() {')]
         self.assertIn("$('map-style-box')", controls)
-        self.assertIn('styleMarkup(s, allowed)', controls)
+        self.assertIn('renderStyle(box, s, C, {', controls)
         self.assertNotIn('map-layers-panel', controls)
         # the look stays in Layers on phones too: nothing moves it about
         self.assertNotIn("window.matchMedia('(max-width:600px)')", script)
         self.assertNotIn('layersPanel', script)
         for key in ('choropleth', 'symbols', 'composition', 'bivariate'):
-            self.assertIn(key + ': ', script[script.index('  const STYLE_PICS = {'):script.index('  function stylesAllowed(')])
-        self.assertIn('STYLE_PICS, stylesAllowed, styleMarkup,', script)
+            self.assertIn(key + ': ', script[script.index('  const STYLE_PICS = {'):script.index('  const PIE_SPLITS = [')])
+        self.assertIn('STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS,', script)
         globe = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
         side = re.search(r'<aside class="panel".*?</aside>', globe, re.S).group(0)
         self.assertIn('aria-label="Globe choices"', side)
         self.assertIn('<h2 id="map-style-heading">Map style</h2>', side)
         self.assertIn('<div id="map-style-box" class="map-style-box"></div>', side)
-        self.assertLess(side.index('<h2>What</h2>'), side.index('Map style'))
+        self.assertNotIn('<h2>What</h2>', side)
+        self.assertNotIn('id="map-place"', side)
+        self.assertLess(side.index('<h2>Regions</h2>'), side.index('Map style'))
         for gone in ('Plastic waste on the globe', 'class="intro"', 'Globe look', 'On the globe', 'o-fire', 'o-litter', 'o-water', 'map-labels-toggle', 'map-basemap-toggle', 'class="fx"'):
             self.assertNotIn(gone, side)
         self.assertNotIn('m-intro', globe)
@@ -429,15 +440,16 @@ class HomeTests(unittest.TestCase):
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         controls = explore[explore.index('    function styleControls() {'):explore.index('    function setWater(b)')]
         self.assertIn("$('map-style-box')", controls)
-        self.assertIn('M.styleMarkup(s, allowed,', controls)
+        self.assertIn('M.renderStyle(box, s, C, {', controls)
         self.assertIn('Globe look, under Layers', controls)
         self.assertNotIn('layersPanel', explore)
-        self.assertIn('populatePlaces(); wireSwitches(); syncSwitches(); syncControls();', explore)
+        self.assertIn('wireSwitches(); syncSwitches(); syncControls();', explore)
+        self.assertNotIn('populatePlaces', explore)
         self.assertIn('setPlace(null); basemap(); syncSwitches();', explore)
         for text in ('Map style, in the panel, draws the values', 'Switch on Open burning and Debris under Layers.'):
             self.assertIn(text, globe)
         css = (ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8')
-        for rule in ('.map-style-opt{', '.map-look-seg{', '.map-layer{', '.map-switch{', '.map-look-group{'):
+        for rule in ('.map-style-tile{', '.map-style-panel{', '.map-look-seg{', '.map-layer{', '.map-switch{', '.map-look-group{'):
             self.assertIn(rule, css)
 
     def test_street_look_shows_roads_over_the_colours(self):
@@ -635,7 +647,7 @@ class HomeTests(unittest.TestCase):
         # two-variable map, street base map and place names. It uses the Maps tab's own markup, code and styles.
         client = APP.test_client()
         html = client.get('/globe').get_data(as_text=True)
-        for ident in ('map-resolution', 'map-breadcrumb', 'map-status', 'map-place', 'map-grouping', 'map-output', 'map-unit',
+        for ident in ('map-resolution', 'map-breadcrumb', 'map-status', 'map-grouping', 'map-style-box',
                       'map-profile-link', 'map-tool-search', 'map-tool-layers', 'map-zoom-in', 'map-zoom-out', 'map-back', 'map-fit',
                       'map-reset', 'map-search-input', 'map-search-results', 'map-layers-panel', 'map-prompt', 'map-popup', 'map-legend',
                       'map-attribution-line', 'map-compare', 'map-compare-actions', 'map-compare-tray', 'map-compare-grid',

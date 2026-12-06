@@ -230,17 +230,6 @@ test('municipal marks grow with the square root of zoom, the same for every mark
   }
 });
 
-test('pie wedges start at 12 o\'clock, debris first, and close the circle', () => {
-  const [debris, burned] = map.pieWedges(1, 3);
-  assert.equal(debris.start, -Math.PI / 2);
-  assert.ok(Math.abs(debris.end - debris.start - Math.PI / 2) < 1e-12);
-  assert.equal(burned.start, debris.end);
-  assert.ok(Math.abs(burned.end - (debris.start + 2 * Math.PI)) < 1e-12);
-  assert.deepEqual(map.pieWedges(0, 2).map(w => w.colour), [burned.colour]);
-  assert.deepEqual(map.pieWedges(2, 0).map(w => w.colour), [debris.colour]);
-  for (const bad of [[null, 1], [1, NaN], [-1, 2], [0, 0]]) assert.equal(map.pieWedges(...bad), null);
-});
-
 test('the mark drawn last wins a pointer, with a small minimum target', () => {
   const big = {x: 100, y: 100, r: 30}, small = {x: 110, y: 100, r: 1};
   assert.equal(map.markAt([big, small], 111, 101), small);
