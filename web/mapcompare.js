@@ -59,14 +59,35 @@
   function people(v) { return finite(v) ? count(v) + ' people' : ''; }
   // An area to three figures: "285,000 km²", "48.3 km²".
   function km2(v) { return finite(v) && v > 0 ? nf(Number(v.toPrecision(3)), 3) + ' km²' : 'Unavailable'; }
-  // "Plastic emissions" → "plastic emissions"; "MSW generated" stays.
-  const lowerFirst = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
   // A municipality's card: its own shape on the left, its country small at
   // the bottom right with a dot where it is (clear of the number top left
   // and the remove button top right).
   function unitLayout(w, h) {
     const L = Math.round(Math.min(h * .62, w * .3)), left = 26, gap = 10;
     return {main: {x: left, y: 2, w: Math.max(16, w - L - gap - left), h: Math.max(16, h - 4)}, locator: {x: w - L, y: h - L, w: L, h: L}};
+  }
+  // Under circles and pies the map leaves the land plain (map.js colourOf)
+  // and draws its circles in see-through magenta (C.BRAND.magenta at .62).
+  const LAND = '#eef0ec', CIRCLE = 'rgba(184, 76, 151, 0.62)';
+  // A share as the map's popups give it, to one decimal place.
+  const share = v => nf(v * 100, 1) + '%';
+  // A pie in SVG from map.js pieWedges (angles from the top, clockwise), with
+  // white lines between the slices and round it, as the map draws its pies.
+  function pieSVG(wedges, cx, cy, r) {
+    const f = v => v.toFixed(2), pt = a => f(cx + r * Math.cos(a)) + ',' + f(cy + r * Math.sin(a)), line = r >= 4 ? 1 : .6;
+    const ring = fill => `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${fill}" stroke="#fff" stroke-width="${line}"/>`;
+    if (!wedges?.length) return '';
+    if (wedges.length === 1) return ring(wedges[0].colour);
+    return wedges.map(w => `<path d="M${f(cx)},${f(cy)}L${pt(w.start)}A${f(r)},${f(r)} 0 ${w.end - w.start > Math.PI ? 1 : 0} 1 ${pt(w.end)}Z" fill="${w.colour}" stroke="#fff" stroke-width="${line / 2}" stroke-linejoin="round"/>`).join('') + ring('none');
+  }
+  // The two-measure key's nine squares, small, with the place's square ringed:
+  // x is its third across, y its third up (null where a measure is missing,
+  // and then none is ringed).
+  function gridSwatch(x, y, palette) {
+    let out = '';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) out += `<rect x="${1 + c * 7}" y="${1 + (2 - r) * 7}" width="6" height="6" rx="1" fill="${palette[r][c]}"/>`;
+    if (x != null && y != null) out += `<rect class="cmp-bv-on" x="${x * 7 + .3}" y="${(2 - y) * 7 + .3}" width="7.4" height="7.4" rx="1.6" fill="none"/>`;
+    return `<svg class="cmp-swatch-pic cmp-bv" viewBox="0 0 22 22" aria-hidden="true">${out}</svg>`;
   }
   // US dollars in words, to three figures: "US$2.72 trillion", "US$40,800".
   function usd(v) {
@@ -256,13 +277,19 @@
       return !f || String(f).startsWith('url(') ? C.MISSING : f;
     }
     // ---------- what the cards' colours show ----------
-    // Each card's shape takes the map's colour for its value of the chosen
-    // output, whatever the map style (Ed, 6 Dec 2026), and the card says
-    // which output that is. With Collection and emissions, countries and
-    // regions take the map's two-variable colour instead. A municipality's
-    // value comes from its own figures, so a neighbouring country's
-    // municipality gets its colour on the same key as the map.
-    const twoVariable = () => s.style === 'bivariate' && s.level !== 'municipal';
+    // Each card shows its place as the map does, in every map style and at
+    // every level (Ed, 6 Dec 2026: "these colours are not correctly
+    // showing"). Coloured areas and two measures fill the shape with the
+    // map's own colour for the place: a municipality's comes from its own
+    // figures on the map's key or thirds, so it matches its square on the
+    // map. Circles and pies leave the land plain, as the map does, and stand
+    // the place's circle or pie on it, the largest place in the comparison
+    // biggest. The line under the shape names what that shows and the
+    // place's values, with no other words (Ed's rule): a square of the map's
+    // colour, the circle, the pie with its slices, or for two measures the
+    // key's nine squares with the place's one ringed.
+    const M = window.SPOTMap;
+    const symbolic = () => s.style === 'symbols' || s.style === 'composition';
     function shown(p) {
       const spec = s.spec; if (!spec) return null;
       if (p.kind === 'municipality') {
@@ -271,18 +298,58 @@
       }
       return ctx.row(p.id)?.stats?.mean ?? null;
     }
+    // The place's row as the map reads it: the chosen (or Up) measure and,
+    // for two measures and pies, the Across measure or the pie's parts. A
+    // municipality's is made from its own figures the way the map makes its
+    // rows (styleExtra), so a neighbouring country's unit reads the same.
+    function rowOf(p) {
+      if (p.kind !== 'municipality') return ctx.row(p.id) || null;
+      const d = st.data.get(p.id); if (!d?.raw || !M) return null;
+      const means = new Map(M.styleExtraMetrics(s, C).map(id => [id, new Map([[p.id, d.raw[id]?.mean ?? null]])]));
+      return {id: p.id, population: d.population, stats: {mean: shown(p)}, extra: M.styleExtra(s, C, {id: p.id, population: d.population}, means)};
+    }
     function cardFill(p) {
-      if (twoVariable() && p.kind !== 'municipality') return fillOf(p);
+      if (symbolic()) return LAND;
+      if (p.kind !== 'municipality') return fillOf(p);
+      if (s.style === 'bivariate') return M?.bivariateColour(rowOf(p), s.extra) || C.MISSING;
       const v = shown(p), c = finite(v) && ctx.tint ? ctx.tint(v) : null;
       return c || C.MISSING;
     }
+    // The biggest value among the places, for the circles and pies on the cards.
+    const biggest = () => Math.max(0, ...st.picks.map(shown).filter(finite));
+    const wedgesOf = p => s.style === 'composition' && M ? M.rowWedges(rowOf(p), s) : null;
     function keyHTML(p) {
-      const swatch = `<i class="cmp-swatch" style="background:${esc(cardFill(p))}" aria-hidden="true"></i>`;
-      if (twoVariable() && p.kind !== 'municipality') return `<p class="cmp-key">${swatch}<span class="cmp-key-what">Colour: collection coverage and plastic emissions per person, ${esc(ctx.year)}, as on the map</span></p>`;
-      // The value carries its unit (t, kg/person/year); a percentage says of what.
-      const spec = s.spec; if (!spec) return '';
-      const what = lowerFirst(C.output(s.output).label) + (spec.kind === 'pct' ? ` (${spec.label})` : '');
-      return `<p class="cmp-key">${swatch}<span class="cmp-key-what">Colour: ${esc(what)}, ${esc(ctx.year)} mean</span> <b class="cmp-key-value">${esc(C.withUnit(shown(p), spec))}</b></p>`;
+      const spec = s.spec; if (!spec || !M) return '';
+      const row = rowOf(p), measures = M.styleMeasures(s, C);
+      // Figures as the card's rows give them: shares to one decimal, tonnes in words.
+      const figure = (v, sp) => !finite(v) ? 'Unavailable' : sp?.kind === 'pct' ? nf(v, 1) + '%' : sp?.kind === 'mass' ? mass(v)
+        : sp?.kind === 'rate' ? nf(v, Math.abs(v) >= 10 ? 1 : 2) + ' ' + sp.suffix : C.withUnit(v, sp);
+      const item = (name, v, sp) => `<span class="cmp-key-item">${esc(name)} <b class="cmp-key-value">${esc(figure(v, sp))}</b></span>`;
+      let swatch, text;
+      if (s.style === 'bivariate') {
+        const [x, y] = measures;
+        swatch = gridSwatch(M.classIndex(row?.extra?.x, s.extra?.xBounds || [null, null]), M.classIndex(row?.stats?.mean, s.extra?.yBounds || [null, null]), M.BIVARIATE);
+        text = (x ? item(x.name, row?.extra?.x, x.spec) : '') + (y ? item(y.name, shown(p), y.spec) : '');
+      } else if (s.style === 'composition') {
+        const wedges = wedgesOf(p), parts = measures.slice(1);
+        swatch = `<svg class="cmp-swatch-pic" viewBox="0 0 14 14" aria-hidden="true">${wedges ? pieSVG(wedges, 7, 7, 6.5) : `<circle cx="7" cy="7" r="6.5" fill="${C.MISSING}"/>`}</svg>`;
+        text = item(measures[0]?.name || '', shown(p), spec) + (wedges ? `<span class="cmp-parts">${wedges.map(w => `<span><i style="background:${esc(w.colour)}"></i>${esc(parts[w.index]?.name || '')} <b>${esc(share(w.share))}</b></span>`).join('')}</span>` : '');
+      } else {
+        swatch = `<i class="cmp-swatch${s.style === 'symbols' ? ' is-circle' : ''}" style="background:${esc(s.style === 'symbols' ? CIRCLE : cardFill(p))}" aria-hidden="true"></i>`;
+        text = item(measures[0]?.name || C.output(s.output).label, shown(p), spec);
+      }
+      return `<p class="cmp-key">${swatch}<span class="cmp-key-text">${text}</span></p>`;
+    }
+    // A circle or pie on a card's shape: at the place's label point (a
+    // municipality's own shape: its middle), the largest place in the
+    // comparison reaching `R`, the others by area, as on the map.
+    function markHTML(p, at, R) {
+      const v = shown(p), max = biggest();
+      if (!at || !finite(v) || !(v > 0) || !(max > 0)) return '';
+      const r = Math.max(3.5, R * Math.sqrt(v / max)), [x, y] = at;
+      if (s.style === 'symbols') return `<circle class="cmp-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${CIRCLE}" stroke="#fff" stroke-width="1"/>`;
+      const wedges = wedgesOf(p);
+      return `<g class="cmp-mark">${wedges ? pieSVG(wedges, x, y, r) : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${C.MISSING}"/>`}</g>`;
     }
 
     // ---------- on the map ----------
@@ -485,12 +552,13 @@
       const share = p.kind === 'group' && finite(place?.gdp) ? place.gdp_people : null;
       return {items: out, share, note: finite(share) && share < .995 ? `GDP of places with ${Math.floor(share * 100)}% of its people` : ''};
     }
+    // Where the GDP is from is on the Credits page and in saved files'
+    // captions, not on the cards (Ed, 6 Dec 2026); a card says only when its
+    // GDP leaves some of its people out.
     function factsHTML(p) {
       const c = context(p);
-      // Where the GDP is from sits on each card, as there is no line above them.
-      const note = [c.note, 'GDP from the World Bank, in current US$'].filter(Boolean).join('. ') + '.';
       return `<dl class="cmp-facts">${c.items.map(f => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.text)}</dd></div>`).join('')}</dl>` +
-        `<p class="cmp-facts-note">${esc(note)}</p>`;
+        (c.note ? `<p class="cmp-facts-note">${esc(c.note)}.</p>` : '');
     }
     function cardHTML(p, i, max) {
       const d = st.data.get(p.id) || {values: {}};
@@ -598,6 +666,12 @@
         }
         const dot = sil.dot && sil.P(sil.dot);
         if (dot && dot.every(finite)) parts.push(`<circle class="cmp-dot" cx="${dot[0].toFixed(1)}" cy="${dot[1].toFixed(1)}" r="${sil.small ? 3.5 : 5}"/>`);
+        // Under circles and pies, the place's circle or pie stands on it.
+        if (symbolic()) {
+          const b = unit ? unitLayout(w, h).main : null, anchor = b ? null : anchorOf(p), q = anchor && sil.P(anchor);
+          const at = b ? [b.x + b.w / 2, b.y + b.h / 2] : q && q.every(finite) ? q : null;
+          parts.push(markHTML(p, at, b ? Math.min(b.w, b.h) * .4 : Math.min(h * .34, w * .2)));
+        }
         svg.innerHTML = unit + parts.join('');
       });
     }
@@ -819,7 +893,7 @@
     return instance;
   }
 
-  const api = {create, columns, mass, formatStat, people, count, usd, km2, unitLayout, parseList, mainland, focus, regionView, isles, thinPath, STATS, MAX, active: null};
+  const api = {create, columns, mass, formatStat, people, count, usd, km2, unitLayout, parseList, mainland, focus, regionView, isles, thinPath, pieSVG, gridSwatch, LAND, CIRCLE, STATS, MAX, active: null};
   if (typeof window !== 'undefined') window.SPOTMapCompare = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

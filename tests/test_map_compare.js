@@ -137,3 +137,41 @@ test('a municipality card gives its area and keeps its shape clear of the number
     assert.ok(main.w >= 16 && main.h >= 16);
   }
 });
+
+// Ed (6 Dec 2026): "these colours are not correctly showing" on the cards with two measures. Every card shows its
+// place as the map does: the map's colour, or for circles and pies the plain land with the place's circle or pie.
+test('a card pie is the map pie: slices from the top, clockwise, white between them and round it', () => {
+  const map = require(path.join(root, 'web/map.js'));
+  const wedges = map.pieWedges([1, 3], ['#698DBF', '#F8941C']);
+  const svg = compare.pieSVG(wedges, 10, 10, 8);
+  // a quarter debris from the top to 3 o'clock, then three quarters open burned back to the top
+  assert.match(svg, /<path d="M10.00,10.00L10.00,2.00A8.00,8.00 0 0 1 18.00,10.00Z" fill="#698DBF"/);
+  assert.match(svg, /<path d="M10.00,10.00L18.00,10.00A8.00,8.00 0 1 1 10.00,2.00Z" fill="#F8941C"/);
+  assert.match(svg, /<circle [^>]*fill="none" stroke="#fff"/);
+  // one part only is one round slice; no parts, nothing
+  assert.match(compare.pieSVG(map.pieWedges([5, 0], ['#698DBF', '#F8941C']), 7, 7, 6.5), /^<circle [^>]*fill="#698DBF"/);
+  assert.equal(compare.pieSVG(null, 7, 7, 6.5), '');
+  // circles and pies stand on the map's plain land, circles in its see-through magenta
+  const catalog = fs.readFileSync(path.join(root, 'web/catalog.js'), 'utf8');
+  assert.match(catalog, /magenta: '#B84C97'/);
+  assert.equal(compare.CIRCLE, 'rgba(184, 76, 151, 0.62)');
+  assert.match(fs.readFileSync(path.join(root, 'web/map.js'), 'utf8'), new RegExp(`return '${compare.LAND}';`));
+});
+
+test('a two-measure card shows the key\'s nine squares with its own square ringed', () => {
+  const map = require(path.join(root, 'web/map.js'));
+  const svg = compare.gridSwatch(0, 1, map.BIVARIATE);
+  for (const row of map.BIVARIATE) for (const colour of row) assert.ok(svg.includes(`fill="${colour}"`), colour);
+  // low across, middle up: the left square of the middle row
+  assert.match(svg, /<rect class="cmp-bv-on" x="0.3" y="7.3"/);
+  assert.doesNotMatch(compare.gridSwatch(null, 2, map.BIVARIATE), /cmp-bv-on/);
+});
+
+test('cards carry no explanatory words: no "Colour:" caption, no fixed measure names, no GDP source', () => {
+  const source = fs.readFileSync(path.join(root, 'web/mapcompare.js'), 'utf8');
+  for (const text of ['Colour: ', 'as on the map</span>', 'collection coverage and plastic emissions per person', "'GDP from the World Bank"]) assert.ok(!source.includes(text), text);
+  // the saved picture's caption still names the GDP source
+  assert.match(source, /World Bank, World Development Indicators, current US\$/);
+  // card lakes are the map's sea colour
+  assert.match(fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8'), /\.cmp-sil \.cmp-lake\{fill:var\(--sea\)/);
+});
