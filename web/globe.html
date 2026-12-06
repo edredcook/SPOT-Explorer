@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex">
 <meta name="description" content="Plastic emitted in 2020 on a globe you can turn and zoom: fires where plastic is open burned, litter where debris is emitted, and municipalities, lakes and rivers.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
-<link rel="stylesheet" href="/static/globe-maps.css">
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/site.css">
 <link rel="stylesheet" href="/static/globe.css">
 <script src="/static/vendor/three-0.128.0.min.js" defer></script>
 <script src="/static/vendor/d3.v7.9.0.min.js" defer></script>
@@ -33,177 +34,246 @@
 <link rel="preload" href="/static/assets/globe/looks/relief.jpg" as="image">
 <link rel="preload" href="/static/assets/globe/looks/sea.jpg" as="image">
 </head>
-<body>
-<header class="mast gut">
-  <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
-  <nav class="tabs" aria-label="Views">
-    <a href="/#maps">Maps</a>
-    <a href="/globe" aria-current="page">Globe</a>
-    <a href="/#country">Country profile</a>
-    <a href="/#compare">Compare</a>
-    <a href="/#relationships">Relationships</a>
-    <a href="/#data">Data</a>
-    <a href="/methods">How it works</a>
+<body class="globe-page">
+<a class="skip-link" href="#app-main">Skip to content</a>
+<header class="app-header">
+  <a href="/" class="app-brand" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
+  <div class="app-navrow">
+  <nav class="app-tabs" aria-label="Views">
+    <a class="app-tablink" href="/#maps">Maps</a>
+    <a class="app-tablink" href="/globe" aria-current="page">Globe</a>
+    <a class="app-tablink" href="/#country">Country profile</a>
+    <a class="app-tablink" href="/#compare">Compare</a>
+    <a class="app-tablink" href="/#relationships">Relationships</a>
+    <a class="app-tablink" href="/#data">Data</a>
+    <a class="app-tablink" href="/methods">How it works</a>
   </nav>
-  <a class="trial-link" href="/home-globe" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>
-  <div class="ident"><a href="/credits#cite">Cite</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
+  </div>
+  <div class="app-identity">
+    <button type="button" data-open-cite>Cite</button>
+    <button type="button" data-open-methods>Methods</button>
+    <a href="/credits">Credits</a>
+    <a href="/account" id="account-link" class="account-link">Account</a>
+  </div>
+  <a href="/home-globe" class="trial-link" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>
 </header>
 
-<main>
-<section class="atlas map-main" id="atlas" aria-label="Globe of plastic emissions">
-  <div class="gx-head" id="gx-head">
-    <div class="gx-title">
-      <h1 id="map-chart-title">Plastic emissions</h1>
-      <div class="cmp-head">
-        <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
-          <span>Compare places</span><span class="cmp-new" hidden>New</span>
+<main id="app-main" class="app-main">
+<section class="app-tab-panel" aria-label="Globe">
+  <div class="analysis-card map-workspace">
+    <aside class="analysis-controls map-controls" id="panel" aria-label="Globe choices">
+      <section id="map-grouping-control" class="control-group" hidden>
+        <h2 class="control-heading">Regions</h2>
+        <div class="control">
+          <label for="map-grouping">Grouping</label>
+          <select id="map-grouping">
+            <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
+            <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
+          </select>
+        </div>
+      </section>
+      <section class="control-group">
+        <h2 class="control-heading" id="map-style-heading">Map style</h2>
+        <div id="map-style-box" class="map-style-box"></div>
+      </section>
+      <button id="map-profile-link" type="button" class="secondary-button" hidden>Country profile</button>
+      <div class="control-foot">
+        <button type="button" data-open-methods data-methods-section="definitions" class="definitions-button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg>
+          Definitions and methods
         </button>
-        <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
       </div>
-    </div>
-    <div class="map-where-bar">
-      <div id="map-resolution" class="map-detail" role="group" aria-label="Detail" data-value="national">
-        <button type="button" data-level="regional" aria-pressed="false">Regions</button>
-        <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
-        <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+    </aside>
+
+    <div class="analysis-view map-main" id="atlas">
+      <div class="plot-heading">
+        <h1 id="map-chart-title">Plastic emissions</h1>
+        <div class="cmp-head">
+          <button id="map-compare" type="button" class="map-compare-open" aria-pressed="false" aria-controls="map-compare-tray">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+            <span>Compare places</span><span class="cmp-new" hidden>New</span>
+          </button>
+          <span id="map-compare-actions" class="cmp-head-actions" hidden></span>
+        </div>
       </div>
-      <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
-      <button id="map-reset-all" type="button" class="map-reset-all" title="Reset all choices: the whole world, plastic emissions, by country"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 13.2A7.5 7.5 0 1 0 6.8 6.6L4.5 8.9"/><path d="M4.5 4.4v4.5H9"/></svg>Reset globe</button>
-    </div>
-    <div id="map-status" class="map-status" role="status" aria-live="polite"></div>
-  </div>
-  <div class="gstage" id="gstage">
-    <canvas id="globe-cv" tabindex="0" aria-label="Turning globe of SPOT's 2020 results, coloured like the Maps tab. Click a place to go to it and open its card; use Search to find a place by name. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
-    <canvas class="gx-marks" id="gx-marks" aria-hidden="true"></canvas>
-    <div class="glabels" id="glabels"></div>
-    <div class="map-tools" role="toolbar" aria-label="Globe tools" aria-orientation="vertical">
-      <button id="map-tool-search" type="button" class="map-tool" aria-label="Search places" aria-expanded="false" aria-controls="map-search-panel" title="Search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
-      </button>
-      <button id="map-tool-layers" type="button" class="map-tool" aria-label="Globe look and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/><path d="M3.5 16.5L12 21l8.5-4.5"/></svg>
-      </button>
-      <span class="map-tool-gap" aria-hidden="true"></span>
-      <button id="map-zoom-in" type="button" class="map-tool" aria-label="Zoom in" title="Zoom in">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
-      <button id="map-zoom-out" type="button" class="map-tool" aria-label="Zoom out" title="Zoom out">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
-      </button>
-      <span class="map-tool-gap" aria-hidden="true"></span>
-      <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
-      </button>
-      <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
-      </button>
-      <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
-      </button>
-    </div>
-    <div id="map-search-panel" class="map-popover map-search-panel" role="dialog" aria-label="Search places" hidden>
-      <label for="map-search-input">Find a country, region or municipality</label>
-      <input id="map-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="For example Kenya, Lagos or Eastern Asia">
-      <ul id="map-search-results" class="map-search-results"></ul>
-    </div>
-    <div id="map-layers-panel" class="map-popover map-layers-panel gx-layers" role="dialog" aria-label="Globe look and layers" hidden>
-      <div class="map-look-controls">
-        <section class="map-look-group">
-          <h2 class="map-look-heading">Globe look</h2>
-          <div class="map-look-seg" data-k="look" role="group" aria-label="Globe look"><button type="button" data-v="painted">Painted</button><button type="button" data-v="relief">Relief</button><button type="button" data-v="satellite">Satellite</button><button type="button" data-v="night">Night</button></div>
-        </section>
-        <section class="map-look-group">
-          <h2 class="map-look-heading">On the globe</h2>
-          <label class="map-layer" style="--c:#E4572E"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3c1.7 5.2 8 8.4 8 15.3A8 8 0 0 1 7 18.3c0-3.4 1.8-5.8 3.7-7.6.2 2.5 1.4 3.9 2.8 4.5C13 11.4 13.9 7.2 15 3Z" fill="#F8941C"/><path d="M15 14.4c1 2.3 4.1 3.7 4.1 6.9a4.1 4.1 0 0 1-8.2 0c0-1.8 1-3 2-3.9.3 1.1.9 1.8 1.6 2.1-.2-2 .1-3.6.5-5.1Z" fill="#F3CE2F"/></svg><span class="map-layer-name">Open burning<small id="fire-note">One small fire for every 75,000 t burned</small></span><input type="checkbox" role="switch" id="o-fire"><span class="map-switch" aria-hidden="true"></span></label>
-          <label class="map-layer" style="--c:#698DBF"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M12 4h6v3.4l2.3 3.4V25a2.3 2.3 0 0 1-2.3 2.3h-6A2.3 2.3 0 0 1 9.7 25V10.8L12 7.4Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.3"/><rect x="11.4" y="2.4" width="7.2" height="3" rx="1" fill="#3f6bb5"/><rect x="9.9" y="15" width="10.2" height="4.6" fill="#fff"/></svg><span class="map-layer-name">Debris<small>Litter turning up on land and spilling into the sea</small></span><input type="checkbox" role="switch" id="o-litter"><span class="map-switch" aria-hidden="true"></span></label>
-          <label class="map-layer"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><circle cx="8.5" cy="20" r="3.2" fill="#fff" stroke="#14263b" stroke-width="2"/><path d="M14 9h12M14 14h8" stroke="#14263b" stroke-width="2.4" stroke-linecap="round"/><path d="M15 20h7" stroke="#8a97a6" stroke-width="2.4" stroke-linecap="round"/></svg><span class="map-layer-name">Place names<small>Countries, cities and municipalities</small></span><input type="checkbox" role="switch" id="map-labels-toggle" checked><span class="map-switch" aria-hidden="true"></span></label>
-          <label class="map-layer" style="--c:#4f9bd9"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 22c3-1 4-4 7-4s4 3 7 3 4-2 6-3" fill="none" stroke="#8fc6ee" stroke-width="2.4" stroke-linecap="round"/><path d="M9 6c4 0 8 2 9 5 1 4-3 5-6 4S6 12 6 9c0-2 1-3 3-3Z" fill="#3c7fc0" stroke="#8fc6ee" stroke-width="1.3"/></svg><span class="map-layer-name">Lakes and rivers<small>Natural Earth; more appear as you zoom in</small></span><input type="checkbox" role="switch" id="o-water" checked><span class="map-switch" aria-hidden="true"></span></label>
-          <label class="map-layer" style="--c:#a7b4c2"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><rect x="4" y="5" width="22" height="20" rx="3" fill="#dcdcd8"/><path d="M4 19 26 9M11 5l6 20" stroke="#fff" stroke-width="2.6"/></svg><span class="map-layer-name">Street map<small>Esri’s roads over the colours, more as you zoom in</small></span><input type="checkbox" role="switch" id="map-basemap-toggle"><span class="map-switch" aria-hidden="true"></span></label>
-          <details class="fx">
-            <summary>Fire, smoke and litter style</summary>
-            <div class="fx-in">
-              <label for="o-fstyle"><span>Fire</span><select id="o-fstyle"></select></label>
-              <label class="rng" for="o-fi"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">&times;1</output></label>
-              <label for="o-smoke"><span>Smoke</span><select id="o-smoke"></select></label>
-              <label class="rng" for="o-li"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">&times;1</output></label>
-              <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Motion</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
-            </div>
-          </details>
-        </section>
+      <div class="map-where-bar">
+        <div id="map-resolution" class="map-detail" role="group" aria-label="Detail" data-value="national">
+          <button type="button" data-level="regional" aria-pressed="false">Regions</button>
+          <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
+          <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
+        </div>
+        <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+        <button id="map-reset-all" type="button" class="map-reset-all" title="Reset all choices: the whole world, plastic emissions, by country"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 13.2A7.5 7.5 0 1 0 6.8 6.6L4.5 8.9"/><path d="M4.5 4.4v4.5H9"/></svg>Reset globe</button>
       </div>
-    </div>
-    <p id="map-prompt" class="map-prompt" hidden></p>
-    <div class="tip" id="tip" hidden></div>
-    <p class="stage-msg" id="globe-msg">Loading the globe…</p>
-  </div>
-  <aside class="panel" id="panel" aria-label="Globe choices">
-    <div id="map-grouping-control" class="grp gx-ctl" hidden>
-      <h2>Regions</h2>
-      <label for="map-grouping">Grouping</label>
-      <select id="map-grouping">
-        <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
-        <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
-      </select>
-    </div>
-    <div class="grp gx-ctl gx-style">
-      <h2 id="map-style-heading">Map style</h2>
-      <div id="map-style-box" class="map-style-box"></div>
-      <button id="map-profile-link" type="button" class="gx-profile" hidden>Country profile</button>
-    </div>
-  </aside>
-  <p class="facing" id="facing" aria-live="polite"></p>
-  <div class="gtool">
-    <div class="btns">
-      <span class="zoomv" id="zoomv">1.0x</span>
-      <button type="button" class="ghost" id="g-pause">Pause</button>
-    </div>
-  </div>
-  <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
-  <div id="map-popup" class="map-popup" hidden></div>
-  <div class="gx-key" id="gx-key">
-    <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
-    <div id="map-legend" class="map-legend"></div>
-    <p id="map-attribution-line" class="map-attribution"></p>
-    <p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>
-  </div>
-  <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
-    <div class="cmp-grid-head">
-      <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2></div>
-      <div class="cmp-grid-actions">
-        <button type="button" class="button" data-cmp-back>← Back to the globe</button>
-        <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+      <div id="map-status" class="map-status" role="status" aria-live="polite"></div>
+      <div class="map-stage globe-frame" id="globe-frame">
+        <div class="gstage" id="gstage">
+        <canvas id="globe-cv" tabindex="0" aria-label="Turning globe of SPOT's 2020 results, coloured like the Maps tab. Click a place to go to it and open its card; use Search to find a place by name. Drag or use the arrow keys to turn it, scroll or press plus and minus to zoom."></canvas>
+          <canvas class="gx-marks" id="gx-marks" aria-hidden="true"></canvas>
+          <div class="glabels" id="glabels"></div>
+          <div class="tip" id="tip" hidden></div>
+          <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
+          <p class="stage-msg" id="globe-msg">Loading the globe…</p>
+        </div>
+      <div class="map-tools" role="toolbar" aria-label="Globe tools" aria-orientation="vertical">
+        <button id="map-tool-search" type="button" class="map-tool" aria-label="Search places" aria-expanded="false" aria-controls="map-search-panel" title="Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+        </button>
+        <button id="map-tool-layers" type="button" class="map-tool" aria-label="Globe look and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/><path d="M3.5 16.5L12 21l8.5-4.5"/></svg>
+        </button>
+        <span class="map-tool-gap" aria-hidden="true"></span>
+        <button id="map-zoom-in" type="button" class="map-tool" aria-label="Zoom in" title="Zoom in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="map-zoom-out" type="button" class="map-tool" aria-label="Zoom out" title="Zoom out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <span class="map-tool-gap" aria-hidden="true"></span>
+        <button id="map-back" type="button" class="map-tool" aria-label="Back to the previous view" title="Back" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>
+        </button>
+        <button id="map-fit" type="button" class="map-tool" aria-label="Zoom to the selected place" title="Zoom to the selected place">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        </button>
+        <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
+        </button>
+        <span class="map-tool-gap" aria-hidden="true"></span>
+        <button id="g-pause" type="button" class="map-tool gx-pause" aria-pressed="false" aria-label="Pause the globe" title="Pause">
+          <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+          <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+        </button>
       </div>
+      <div id="map-search-panel" class="map-popover map-search-panel" role="dialog" aria-label="Search places" hidden>
+        <label for="map-search-input">Find a country, region or municipality</label>
+        <input id="map-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="For example Kenya, Lagos or Eastern Asia">
+        <ul id="map-search-results" class="map-search-results"></ul>
+      </div>
+      <div id="map-layers-panel" class="map-popover map-layers-panel gx-layers" role="dialog" aria-label="Globe look and layers" hidden>
+        <div class="map-look-controls">
+          <section class="map-look-group">
+            <h2 class="map-look-heading">Globe look</h2>
+            <div class="map-look-seg" data-k="look" role="group" aria-label="Globe look"><button type="button" data-v="painted">Painted</button><button type="button" data-v="relief">Relief</button><button type="button" data-v="satellite">Satellite</button><button type="button" data-v="night">Night</button></div>
+          </section>
+          <section class="map-look-group">
+            <h2 class="map-look-heading">On the globe</h2>
+            <label class="map-layer" style="--c:#E4572E"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3c1.7 5.2 8 8.4 8 15.3A8 8 0 0 1 7 18.3c0-3.4 1.8-5.8 3.7-7.6.2 2.5 1.4 3.9 2.8 4.5C13 11.4 13.9 7.2 15 3Z" fill="#F8941C"/><path d="M15 14.4c1 2.3 4.1 3.7 4.1 6.9a4.1 4.1 0 0 1-8.2 0c0-1.8 1-3 2-3.9.3 1.1.9 1.8 1.6 2.1-.2-2 .1-3.6.5-5.1Z" fill="#F3CE2F"/></svg><span class="map-layer-name">Open burning<small id="fire-note">One small fire for every 75,000 t burned</small></span><input type="checkbox" role="switch" id="o-fire"><span class="map-switch" aria-hidden="true"></span></label>
+            <label class="map-layer" style="--c:#698DBF"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M12 4h6v3.4l2.3 3.4V25a2.3 2.3 0 0 1-2.3 2.3h-6A2.3 2.3 0 0 1 9.7 25V10.8L12 7.4Z" fill="#b9dcf0" stroke="#fff" stroke-width="1.3"/><rect x="11.4" y="2.4" width="7.2" height="3" rx="1" fill="#3f6bb5"/><rect x="9.9" y="15" width="10.2" height="4.6" fill="#fff"/></svg><span class="map-layer-name">Debris<small>Litter turning up on land and spilling into the sea</small></span><input type="checkbox" role="switch" id="o-litter"><span class="map-switch" aria-hidden="true"></span></label>
+            <label class="map-layer"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><circle cx="8.5" cy="20" r="3.2" fill="#fff" stroke="#14263b" stroke-width="2"/><path d="M14 9h12M14 14h8" stroke="#14263b" stroke-width="2.4" stroke-linecap="round"/><path d="M15 20h7" stroke="#8a97a6" stroke-width="2.4" stroke-linecap="round"/></svg><span class="map-layer-name">Place names<small>Countries, cities and municipalities</small></span><input type="checkbox" role="switch" id="map-labels-toggle" checked><span class="map-switch" aria-hidden="true"></span></label>
+            <label class="map-layer" style="--c:#4f9bd9"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><path d="M5 22c3-1 4-4 7-4s4 3 7 3 4-2 6-3" fill="none" stroke="#8fc6ee" stroke-width="2.4" stroke-linecap="round"/><path d="M9 6c4 0 8 2 9 5 1 4-3 5-6 4S6 12 6 9c0-2 1-3 3-3Z" fill="#3c7fc0" stroke="#8fc6ee" stroke-width="1.3"/></svg><span class="map-layer-name">Lakes and rivers<small>Natural Earth; more appear as you zoom in</small></span><input type="checkbox" role="switch" id="o-water" checked><span class="map-switch" aria-hidden="true"></span></label>
+            <label class="map-layer" style="--c:#a7b4c2"><svg class="map-layer-ic" viewBox="0 0 30 30" aria-hidden="true"><rect x="4" y="5" width="22" height="20" rx="3" fill="#dcdcd8"/><path d="M4 19 26 9M11 5l6 20" stroke="#fff" stroke-width="2.6"/></svg><span class="map-layer-name">Street map<small>Esri’s roads over the colours, more as you zoom in</small></span><input type="checkbox" role="switch" id="map-basemap-toggle"><span class="map-switch" aria-hidden="true"></span></label>
+            <details class="fx">
+              <summary>Fire, smoke and litter style</summary>
+              <div class="fx-in">
+                <label for="o-fstyle"><span>Fire</span><select id="o-fstyle"></select></label>
+                <label class="rng" for="o-fi"><span>Fire intensity</span><input type="range" id="o-fi" min="0" max="100" step="1" value="50"><output id="o-fi-v" for="o-fi">&times;1</output></label>
+                <label for="o-smoke"><span>Smoke</span><select id="o-smoke"></select></label>
+                <label class="rng" for="o-li"><span>Litter intensity</span><input type="range" id="o-li" min="0" max="100" step="1" value="50"><output id="o-li-v" for="o-li">&times;1</output></label>
+                <div class="seg" data-k="amount" role="group" aria-label="Amount of motion"><span>Motion</span><button type="button" data-v="calm">Calm</button><button type="button" data-v="lively">Lively</button></div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+        <p id="map-prompt" class="map-prompt" hidden></p>
+        <div id="map-popup" class="map-popup" hidden></div>
+        <div class="gx-key" id="gx-key">
+          <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
+          <div id="map-legend" class="map-legend"></div>
+          <p id="map-attribution-line" class="map-attribution"></p>
+          <p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>
+        </div>
+      </div>
+    <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
+      <div class="cmp-grid-head">
+        <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2></div>
+        <div class="cmp-grid-actions">
+          <button type="button" class="button" data-cmp-back>← Back to the globe</button>
+          <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+        </div>
+      </div>
+      <div id="map-compare-cards" class="cmp-cards"></div>
+      <div id="map-compare-save" class="cmp-grid-save"></div>
+    </section>
+      <p class="sr-only" id="map-live" aria-live="polite"></p>
     </div>
-    <div id="map-compare-cards" class="cmp-cards"></div>
-    <div id="map-compare-save" class="cmp-grid-save"></div>
-  </section>
-  <p class="sr-only" id="map-live" aria-live="polite"></p>
+  </div>
 </section>
 </main>
-
-<section class="notes gut" aria-label="About this page">
-  <div class="notes-in">
-    <div>
-      <h2>About the globe</h2>
-      <ul>
-        <li><b>Like the Maps tab.</b> Map style, in the panel, draws the values as coloured areas, circles, pies or two measures, each with its own choices, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Search (the magnifying glass, which opens on every country A to Z) or the trail above the globe. Layers (the stacked squares) has the globe's look and switches for fires, litter, place names, lakes and rivers and the street map. Compare places puts up to six side by side.</li>
-        <li><b>Place names.</b> Countries, cities and towns are named as on the Maps tab, with more as you zoom in, and zoomed in each country in view keeps its name.</li>
-        <li><b>Turn it and zoom in.</b> Drag or flick the globe to turn it, and zoom with a pinch, the mouse wheel or the + and &minus; buttons, from the whole earth down to a single town. North stays up, and the globe stays where you leave it until you press Whole world. Arrow keys and + and &minus; work too.</li>
-        <li><b>Fires and litter.</b> Switch on Open burning and Debris under Layers. Fires burn where plastic is open burned: one small fire for every 75,000 t (at least one for any country burning 40,000 t or more). Debris turns up as litter over each country and spills into the sea from its coast.</li>
-        <li><b>Municipalities.</b> Choose Municipalities under Detail, then click a country: its municipalities appear with their borders, coloured as on the municipal maps. Click one for its figures, or find it with Search.</li>
-        <li><b>Globe looks.</b> Choose one under Layers. Relief adds shaded mountains and the sea floor; Satellite is NASA's Blue Marble; Night is NASA's Earth at Night, where city lights show where people, and their waste, are. Painted is the plain globe. The images are of the whole earth, so they soften when you zoom right in.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>Lakes and rivers</h3>
-      <p>Lakes show at every zoom. Rivers stay off the world and country views and fade in as you zoom in past about 3x, thin at first and a little bolder close up. Both are drawn over the municipal areas, since nobody lives on the water. Lakes and rivers come from Natural Earth.</p>
-      <h3>Drawings</h3>
-      <p>Litter is drawn by Dr Angeliki Savvantoglou of Bear Bones Science.</p>
-    </div>
-  </div>
-</section>
 <footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
+
+<!-- Cite and Methods, as on the explorer -->
+<dialog id="cite-dialog" class="app-dialog cite-dialog" aria-labelledby="cite-dialog-title">
+  <div class="dialog-top">
+    <h2 id="cite-dialog-title">Cite this release</h2>
+    <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+  </div>
+  <div class="dialog-content"><div class="cite-box" data-cite-box></div></div>
+</dialog>
+
+<dialog id="methods-dialog" class="app-dialog methods-dialog" aria-labelledby="methods-title">
+  <div class="dialog-top">
+    <h2 id="methods-title">Methods and definitions</h2>
+    <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+  </div>
+  <div class="dialog-content methods-content">
+    <p class="dialog-lead">These are the published results of SPOT’s material flow and emissions inventory model for 2020, for municipalities, countries and territories, and regions.</p>
+    <p><a href="/methods">How SPOT works: the method in five steps, animated</a></p>
+    <div class="method-note">
+      <b>Source release</b><span class="release-version">V1.4.1-G-0426</span>
+      <b>Modelled year</b><span>2020</span>
+      <b>Monte Carlo iterations</b><span>2,000</span>
+    </div>
+    <h3 id="definitions">Definitions</h3>
+    <dl class="definitions">
+      <dt>MSW</dt><dd>Municipal solid waste: waste from households and similar waste from businesses and institutions.</dd>
+      <dt>Plastic emissions</dt><dd>Plastic that leaves the managed waste system: plastic released as debris to land and water, plus plastic that is open burned. Both are plastic masses.</dd>
+      <dt>Plastic released as debris</dt><dd>Unburned plastic released to land and water from litter, uncollected waste, the collection system, uncontrolled disposal and recycling rejects.</dd>
+      <dt>Open burned plastic</dt><dd>Plastic burned in the open, for example on uncontrolled dumpsites or by households with no collection.</dd>
+      <dt>Collection coverage</dt><dd>MSW collected as a percentage of MSW generated, excluding uncollected litter.</dd>
+      <dt>Controlled disposal</dt><dd>Disposal at sites that are operated and controlled, as a share of all MSW generated or of all MSW disposed.</dd>
+      <dt>Uncontrolled disposal</dt><dd>Disposal at dumpsites and other sites without controls, where waste is retained, open burned or released as debris.</dd>
+      <dt>Collected for recycling</dt><dd>MSW collected for recycling by the formal or informal sector. The release follows waste to collection for recycling, not to recycled material.</dd>
+      <dt>SDG 11.6.1</dt><dd>MSW collected and managed in controlled facilities, as a percentage of MSW generated.</dd>
+      <dt>Mismanaged MSW</dt><dd>Uncollected waste, waste emitted during collection and uncontrolled disposal.</dd>
+      <dt>Per person</dt><dd>Generation rates are kilograms per person per day. Emissions per person are kilograms per person per year.</dd>
+    </dl>
+    <h3>Mean, median and uncertainty</h3>
+    <p>The mean is the average of the 2,000 modelled draws and the median is their midpoint. The 5th to 95th percentile range holds the central 90% of the draws, and the 25th to 75th percentile range the central 50%; the release calls the 25th and 75th percentiles the lower and upper quartiles. These ranges describe uncertainty under the model’s assumptions. The release gives all six statistics for every municipality, country and region, and this site’s downloads keep all six. Values the site calculates itself, described below, have the mean alone.</p>
+    <p>Charts that add flows together, such as the Sankey and the emissions by source, use means because means add up. Medians and percentiles do not add up across flows, places or regions, so a regional range is never the sum of country ranges.</p>
+    <h3>Calculated units</h3>
+    <p>Where the release has no per-person value for an output, the site divides the released mean mass by the released population and labels the result “calculated”. Calculated values have no uncertainty range.</p>
+    <h3 id="un-regions">UN regions</h3>
+    <p>UN regions, subregions and intermediate regions are the release’s own groups, which follow the UN’s M49 standard. Each puts every country in one group, its means are the sum of its countries’ means, and the groups of each kind add up to the world. The UN has intermediate regions only in Sub-Saharan Africa and in Latin America and the Caribbean; the release also has a Channel Islands group (Guernsey and Jersey) inside Northern Europe. So the map of intermediate regions shows those regions in Africa and the Americas and every other country’s subregion, with the Channel Islands inside Northern Europe, whose released values include them: each country is counted once. The Channel Islands’ own values are in Compare, Country profile and Data. Taiwan, Kosovo, Northern Cyprus, Akrotiri and Dhekelia and the Paracel Islands are not in M49, so the release groups them as “Not assigned”.</p>
+    <h3 id="release-groupings">How the release groups countries</h3>
+    <p>Regional values are the release’s own, calculated with the release’s allocation of countries, so the site shows every UN, OECD and income group as the release defines it, even where that differs from the source grouping. The known differences are below.</p>
+    <p>OECD regions follow the model regions of the OECD’s Global Plastics Outlook. OECD EU countries are the 22 EU members that belong to the OECD; Bulgaria, Croatia, Cyprus, Malta and Romania are Other EU, and the OECD’s China region includes Hong Kong, as in the OECD’s own list. In the release, Kosovo is a region of its own named Eurasia, apart from Other Eurasia, and Greenland, Bermuda and Saint Pierre and Miquelon are in Latin America. Guadeloupe, Martinique, Réunion, Saint-Martin, Saint-Barthélemy and Sint Maarten are in OECD EU countries, but French Guiana is in Latin America and Mayotte in Other Africa. Liechtenstein and Northern Cyprus are in OECD Non-EU countries, and the region the OECD calls OECD Asia (Japan and South Korea) is named OECD Pacific.</p>
+    <p>Income groups follow an older World Bank classification, closest to its July 2017 list, rather than one for 2020: for example, Nepal and Tanzania are low income and Iran is upper-middle income. Réunion is classed as low income, although it is part of France.</p>
+    <h3 id="world-bank-regions">World Bank regions</h3>
+    <p>The release has UN, OECD and income-group regions but no World Bank regions, so the site calculates these seven from the countries’ released means. It uses the World Bank’s current list, which puts Afghanistan and Pakistan in Middle East, North Africa, Afghanistan &amp; Pakistan; in 2020, the modelled year, they were in South Asia. Masses and numbers of people are the sum of the country means, which is how the release’s own regional means relate to their countries. Rates per person divide the summed mass by the summed population, again as the release does. Percentages divide one summed mean by another, for example summed plastic emissions over summed plastic waste generated. The release’s own regional percentages average each draw’s share instead, so the two methods can differ a little: for every released region of more than 100 million people they differ by about one percentage point at most.</p>
+    <p>Only means can be calculated this way. Medians, quartiles and the 5th to 95th percentile range need the model’s 2,000 draws, so World Bank regions have none, and model coefficients are left blank. Territories the World Bank does not list on their own, such as Réunion or Guernsey, join the region of their geography, as the World Bank does for similar territories; Taiwan is in East Asia &amp; Pacific, as in the World Bank’s classification file.</p>
+    <h3>Display rounding</h3>
+    <p>Masses are shown to the nearest tonne and rates and percentages to two decimal places. A small value shows as “&lt; 1” or “&lt; 0.01” rather than 0, so a known zero stays distinct. Downloads keep full precision.</p>
+    <h3>Maps</h3>
+    <p>All maps use one Web Mercator projection, so you can zoom from the world to a municipality. Areas far from the equator look larger than they are. Regional, national and municipal maps each show the release’s own values for that level; nothing is summed from the level below, except the World Bank regions described above. Each map keeps one colour key however you zoom or move, so a colour means the same value everywhere: regions and countries are coloured across all of them, on a log scale for masses and counts, and municipalities share one key built from every municipality in the world, in steps of ten for masses, rates and counts. A zero takes the lightest colour of the scale; grey marks only places with no released value.</p>
+    <p>Municipal areas are the model’s native units, which are districts or counties in some countries. The 126 areas with no modelled population have no outputs. Boundaries are for display only and are not included in downloads; the underlying GADM-derived boundaries have <a href="https://gadm.org/license.html" target="_blank" rel="noopener">their own terms</a>. Map look, under Layers (the stacked squares on the map), offers four base maps. The map opens on Relief, with place names; Plain shows the colours alone. Relief shades mountains and the sea floor over the colours, from Terrain Tiles on AWS (Mapzen; USGS, NOAA, Copernicus and other elevation data). Street is Esri Light Gray Canvas with Esri World Transportation’s roads drawn over the colours, so they show at any colour strength (sources: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community) and Satellite is Esri World Imagery (source: Esri, Vantor, Earthstar Geographics, and the GIS User Community), both powered by Esri; with either, Colour strength sets how much of the base map shows through the colours. Place names, which you can switch off under On the map, come from Natural Earth’s public-domain country label points and populated places, with municipal names from the release on municipal maps.</p>
+    <p>Lakes and rivers come from Natural Earth’s public-domain 1:50m and 1:10m lakes and rivers: the largest show on the world view and more appear as you zoom in. Switch them off under On the map.</p>
+    <h3>Relationships</h3>
+    <p>Relationships compare countries in one modelled year. They show patterns, not trends over time or causes. Income categories and UN regions are the labels supplied with the release; World Bank regions are added by the site.</p>
+    <h3>Scope</h3>
+    <p>2020 is the modelled year; the release was published in 2026. The site serves the published results and does not rerun the model. It does not simulate how plastic moves through rivers and oceans.</p>
+    <h3>Source</h3>
+    <p>Cottom, Cook and Velis (2026), SPOT MFA <span class="release-version">V1.4.1-G-0426</span>, with the method of Cottom, Cook and Velis (2024) and the release’s Lancet Countdown updates.</p>
+    <p class="method-links">
+      <a href="https://doi.org/10.5281/zenodo.22231994" target="_blank" rel="noopener">Release on Zenodo ↗</a>
+      <a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Method paper, Nature 2024 ↗</a>
+      <a href="https://github.com/SPOT-Model/SPOT-MFA" target="_blank" rel="noopener">Model source code ↗</a>
+      <a href="/api/provenance" target="_blank" rel="noopener">This site’s source manifest ↗</a>
+      <a href="/credits">Credits and sources</a>
+    </p>
+  </div>
+</dialog>
 
 <canvas id="burst" aria-hidden="true"></canvas>
 </body>

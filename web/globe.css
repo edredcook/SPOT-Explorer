@@ -1,302 +1,80 @@
-/* Globe explorer. Built from the globe-layers preview (project files) by tools/build_globe_explorer.py. */
-@font-face{font-family:Poppins;font-style:normal;font-weight:400;font-display:swap;src:url("/static/vendor/fonts/Poppins-Regular.woff2") format("woff2")}
-@font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url("/static/vendor/fonts/Poppins-SemiBold.woff2") format("woff2")}
-@font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url("/static/vendor/fonts/Poppins-Bold.woff2") format("woff2")}
-@font-face{font-family:Poppins;font-style:normal;font-weight:400;font-display:swap;src:url("/static/vendor/fonts/Poppins-Regular-LatinExt.woff2") format("woff2");unicode-range:U+0100-02AF,U+0304,U+0308,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url("/static/vendor/fonts/Poppins-SemiBold-LatinExt.woff2") format("woff2");unicode-range:U+0100-02AF,U+0304,U+0308,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url("/static/vendor/fonts/Poppins-Bold-LatinExt.woff2") format("woff2");unicode-range:U+0100-02AF,U+0304,U+0308,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-/* VOICE work tool on a research data site: a full page globe people explore, then calm notes
-   IDEA a mission-control view of the earth: SPOT's fires and litter, with waste facilities switched on like map layers
-   PICTURE the same green and blue globe in black space as the homepage, filling the page; facility pins on it
-   COLOUR space black, sea blue, land green; facility colours magenta, teal, ochre, blue, olive (validated); Crisp paper below
-   TYPE Poppins only (brand rule)
-   LAYOUT laptop: layer panel left over space, globe in the rest, card right when something is picked; phone: title, globe, tools, layers */
-:root{color-scheme:light;--orange:#F8941C;--yellow:#F3CE2F;--green:#5D9844;--lblue:#58A9DC;--blue:#698DBF;--magenta:#B84C97;--lilac:#C9B1D5;--ink:#16273a;--muted:#46566a;--line:#d0d8e1;--paper:#e9eef3;--mist:#b4c2d1;--panel:rgba(7,14,26,.94);--edge:rgba(160,190,225,.22);--blue-ink:#1f5592;--link:#9cc8f2}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-html{background:var(--paper)}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Poppins,"Segoe UI",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
-h1,h2,h3,p,ul,dl,dd,figure{margin:0}
-a{color:var(--blue-ink);text-underline-offset:3px}
-button,select{font:inherit;color:inherit;cursor:pointer}
-:focus-visible{outline:3px solid #7fb6ec;outline-offset:2px}
-.gut{padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
-/* display controls, in the layer panel */
-.rng output{min-width:3.2em;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+/* Globe page: the globe's own parts. The page itself is the Maps tab's (styles.css and site.css): the same menu, left
+   pane, title row, tools, key and Save bar, with the globe in the map frame (Ed, 6 Dec 2026). Copied to web/globe.css by
+   tools/build_globe_explorer.py: change this file, not that one. */
+
+/* the map frame: the globe on black, starry space (the stars are drawn with the globe, globe-core.js), the key along its foot */
+.globe-frame{flex:1 1 auto;min-height:300px;background:radial-gradient(ellipse 75% 85% at 50% 45%,#0b1a33 0,#040912 55%,#000 100%);border-color:#0b1626}
+.gstage{position:relative;flex:1 1 auto;min-height:240px;overflow:hidden;color:#fff}
+.gstage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.gstage canvas:active{cursor:grabbing}
+.gstage canvas:focus-visible{outline:3px solid #7fb6ec;outline-offset:-3px}
+.gstage .gx-marks{pointer-events:none}
+.glabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.glab{position:absolute;left:0;top:0;font-size:13px;font-weight:600;line-height:1;color:#fff;background:rgba(6,14,26,.72);border:1px solid rgba(255,255,255,.28);border-radius:5px;padding:4px 7px;white-space:nowrap;opacity:0;transition:opacity .4s;will-change:transform}
+.glab.sel{background:#fff;color:var(--ink);border-color:#fff}
+#atlas.has-names .glab:not(.sel){display:none}
+.stage-msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b4c2d1;font-size:15px}
+.tip{position:absolute;left:0;top:0;z-index:3;pointer-events:none;max-width:260px;background:#fff;color:var(--ink);border-radius:7px;padding:7px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.tip b{display:block;font-weight:600}
+.tip span{color:var(--muted)}
 #burst{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+
+/* Pause, at the foot of the tools column: two bars, a triangle while paused */
+.gx-pause .ic-play,.gx-pause[aria-pressed=true] .ic-pause{display:none}
+.gx-pause[aria-pressed=true] .ic-play{display:block}
+.gx-pause .ic-play path{fill:var(--ink);stroke-width:1.6}
+
+/* a place's card docks top left of the globe, as the flat map's sits over the map; the globe moves over for it
+   (globe-explore.js box()). On phones it goes under the globe, as on the Maps tab (styles.css). */
+.globe-frame>.map-popup.docked{left:10px;top:10px;max-height:calc(100% - 20px)}
+
+/* the key and its credits along the foot of the frame, on white as under the flat map */
+.gx-key{flex:none;display:flex;flex-direction:column;background:#fff;color:var(--ink)}
+.gx-key:not(:has(> :not([hidden]):not(:empty))){display:none}
+.gx-key>:first-child:not([hidden]){border-top:1px solid #b6c6d4}
+.gx-key .map-legend{border-top:0}
+.gx-key .map-attribution:empty{display:none}
+.gx-credit{margin:0;padding:0 12px 7px;font-size:11px;color:var(--muted)}
+.gx-credit a{color:inherit}
+/* a saved globe's key (save.js keyLook): a dark glass panel on Space, a pale one on white, an outline when transparent */
+.gx-key[data-look]{border-top:0}
+.gx-key[data-look] .map-legend{border:0;border-radius:0;background:transparent}
+.gx-key[data-look=dark]{background:rgba(10,22,42,.78);border:1px solid rgba(178,200,226,.3);border-radius:10px}
+.gx-key[data-look=light]{background:#f2f5f8;border:1px solid #dbe3ec;border-radius:10px}
+.gx-key[data-look=clear]{background:transparent;border:1px solid rgba(22,39,58,.25);border-radius:10px}
+
+/* Layers: the globe's look and its switches as on the Maps tab, then fire, smoke and litter settings folded */
+.gx-layers{width:330px}
+.fx{border:1px solid var(--line);border-radius:8px;margin-top:2px}
+.fx summary{cursor:pointer;padding:8px 10px;font-size:13px;font-weight:500;color:var(--ink);border-radius:8px}
+.fx summary:hover{background:#eef2f6}
+.fx-in{display:flex;flex-direction:column;gap:10px;padding:4px 10px 12px}
+.fx label{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.fx label>span{flex:1 1 auto}
+.fx select{width:140px;flex:none;min-height:34px;padding:4px 26px 4px 8px;font-size:13px}
+.fx .rng input{width:108px;flex:none;min-height:0;margin:0;padding:0;border:0;accent-color:var(--ink)}
+.fx .rng output{min-width:2.8em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 .seg{display:flex;align-items:center}
-.seg>span{margin-right:8px;color:var(--muted);white-space:nowrap}
-.seg button{border:1px solid #9fadbd;background:#fff;padding:5px 11px;font-size:13px;font-weight:500;white-space:nowrap;min-height:34px}
+.seg>span{margin-right:auto;color:var(--muted);font-size:13px}
+.seg button{border:1px solid #9fadbd;background:#fff;padding:4px 10px;font-size:12.5px;font-weight:500;min-height:32px}
 .seg button+button{margin-left:-1px}
 .seg button:first-of-type{border-radius:6px 0 0 6px}
 .seg button:last-of-type{border-radius:0 6px 6px 0}
 .seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;position:relative}
-/* masthead (Navy ink, as live) */
-.mast{position:relative;z-index:3;display:flex;align-items:center;gap:26px;min-height:56px;background:#16273a;color:#fff}
-.mast:after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;background:linear-gradient(90deg,var(--orange) 0 20%,var(--yellow) 20% 34%,var(--green) 34% 50%,var(--lblue) 50% 66%,var(--blue) 66% 80%,var(--magenta) 80% 92%,var(--lilac) 92%)}
-.brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:#fff}
-.brand img{height:24px;width:auto;display:block}
-.brand span{font-size:17px;font-weight:700}
-.tabs{display:flex;align-self:stretch}
-.tabs a,.ident a{display:flex;align-items:center;padding:0 14px;font-size:14px;font-weight:500;color:#bfcbd8;text-decoration:none}
-.tabs a:hover,.ident a:hover{color:#fff;background:#1f3550}
-.tabs a[aria-current]{color:#fff;box-shadow:inset 0 -3px 0 #fff}
-.ident{margin-left:auto;display:flex;align-self:stretch;align-items:center}
-.ident a.acct{border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:6px 10px;margin-left:8px;color:#fff}
-/* the globe page */
-.atlas{position:relative;margin-top:4px;height:clamp(560px,calc(100svh - 60px),1040px);background:radial-gradient(ellipse 70% 80% at 60% 45%,#0c1c38 0,#050b18 52%,#010206 100%);color:#fff;overflow:hidden}
-.gstage{position:absolute;inset:0}
-.gstage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
-.gstage canvas:active{cursor:grabbing}
-.glabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.glab{position:absolute;left:0;top:0;font-size:13px;font-weight:600;line-height:1;color:#fff;background:rgba(6,14,26,.72);border:1px solid rgba(255,255,255,.28);border-radius:5px;padding:4px 7px;white-space:nowrap;opacity:0;transition:opacity .4s;will-change:transform}
-.glab.sel{background:#fff;color:var(--ink);border-color:#fff}
-.stage-msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--mist);font-size:15px}
-.tip{position:absolute;left:0;top:0;z-index:3;pointer-events:none;max-width:260px;background:#fff;color:var(--ink);border-radius:7px;padding:7px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.35)}
-.tip b{display:block;font-weight:600}
-.tip span{color:var(--muted)}
-/* layer panel */
-.panel{position:absolute;z-index:2;top:16px;bottom:16px;left:max(3vw,16px,env(safe-area-inset-left,0px));width:340px;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:16px;scrollbar-width:thin}
-.grp{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--edge);padding-top:12px}
-.grp h2{font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.tag{font-size:11.5px;font-weight:600;color:#1a1300;background:var(--yellow);border-radius:4px;padding:2px 6px;white-space:nowrap}
-.tag.real{background:#cfe9d6;color:#0d3a1c}
-.lay{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 6px;margin-inline:-6px;border-radius:7px;cursor:pointer}
-.lay:hover{background:rgba(255,255,255,.06)}
-.lay .ic{width:30px;height:30px;display:block}
-.lay .nm{font-size:14px;font-weight:500;line-height:1.25}
-.lay small{display:block;font-size:12.5px;color:var(--mist);font-weight:400;margin-top:1px}
-.lay input{position:absolute;opacity:0;width:1px;height:1px}
-.sw{width:38px;height:22px;border-radius:11px;background:#3b4a5d;position:relative;transition:background .2s;flex:none}
-.sw:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
-.lay input:checked~.sw{background:var(--c,#5D9844)}
-.lay input:checked~.sw:after{transform:translateX(16px)}
-.lay input:focus-visible~.sw{outline:3px solid #7fb6ec;outline-offset:2px}
-.shade{display:flex;flex-direction:column;gap:8px;margin-top:4px}
-.panel .seg{flex-wrap:wrap}
-.panel .seg>span{color:var(--mist);font-size:14px;width:100%;margin:0 0 6px}
-.panel .seg button{background:transparent;color:#fff;border-color:#5b6d82;font-size:12.5px;min-height:32px;padding:4px 9px}
-.panel .seg button[aria-pressed=true]{background:#fff;color:var(--ink);border-color:#fff}
-.ramp{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mist)}
-.ramp .bar{display:grid;grid-template-columns:repeat(7,1fr);height:10px;border-radius:3px;overflow:hidden}
-.ramp .ticks{display:grid;grid-template-columns:repeat(7,1fr);font-variant-numeric:tabular-nums}
-.ramp .ticks span{text-align:left;transform:translateX(-50%)}
-.ramp .ticks span:first-child{transform:none}
-.mini{display:flex;gap:14px;font-size:13px}
-.mini button{border:0;background:none;color:var(--link);text-decoration:underline;padding:0;font-size:13px}
-.note{font-size:12.5px;color:var(--mist);line-height:1.45}
-.goto{display:flex;flex-direction:column;gap:6px;font-size:14px}
-.find{position:relative;display:flex;flex-direction:column;gap:6px;font-size:14px}
-.find input{background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:7px;padding:8px 10px;font-size:15px;min-height:42px;width:100%}
-.find ul{list-style:none;margin:0;padding:4px;background:#fff;color:var(--ink);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.4);position:absolute;left:0;right:0;top:100%;margin-top:4px;z-index:5;max-height:300px;overflow:auto}
-.find li button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:5px;font-size:14px;line-height:1.3;color:inherit}
-.find li button:hover,.find li button:focus-visible{background:#e8eef5}
-.find li small{display:block;color:var(--muted);font-size:12.5px}
-.mramp{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mist)}
-.goto select{background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:7px;padding:8px 10px;font-size:15px;min-height:42px}
-/* tools over the globe */
-.gtool{position:absolute;z-index:2;right:max(3vw,16px,env(safe-area-inset-right,0px));bottom:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.ghost{white-space:nowrap;min-height:40px;min-width:40px;padding:6px 14px;border:1px solid rgba(255,255,255,.7);border-radius:7px;background:rgba(1,2,6,.5);color:#fff;font-size:14px;font-weight:600}
-.ghost:hover{background:rgba(255,255,255,.14)}
-.ghost.sq{padding:0;font-size:20px;line-height:1}
-.zoomv{font-size:13px;color:var(--mist);align-self:center;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
-.art-credit{font-size:11.5px;color:var(--mist);text-align:right;max-width:520px;background:rgba(1,2,6,.62);border-radius:6px;padding:3px 8px}
-.art-credit a{color:inherit}
-.facing{position:absolute;z-index:2;left:calc(max(3vw,16px) + 360px);right:calc(max(3vw,16px) + 540px);bottom:16px;font-size:14px;color:#fff;max-width:44em}
-.facing b{font-weight:600}
-.facing .k{color:var(--mist);margin-right:6px}
-.facing a{color:var(--link);font-weight:600;margin-left:6px}
-/* card */
-.card{position:absolute;z-index:3;top:16px;right:max(3vw,16px,env(safe-area-inset-right,0px));width:320px;max-height:calc(100% - 140px);overflow:auto;background:#fff;color:var(--ink);border-radius:10px;padding:16px 16px 14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 6px 28px rgba(0,0,0,.45)}
-.card .x{position:absolute;top:8px;right:8px;width:36px;height:36px;border:0;border-radius:6px;background:transparent;font-size:22px;line-height:1;color:var(--muted)}
+
+/* the card the globe opened before it worked like the Maps tab (globe.js, if the Maps ways cannot start) */
+.card{position:absolute;z-index:7;top:10px;left:10px;width:300px;max-height:calc(100% - 20px);overflow:auto;background:#fff;color:var(--ink);border-radius:10px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
+.card .x{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:6px;background:transparent;font-size:22px;line-height:1;color:var(--muted)}
 .card .x:hover{background:#eef2f6}
-.card figure{background:#f3f6f9;border-radius:8px;padding:10px 10px 6px;display:flex;flex-direction:column;align-items:center;gap:4px}
-.card figure img{width:150px;height:auto;display:block}
-.card figcaption{font-size:11.5px;color:var(--muted);text-align:center}
-.card figcaption a{color:inherit}
-.kind{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--muted);padding-right:30px}
-.kind i{width:12px;height:12px;border-radius:50%;flex:none}
-.card h2{font-size:20px;line-height:1.2;letter-spacing:-.01em;padding-right:30px}
-.warn{font-size:13px;background:#fff6d6;border-left:3px solid #e0b100;padding:6px 9px;border-radius:0 6px 6px 0}
-.stats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:13.5px}
-.stats dt{color:var(--muted)}
-.stats dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.real{font-size:12.5px;color:var(--muted)}
+.card h2{font-size:18px;line-height:1.2;padding-right:30px}
+.card .kind{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);padding-right:30px}
+.card .kind i{width:12px;height:12px;border-radius:50%;flex:none}
+.card .stats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:13px;margin:0}
+.card .stats dt{color:var(--muted)}
+.card .stats dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.card .real{font-size:12px;color:var(--muted)}
 .card a.go{font-weight:600;font-size:14px}
-/* notes */
-.notes{border-top:2px solid var(--ink);padding-block:30px 56px}
-.notes-in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 48px;max-width:1240px}
-.notes h2{font-size:22px;line-height:1.25;margin-bottom:10px}
-.notes h3{font-size:15px;margin:16px 0 4px}
-.notes p,.notes li{font-size:15px}
-.notes ul{padding-left:20px;display:flex;flex-direction:column;gap:6px}
-@media(max-width:1380px){.facing{right:max(3vw,16px);bottom:118px}}
-@media(max-width:1180px){.tabs a,.ident a{padding:0 9px}.facing{right:max(3vw,16px);bottom:118px}}
-@media(max-width:899px){
-  .ident a:not(.acct){display:none}
-  .atlas{height:auto;display:flex;flex-direction:column;gap:12px;padding-block:18px 18px;overflow:visible}
-  .gstage{position:relative;inset:auto;order:2;height:min(100vw,66svh,620px);margin-inline:0}
-  .panel{position:static;order:4;width:auto;margin-inline:max(3vw,16px);background:transparent;border:0;padding:0;overflow:visible}
-  .gtool{position:static;order:3;align-items:stretch;padding-inline:max(3vw,16px)}
-  .btns{justify-content:flex-start}
-  .art-credit{text-align:left}
-  .facing{position:static;order:3;padding-inline:max(3vw,16px);max-width:none}
-  .card{position:fixed;top:auto;left:0;right:0;bottom:0;width:auto;max-height:58svh;border-radius:12px 12px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:9}
-  .card figure img{width:120px}
-  .notes-in{grid-template-columns:minmax(0,1fr)}
-}
-@media(max-width:520px){.seg{flex-wrap:wrap}.seg>span{width:100%;margin:0 0 4px}}
-.art-credit+.art-credit{margin-top:-4px}
-/* the site menu's link to the trial homepage (as .trial-link in styles.css) */
-.mast>.trial-link{margin-left:auto;display:flex;align-items:center;align-self:stretch;padding:0 12px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;white-space:nowrap}
-.mast>.trial-link:hover{background:#1f3550}
-.mast>.trial-link~.ident{margin-left:-14px}
-.tabs a{white-space:nowrap;flex:none}
-.trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
-.grp.look{border-top:0;padding-top:0}
-.look .seg button{flex:1 1 auto}
-.panel .seg.inline>span,.fx .seg>span{width:auto;margin:0 auto 0 0}
-.panel .seg.inline{margin-top:2px}
-.fx{border:1px solid var(--edge);border-radius:8px;margin-top:6px}
-.fx summary{cursor:pointer;padding:8px 10px;font-size:13.5px;font-weight:500;color:#dfe7f0;border-radius:8px}
-.fx summary:hover{background:rgba(255,255,255,.06)}
-.fx-in{display:flex;flex-direction:column;gap:10px;padding:4px 10px 12px}
-.fx label{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--mist)}
-.fx label>span{flex:1 1 auto}
-.fx select{width:150px;flex:none;background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:6px;padding:5px 8px;font-size:13px;min-height:34px}
-.fx .rng input{width:118px;flex:none;margin:0;accent-color:var(--lblue)}
-.fx .rng output{min-width:2.8em;text-align:right;color:#fff}
-/* narrower screens: the menu's views move to a second row, as on the rest of the site */
-@media(max-width:1200px){
-  .mast{flex-wrap:wrap;gap:0 18px}
-  .brand,.ident,.mast>.trial-link{min-height:52px}
-  .tabs{order:3;flex:1 0 100%;margin-inline:-12px;overflow-x:auto;scrollbar-width:none;border-top:1px solid rgba(255,255,255,.12)}
-  .tabs a{min-height:42px;padding:0 12px}
-}
-@media(min-width:900px) and (max-width:1200px){.atlas{height:clamp(560px,calc(100svh - 100px),1040px)}}
-@media(max-width:899px){
-  .mast>.trial-link{order:4;flex:1 0 100%;justify-content:center;min-height:40px;margin-inline:calc(-1 * max(3vw,16px));border-top:1px solid rgba(255,255,255,.12);background:#1f3550}
-  .mast>.trial-link~.ident{margin-left:auto}
-}
-/* facility cards: where a place's waste goes */
-.card .lead{font-size:14px;line-height:1.45}
-.card .flows-h{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:-4px}
-.stats.flows dt{display:flex;align-items:center;gap:7px}
-.stats.flows dt i{width:10px;height:10px;border-radius:50%;flex:none}
-.stats.flows dd small{font-weight:500;color:var(--muted);margin-left:4px;display:inline-block;min-width:4.2em;text-align:right}
-/* ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the globe (globe-maps.css has their own rules) ---------- */
-.spot-share .ss-link input{background:#f4f7fa}
-.atlas{font-size:14px;line-height:1.5}
-.atlas button:disabled{cursor:not-allowed;opacity:.45}
-.gx-marks{pointer-events:none}
-/* the panel's Maps controls */
-.gx-ctl{gap:4px}
-.gx-ctl label{font-size:13px;color:var(--mist);margin-top:4px}
-.gx-ctl select{background:#0e1b2e;color:#fff;border:1px solid #5b6d82;border-radius:7px;padding:7px 10px;font-size:14px;min-height:40px;width:100%}
-.gx-ctl select:disabled{opacity:.55}
-.gx-ctl optgroup{color:var(--ink);background:#fff}
-.gx-ctl option{color:var(--ink);background:#fff}
-.gx-field{display:flex;flex-direction:column;gap:4px}
-.gx-profile{margin-top:8px;align-self:flex-start;border:1px solid #9fb2c7;border-radius:7px;background:transparent;color:#fff;font-size:13px;font-weight:600;padding:6px 12px;min-height:36px}
-.gx-profile:hover{background:rgba(255,255,255,.1)}
-/* the heading over the globe: what is shown, Compare places, Detail, the trail and Reset globe (white, as above the flat map) */
-.gx-head{position:absolute;z-index:4;top:16px;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 60px);max-width:860px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px 9px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px}
-.gx-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
-.gx-title h1{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
-.gx-title .cmp-head{margin-left:auto}
-.gx-head .map-detail button{min-height:32px;padding:3px 11px}
-.gx-head .map-reset-all{min-height:32px}
-.gx-head .map-status{margin:-2px 0 0}
-/* the Maps tab's tools down the right of the globe, and their search and layers panels */
-.gstage .map-tools{top:16px;right:max(3vw,16px,env(safe-area-inset-right,0px));z-index:5}
-.gstage .map-popover{top:16px;right:calc(max(3vw,16px) + 56px);z-index:6;max-height:calc(100% - 140px)}
-.gstage .map-prompt{top:auto;bottom:calc(var(--key-h,90px) + 24px)}
-/* the hover popup follows the pointer; a place's card docks top left of the globe, below the heading */
-.atlas .map-popup{z-index:7}
-.atlas .map-popup.docked{left:calc(max(3vw,16px) + 352px)!important;top:var(--dock-top,122px)!important;max-height:calc(100% - var(--dock-top,122px) - var(--key-h,90px) - 26px);width:300px}
-/* the key along the bottom of the globe, with the base map credit and the places chosen to compare */
-.gx-key{position:absolute;z-index:4;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 92px);bottom:14px;max-width:860px;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.gx-key:not(:has(> :not([hidden]):not(:empty))){display:none}
-.gx-key .cmp-tray{border-top:0;border-bottom:1px solid #b6c6d4}
-.gx-key .map-legend{border-top:0}
-/* a narrow key (iPads and small laptops) puts its title above the scale, as the Maps tab does on phones */
-.gx-key{container:gxkey/inline-size}
-@container gxkey (max-width:700px){.gx-key .map-legend{display:block}.gx-key .legend-head{max-width:none;margin:-4px -2px 2px 0}}
-.gx-key .gx-credit{margin:0;max-width:none;text-align:left;background:var(--white);color:var(--muted);border-radius:0;padding:0 14px 7px;font-size:11px}
-.gx-key .map-attribution:empty{display:none}
-.gx-head,.gx-key,.atlas .map-popup,.gstage .map-popover,.gstage .map-prompt{color:var(--ink)}
-.atlas.has-names .glab:not(.sel){display:none}
-/* Pause and the zoom readout sit bottom right, beside the key; what faces you sits just above the key (the globe keeps
-   clear of it: globe-explore.js box()) */
-.gtool .btns{flex-direction:column;align-items:flex-end;gap:6px}
-.atlas.has-card .facing,.atlas.is-comparing .facing{display:none}
-.facing{bottom:calc(var(--key-h,90px) + 22px);left:calc(max(3vw,16px) + 352px);right:auto;max-width:min(780px,calc(100% - max(3vw,16px) * 2 - 452px));background:rgba(1,2,6,.62);border-radius:7px;padding:3px 10px;line-height:1.45}
-/* Compare places: the grid of cards over the globe */
-.atlas .cmp-grid{position:absolute;z-index:6;top:16px;bottom:16px;left:calc(max(3vw,16px) + 352px);right:max(3vw,16px,env(safe-area-inset-right,0px));margin:0;padding:16px 18px 18px;background:var(--paper);color:var(--ink);border-radius:10px;box-shadow:0 6px 28px rgba(0,0,0,.45);overflow:auto}
-.atlas.is-comparing .gx-head,.atlas.is-comparing .gx-key,.atlas.is-comparing .gstage .map-tools,.atlas.is-comparing .gtool,.atlas.is-comparing .map-popup{visibility:hidden}
-@media(max-width:1380px){.facing{right:auto;bottom:calc(var(--key-h,90px) + 22px)}}
-/* on a short screen (an iPad on its side) the globe needs the room: cards and the popup say what a place is */
-@media(min-width:900px) and (max-height:860px){.facing{display:none}}
-@media(max-width:1180px){.facing{right:auto;bottom:calc(var(--key-h,90px) + 22px)}}
-@media(max-width:899px){
-  .atlas{gap:10px}
-  .gx-head{position:static;margin-inline:max(3vw,16px);max-width:none;box-shadow:none}
-  .gstage .map-tools{top:8px;right:8px}
-  .gstage .map-popover{top:56px;right:8px;left:8px;max-height:calc(100% - 64px)}
-  .gx-key{position:static;order:2;margin-inline:max(3vw,16px);max-width:none;box-shadow:none}
-  .gx-head{order:0}.gstage{order:1}
-  .gtool{position:static;order:3}
-  .facing{max-width:none;background:none;border-radius:0;padding:0 max(3vw,16px)}
-  .gtool .btns{flex-direction:row;align-items:center}
-  .atlas .map-popup.docked{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;max-height:46svh;border-radius:12px 12px 0 0;z-index:9;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
-  .atlas .cmp-grid{position:static;order:2;margin-inline:max(3vw,16px);box-shadow:none}
-  .atlas.is-comparing .gstage,.atlas.is-comparing .gx-key,.atlas.is-comparing .gtool{display:none}
-  .gstage .map-prompt{bottom:12px}
-}
-/* ---------- 6 Dec 2026: laid out as the Maps tab (Ed): Map style in the panel, the globe's look and layers under Layers ---------- */
-/* the panel holds Where, What and Map style, so it is as tall as they are */
-.panel{bottom:auto;max-height:calc(100% - 32px)}
-.panel>.grp:first-child{border-top:0;padding-top:0}
-.gx-style{gap:6px}
-.gx-style .map-style-opt{color:#fff}
-.gx-style .map-style-opt:hover{background:rgba(255,255,255,.07)}
-.gx-style .map-style-opt input{accent-color:#fff}
-.gx-style .map-style-opt.is-disabled{color:#7f8ea0}
-.gx-style .map-style-opt.is-disabled:hover{background:none}
-.gx-style .map-style-size{color:var(--mist)}
-.gx-style .map-style-size input{accent-color:var(--lblue)}
-/* Layers beside the globe, on white as on the Maps tab, with the fire, smoke and litter settings folded below */
-.gx-layers{width:330px}
-.gx-layers .fx{border-color:var(--line);margin-top:2px}
-.gx-layers .fx summary{color:var(--ink)}
-.gx-layers .fx summary:hover{background:#eef2f6}
-.gx-layers .fx label{color:var(--muted)}
-.gx-layers .fx select{width:140px;background:#fff;color:var(--ink);border-color:#a9b6c4}
-.gx-layers .fx .rng input{width:108px;accent-color:var(--ink)}
-.gx-layers .fx .rng output{color:var(--ink)}
-@media(max-width:899px){.panel{max-height:none}.gx-layers{width:auto}}
-/* ---------- 6 Dec 2026: Map style tiles and each style's own choices, on the globe's dark panel ---------- */
-.panel>.grp[hidden]+.grp{border-top:0;padding-top:0}
-.gx-style .map-style-tile{margin:0;background:rgba(255,255,255,.04);border-color:#5b6d82;color:#fff;font-size:13px}
-.gx-style .map-style-tile:hover{border-color:#9fb2c7}
-.gx-style .map-style-tile.is-on{border-color:#fff;box-shadow:0 2px 0 #fff;background:rgba(255,255,255,.1)}
-.gx-style .map-style-tile:has(input:focus-visible){outline-color:var(--lblue)}
-.gx-style .map-style-panel{background:rgba(255,255,255,.04);border-color:#3b4d63}
-.gx-style .map-style-field>label{margin:0;color:#fff;font-weight:600}
-.gx-style .map-style-swap{background:transparent;color:#fff;border-color:#9fb2c7}
-.gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
-.gx-style .map-style-size{margin:0}
-.app-foot{padding-inline:max(3vw,16px)}
-/* the Save bar at the foot of the key, on the key's white */
-.gx-key .spot-bar{margin:0;padding:6px 14px 8px;background:var(--white,#fff);border-top:1px solid #e1e8ef;color:var(--ink)}
-.gx-key .spot-bar:has(+ .map-attribution:not(:empty)){padding-bottom:4px}
-/* a saved globe's key (save.js keyLook): a dark glass panel on Space, a pale one on white, an outline when transparent */
-.gx-key[data-look]{box-shadow:none}
-.gx-key[data-look] .map-legend{border:0;border-radius:0;background:transparent}
-.gx-key[data-look=dark]{background:rgba(10,22,42,.78);border:1px solid rgba(178,200,226,.3)}
-.gx-key[data-look=light]{background:#f2f5f8;border:1px solid #dbe3ec}
-.gx-key[data-look=clear]{background:transparent;border:1px solid rgba(22,39,58,.25)}
-/* the menu gained How it works (6 Dec 2026): tighten it between 1200 and 1400px so it still fits on one row */
-@media(min-width:1201px) and (max-width:1400px){.mast{gap:16px}.tabs a,.ident a{padding:0 10px}.mast>.trial-link~.ident{margin-left:-10px}}
-@media(min-width:1201px) and (max-width:1280px){.mast{gap:10px}.tabs a,.ident a{padding:0 8px}.mast>.trial-link{padding:0 8px}.mast>.trial-link~.ident{margin-left:-8px}}
+
+/* the frame fills the room the page gives the map (the flat map takes the world's shape instead) */
+@media (max-width:900px){.globe-page .map-workspace .map-main{height:78vh;min-height:480px}}
+@media (max-width:600px){.gx-layers{width:auto}.globe-frame{min-height:340px}}

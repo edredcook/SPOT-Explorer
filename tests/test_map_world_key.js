@@ -69,12 +69,14 @@ test('every municipal output has a usable world range', () => {
   }
 });
 
-test('the key labels each step of ten and says it is one key for the world', () => {
+test('the key labels each step of ten, with no line under its title', () => {
   const s = {level: 'municipal', country: 'NGA', nearCount: 4, style: 'choropleth', spec: spec('plas_em', 'mass'), municipal: {country: {name: 'Nigeria'}}};
   s.scale = map.worldScale(world('plas_em'), s.spec);
   const parts = map.legendParts(s, C, ramp);
-  assert.match(parts.sub, /one key for municipalities worldwide, each step 10 times the last/);
-  assert.doesNotMatch(parts.sub, /scaled to Nigeria|log scale/);
+  // Ed, 6 Dec 2026: no explanatory text in the key (it said "Mean · one key for municipalities worldwide, ..." or
+  // "colours scaled to all countries (log scale)")
+  assert.equal(parts.sub, '');
+  for (const level of ['national', 'regional']) assert.equal(map.legendParts({...s, level, scale: {...s.scale, world: false, steps: null, max: 10, count: 3, inverse: t => t * 10}}, C, ramp).sub, '', level);
   const labels = [...parts.body.matchAll(/<span style="left:[^"]+">([^<]*)<\/span>/g)].map(m => m[1]);
   assert.deepEqual(labels, ['≤ 0.1', '1', '10', '100', '1k', '10k', '100k', '1m']);
   assert.doesNotMatch(parts.body, /countries around Nigeria use the same colours/, 'no need to say the neighbours share the key');

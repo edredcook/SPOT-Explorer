@@ -2046,8 +2046,9 @@
     // one, always keeping both ends.
     const stepTicks = steps => steps.map((v, i, all) => all.length <= 9 || i === 0 || i === all.length - 1 || (i % 2 === 0 && i < all.length - 2) ? '<span style="left:' + (i / (all.length - 1) * 100) + '%">' + (i ? '' : '≤ ') + esc(C.compact(v)) + '</span>' : '').join('');
     const ticks = sc?.steps ? stepTicks(sc.steps) : sc && sc.max > 0 ? [0, .25, .5, .75, 1].map(t => '<span style="left:' + t * 100 + '%">' + esc(C.compact(sc.inverse(t))) + '</span>').join('') : allZero ? '<span style="left:0%">0</span>' : '';
-    const scope = sc?.world ? 'one key for municipalities worldwide' + (sc.steps ? ', each step 10 times the last' : '') : s.level === 'municipal' ? 'colours scaled to ' + (s.municipal?.country?.name || 'this country') : s.level === 'regional' ? 'colours scaled to the ' + s.scheme + ' groups' : 'colours scaled to all countries';
-    return out(unitTitle, 'Mean · ' + (allZero ? 'every value shown is 0' : esc(scope) + (sc?.linear || sc?.steps ? '' : ' (log scale)')),
+    // No line under the key's title saying how the colours are scaled (Ed, 6 Dec 2026: no explanatory text in the key; the
+    // ticks show the steps), only the note that every value shown is 0 when it is.
+    return out(unitTitle, allZero ? 'Every value shown is 0' : '',
       '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' + notes(spec));
   }
   // The circle sizes for the key: up to three round values below the largest, each drawn at the size the map draws

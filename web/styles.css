@@ -57,7 +57,7 @@ textarea{width:100%;resize:vertical}
 .app-navrow>.app-tablink-end{order:3}
 .app-tabs button{background:none;border:0;position:relative;padding:0 15px;font-size:14px;min-height:56px;color:var(--mast-tab);font-weight:500}
 .app-tabs button:hover{color:#fff;background:var(--mast-hover)}
-.app-tabs button[aria-selected="true"]{color:#fff;font-weight:700;background:var(--mast-on);box-shadow:inset 0 3px 0 #fff}
+.app-tabs button[aria-selected="true"],.app-tablink[aria-current="page"]{color:#fff;font-weight:700;background:var(--mast-on);box-shadow:inset 0 3px 0 #fff}
 .app-identity{display:flex;align-items:center;gap:6px;margin-left:auto}
 .app-identity button,.app-identity a{border:1px solid transparent;background:none;border-radius:6px;padding:6px 10px;font-size:14px;color:var(--mast-tab);text-decoration:none;font-weight:500}
 .app-identity button:hover,.app-identity a:hover{background:var(--mast-hover);color:#fff}

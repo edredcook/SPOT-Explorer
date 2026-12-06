@@ -69,9 +69,18 @@
   // The key opens for the picture (keyLook) and so can grow over the globe: it goes just under the globe whenever the whole
   // globe is in view. Zoomed in, the key stays over the map, as on screen.
   function globeArrange(look) {
-    const undoLook = keyLook(look), d = disc(), key = q('#gx-key'), st = q('#gstage')?.getBoundingClientRect();
-    if (!d || !key || !st || !key.offsetParent || getComputedStyle(key).position !== 'absolute') return undoLook;
-    const props = ['top', 'bottom', 'left', 'right', 'width', 'maxWidth'], was = props.map(p => key.style[p]), par = key.offsetParent.getBoundingClientRect();
+    const undoLook = keyLook(look), d = disc(), key = q('#gx-key'), stage = q('#gstage'), st = stage?.getBoundingClientRect();
+    if (!d || !key || !st || !key.offsetParent) return undoLook;
+    // The key runs along the foot of the frame (6 Dec 2026, as on the Maps tab): for the picture it lifts out of the frame's
+    // flow, and the globe's stage keeps its height, so the globe stays where it is drawn.
+    let unfloat = null;
+    if (getComputedStyle(key).position !== 'absolute') {
+      const flex = stage.style.flex, kw = key.getBoundingClientRect();
+      stage.style.flex = '0 0 ' + st.height + 'px';
+      key.style.position = 'absolute'; key.style.zIndex = '4'; key.style.left = (kw.left - key.offsetParent.getBoundingClientRect().left) + 'px'; key.style.width = kw.width + 'px'; key.style.top = (kw.top - key.offsetParent.getBoundingClientRect().top) + 'px';
+      unfloat = () => { stage.style.flex = flex; ['position', 'zIndex'].forEach(p => { key.style[p] = ''; }); };
+    }
+    const props = ['top', 'bottom', 'left', 'right', 'width', 'maxWidth'], was = unfloat ? props.map(() => '') : props.map(p => key.style[p]), par = key.offsetParent.getBoundingClientRect();
     // the card as wide as what it holds (a two-measure grid needs much less than the screen's key), centred under the globe
     const span = key.getBoundingClientRect();
     for (let i = 0; i < 3; i++) {
@@ -82,7 +91,7 @@
     const w = key.getBoundingClientRect().width;
     key.style.left = (Math.max(span.left, Math.min(span.right - w, d.x - w / 2)) - par.left) + 'px';
     if (d.y - d.r >= st.top && d.y + d.r <= st.bottom) { key.style.top = (d.y + d.r + 18 - par.top) + 'px'; key.style.bottom = 'auto'; }
-    return both(undoLook, () => props.forEach((p, i) => { key.style[p] = was[i]; }));
+    return both(undoLook, () => { props.forEach((p, i) => { key.style[p] = was[i]; }); unfloat?.(); });
   }
   // the right edge of what an element shows: its text and its swatches, ramps and pictures
   function inkRight(el) {
@@ -101,13 +110,11 @@
   }
   function globeCrop() {
     const r = el => el && !el.hidden && el.offsetParent && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
-    const st = r(q('#gstage')), key = r(q('#gx-key')), head = r(q('#gx-head')), panel = r(q('#panel')), tools = r(q('#gstage .map-tools'));
+    const st = r(q('#gstage')), key = r(q('#gx-key')), tools = r(q('#globe-frame .map-tools'));
     if (!st) return null;
     let L = st.left, R = st.right, T = st.top, B = st.bottom;
-    const beside = (a, side) => a && a.top < st.bottom && a.bottom > st.top && (side === 'left' ? a.right < st.left + st.width / 2 : a.left > st.left + st.width / 2);
-    if (beside(panel, 'left')) L = Math.max(L, panel.right + 8);
-    if (beside(tools, 'right')) R = Math.min(R, tools.left - 8);
-    if (head && head.bottom > T && head.bottom < st.top + st.height / 2) T = head.bottom + 4;
+    // the tools down the right are left out, and as much again on the left, so the globe stays in the middle
+    if (tools && tools.left > st.left + st.width / 2) { const m = st.right - tools.left + 8; R -= m; L += m; }
     const d = disc(); if (d && d.y - d.r - 24 > T && d.y + d.r < st.bottom) T = d.y - d.r - 24;
     if (key) { B = key.bottom > st.bottom ? key.bottom + 10 : Math.min(B, key.bottom + 12); L = Math.min(L, key.left - 8); R = Math.max(R, key.right + 8); }
     return {left: L, top: T, right: R, bottom: B, width: R - L, height: B - T};
@@ -135,14 +142,14 @@
       extra: () => municipalFile(window.SPOTMap?.view?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
     },
-    // The globe page: under the key at the foot of the globe. The picture is the globe and its key on the dark sky.
+    // The globe page: under the map frame, as on the Maps tab (6 Dec 2026: the page is the Maps tab's). The picture is the
+    // globe and its key on the dark sky.
     globe: {
-      place: bar => { const legend = q('#gx-key #map-legend'); if (!legend || !q('#globe-cv')) return false; legend.after(bar); return true; }, bottom: true, label: 'Save globe',
-      // the bar sits in the key's card: out of the layout while the picture is made, so the key ends the picture
-      el: () => q('#atlas'), crop: globeCrop, arrange: globeArrange, collapse: '#gx-key .spot-bar',
+      place: bar => { const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar); return true; }, bottom: true, label: 'Save globe',
+      el: () => q('#globe-frame'), crop: globeCrop, arrange: globeArrange,
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: hide => mapNote(hide, true),
-      skip: 'button,input,select,.spot-bar,.gx-head,#panel,.map-tools,.map-popover,.map-popup,.cmp-tray,.cmp-grid,.facing,.gtool,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names'}],
       // The WebGL globe is drawn again just as it is read, so the picture has it; place names leave the marks canvas
       // while the picture is made, when they are left out.
