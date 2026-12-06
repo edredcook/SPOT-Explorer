@@ -439,22 +439,32 @@ textarea{width:100%;resize:vertical}
 .cmp-grid.is-in .cmp-card{opacity:1}
 .cmp-card-body{opacity:0;transition:opacity .4s .05s}
 .cmp-grid.is-done .cmp-card-body{opacity:1}
-.cmp-sil{position:relative;aspect-ratio:2.2;min-height:110px;max-height:160px}
+.cmp-sil{position:relative;width:100%;aspect-ratio:2.2;min-height:110px;max-height:160px}
 .cmp-sil svg{display:block;width:100%;height:100%}
 .cmp-grid:not(.is-done) .cmp-sil svg{visibility:hidden}
 .cmp-world{fill:#e3e8ee}
 .cmp-sil .cmp-shape{stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 .cmp-sil .cmp-host{fill:#dfe6ed}
-.cmp-sil .cmp-lake{fill:#c9d9e6;stroke:#fff;stroke-width:.5}
+.cmp-sil .cmp-lake{fill:var(--sea);stroke:#fff;stroke-width:.5}
 .cmp-sil .cmp-river{fill:none;stroke:#6c9fcf;stroke-width:.8;stroke-linecap:round;stroke-linejoin:round}
 .cmp-sil .cmp-edge{fill:none;stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 .cmp-dot{fill:var(--ink);stroke:#fff;stroke-width:1.5}
-/* What the shape's colour shows: the chosen output, its unit and the place's value. */
-.cmp-key{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-size:12px;line-height:1.35;color:var(--muted);margin:6px 0 0;transition:opacity .4s .05s}
+/* What the shape shows, as on the map: a square of its colour, its circle, its
+   pie or the two-measure key with its square ringed, then the measure and value. */
+.cmp-key{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.35;color:var(--muted);margin:6px 0 0;transition:opacity .4s .05s}
 .cmp-grid:not(.is-done) .cmp-key{opacity:0}
-.cmp-swatch{flex:none;align-self:flex-start;margin-top:2px;width:12px;height:12px;border-radius:3px;border:1px solid rgba(22,39,58,.4)}
-.cmp-key-what{flex:1 1 0;min-width:0}
+.cmp-swatch{flex:none;margin-top:2px;width:12px;height:12px;border-radius:3px;border:1px solid rgba(22,39,58,.4)}
+.cmp-swatch.is-circle{border-radius:50%;border-color:#fff;box-shadow:0 0 0 1px rgba(22,39,58,.25)}
+.cmp-swatch-pic{flex:none;display:block;width:14px;height:14px;margin-top:1px}
+.cmp-swatch-pic.cmp-bv{width:22px;height:22px;margin-top:0}
+.cmp-bv-on{stroke:var(--ink);stroke-width:1.4}
+.cmp-key-text{flex:1 1 0;min-width:0}
+.cmp-key-item{display:block}
 .cmp-key-value{color:var(--ink);font-weight:700;white-space:nowrap}
+.cmp-parts{display:flex;flex-wrap:wrap;gap:0 10px;margin-top:2px}
+.cmp-parts i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
+.cmp-parts b{color:var(--ink)}
+.cmp-sil .cmp-mark{stroke-linejoin:round}
 .cmp-num{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
 .cmp-remove{position:absolute;right:4px;top:4px;width:32px;height:32px;border:0;background:none;border-radius:6px;font-size:20px;line-height:1;color:var(--muted)}
 .cmp-remove:hover{background:#eef2f6;color:var(--ink)}
