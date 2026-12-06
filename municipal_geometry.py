@@ -22,6 +22,8 @@ MISSING_COLOUR = (205, 206, 205, 255)
 RAMP = ((229, 240, 232), (164, 215, 203), (75, 175, 169), (35, 125, 125), (27, 59, 57))
 SELECTION_ORANGE = (233, 137, 54, 255)
 SELECTION_FILL = (233, 137, 54, 38)
+# The site's ink (--ink), for a unit's edge on its Compare card.
+UNIT_EDGE = (22, 39, 58, 255)
 PAINT_POLICY = {'target_pixels_at_view_centre': 0.35, 'finest_tolerance_degrees': 0.001,
                 'maximum_tolerance_degrees': 0.064, 'quantization': 'powers of two',
                 'cache': 'One projected zoom level and exact native area for the current country',
@@ -481,6 +483,99 @@ class GeoStore:
         data.raster_key, data.raster = key, (array, tuple(native_ids))
         return data.raster
 
+    def _unit(self, country, native_id):
+        """One unit's (native ID, area, finest shape), or None; call with the lock held.
+
+        Uses the current country's cached features when it is loaded, and
+        otherwise reads only that unit's private WKB row, preserving any
+        other country's base paint/raster cache.
+        """
+        if self.manifest is None:
+            raise FileNotFoundError('Municipal geometry is unavailable.')
+        if country not in self.manifest['countries']:
+            raise KeyError('Unknown municipal reporting unit for this country or area.')
+        data = self.cache.get(country)
+        feature = next((row for row in data.features if row[0] == native_id), None) if data else None
+        if feature is None:
+            from shapely import from_wkb
+            try:
+                with closing(sqlite3.connect((self.root / 'geometry.sqlite').as_uri() + '?mode=ro', uri=True)) as connection:
+                    row = connection.execute('SELECT area,geom FROM features WHERE country=? AND native_id=?',
+                                             (country, native_id)).fetchone()
+                feature = (native_id, row[0], from_wkb(row[1])) if row else None
+            except Exception as exc:
+                raise FileNotFoundError('Municipal geometry is unavailable.') from exc
+        return feature
+
+    def render_unit_png(self, country, native_id, width, height, fill):
+        """One unit on its own, filled with `fill`, fitted to width x height.
+
+        For the Compare cards, which show each municipality's own shape in
+        its map colour. Like every other municipal map it is a picture: the
+        outline itself never leaves the server. Mercator, as on the maps; drawn
+        at three times the size and reduced, so the edges are smooth.
+        """
+        import numpy as np
+        from PIL import Image, ImageChops, ImageDraw
+        if not (16 <= width <= 1200 and 16 <= height <= 800):
+            raise ValueError('Use a shape size of 16 to 1200 by 16 to 800 pixels.')
+        with self.lock:
+            feature = self._unit(country, native_id)
+        if feature is None:
+            raise KeyError('Unknown municipal reporting unit for this country or area.')
+        parts = polygon_parts(unwrap_geometry(feature[2]))
+        if not parts:
+            raise KeyError('Unknown municipal reporting unit for this country or area.')
+        # Parts either side of the date line (Fiji, Chukotka) go on one side.
+        middles = [(part.bounds[0] + part.bounds[2]) / 2 for part in parts]
+        if max(middles) - min(middles) > 180:
+            from shapely.affinity import translate
+            parts = [translate(part, 360) if middle < 0 else part for part, middle in zip(parts, middles)]
+        k, edge = 3, 4
+        big_w, big_h = width * k, height * k
+        west, south, east, north = (min(p.bounds[0] for p in parts), min(p.bounds[1] for p in parts),
+                                    max(p.bounds[2] for p in parts), max(p.bounds[3] for p in parts))
+        # Simplify to about a third of a final pixel: a huge unit stays quick.
+        span = max(east - west, north - south, 1e-6)
+        tolerance = span / max(width, height) / 3
+        rings = []
+        for part in parts:
+            simple = part.simplify(tolerance, preserve_topology=True) if tolerance > 1e-7 else part
+            for piece in polygon_parts(simple) or [part]:
+                rings.append([project_ring(piece.exterior.coords)] + [project_ring(hole.coords) for hole in piece.interiors])
+        xs = np.concatenate([ring[0][:, 0] for ring in rings])
+        ys = np.concatenate([ring[0][:, 1] for ring in rings])
+        dx, dy = max(xs.max() - xs.min(), 1e-12), max(ys.max() - ys.min(), 1e-12)
+        scale = min((big_w - 2 * edge) / dx, (big_h - 2 * edge) / dy)
+        ox = big_w / 2 - scale * (xs.max() + xs.min()) / 2
+        oy = big_h / 2 - scale * (ys.max() + ys.min()) / 2
+        points = lambda ring: (ring * scale + [ox, oy]).ravel().tolist()
+        mask = Image.new('L', (big_w, big_h), 0)
+        drawing = ImageDraw.Draw(mask)
+        for polygon in rings:
+            if len(polygon) == 1:
+                drawing.polygon(points(polygon[0]), fill=255)
+                continue
+            # A lake in one part must not cut an island of another part.
+            own = Image.new('L', (big_w, big_h), 0)
+            own_drawing = ImageDraw.Draw(own)
+            own_drawing.polygon(points(polygon[0]), fill=255)
+            for hole in polygon[1:]:
+                own_drawing.polygon(points(hole), fill=0)
+            mask = ImageChops.lighter(mask, own)
+            drawing = ImageDraw.Draw(mask)
+        image = Image.new('RGBA', (big_w, big_h), (0, 0, 0, 0))
+        image.paste(tuple(fill) + (255,), (0, 0, big_w, big_h), mask)
+        lines = ImageDraw.Draw(image)
+        for polygon in rings:
+            for ring in polygon:
+                lines.line(points(ring), fill=UNIT_EDGE, width=edge, joint='curve')
+        # Reduce with premultiplied alpha, so the edges do not darken.
+        image = image.convert('RGBa').resize((width, height), Image.LANCZOS).convert('RGBA')
+        output = BytesIO()
+        image.save(output, format='PNG', optimize=False, compress_level=6)
+        return output.getvalue()
+
     def render_selection_png(self, country, native_id, area, width, height, scale, tx, ty):
         """Transparent exact-unit highlight; never rebuild the base map cache."""
         with self.lock:
@@ -493,19 +588,8 @@ class GeoStore:
             if self.selection_key == key and self.selection_png is not None:
                 return self.selection_png
             # Use the current country's projected feature when its LOD matches.
-            # An overlay requested before a base map reads only one private WKB
-            # row, preserving any other country's base paint/raster cache.
             data = self.cache.get(country)
-            feature = next((row for row in data.features if row[0] == native_id), None) if data else None
-            if feature is None:
-                from shapely import from_wkb
-                try:
-                    with closing(sqlite3.connect((self.root / 'geometry.sqlite').as_uri() + '?mode=ro', uri=True)) as connection:
-                        row = connection.execute('SELECT area,geom FROM features WHERE country=? AND native_id=?',
-                                                 (country, native_id)).fetchone()
-                    feature = (native_id, row[0], from_wkb(row[1])) if row else None
-                except Exception as exc:
-                    raise FileNotFoundError('Municipal geometry is unavailable.') from exc
+            feature = self._unit(country, native_id)
             if feature is None or (area is not None and feature[1] != area):
                 raise KeyError('Unknown municipal reporting unit for this country or area.')
             tolerance = paint_tolerance(scale, ty, height)

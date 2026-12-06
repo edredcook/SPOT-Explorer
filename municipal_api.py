@@ -299,6 +299,29 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         response.headers['Cache-Control'] = 'public, max-age=3600'
         return response
 
+    @app.get('/api/municipal/shape.png')
+    @handled
+    def municipal_shape():
+        # One municipality on its own for a Compare card, filled with the
+        # card's colour (the map's colour for its value). A picture, like the
+        # map tiles: the boundary itself never leaves the server.
+        for key in request.args:
+            if key not in {'id', 'width', 'height', 'fill'} or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use each shape selector once.')
+        place = request.args.get('id', '')
+        country = place.split('.', 1)[0]
+        if not place or len(place) > 160 or country not in countries:
+            raise ValueError('Select a recognised municipality.')
+        width = numeric('width', 16, 1200, integer=True)
+        height = numeric('height', 16, 800, integer=True)
+        fill = request.args.get('fill', 'cdd0cc')
+        if len(fill) != 6 or any(c not in '0123456789abcdefABCDEF' for c in fill):
+            raise ValueError('Use a six-digit hex colour.')
+        image = geometry.render_unit_png(country, place, width, height, tuple(int(fill[i:i + 2], 16) for i in (0, 2, 4)))
+        response = Response(image, mimetype='image/png')
+        response.headers['Cache-Control'] = 'public, max-age=3600'
+        return response
+
     GLOBE_METRICS = ('plas_em', 'plas_burn_em', 'plas_debris_em', 'plas_em_per_cap', 'col_cov_pct_gen_exc_lit', 'people_no_col')
     # Where each unit's waste goes, for the globe's facility symbols: waste generated
     # (t a year) and the shares sent to each kind of facility. Appended after lon and lat.

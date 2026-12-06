@@ -191,12 +191,11 @@
 .cmp-grid-intro{flex:1 1 320px;min-width:0}
 .cmp-grid-head h2{font-size:26px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .cmp-grid-head h2:focus{outline:none}
-.cmp-grid-sub{font-size:13px;color:var(--muted);margin-top:2px;max-width:64ch}
 .cmp-grid-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .cmp-grid-actions .button{min-height:34px;padding:5px 12px;font-size:13px}
 .cmp-grid-actions .plain-button{font-size:13px}
 .cmp-grid-save .spot-bar{margin:0}
-.cmp-cards{display:grid;gap:12px;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));max-width:calc(var(--cols,3) * 340px)}
+.cmp-cards{display:grid;gap:12px;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
 .cmp-card{position:relative;min-width:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px 12px;opacity:0;transition:opacity .45s}
 .cmp-grid.is-in .cmp-card{opacity:1}
 .cmp-card-body{opacity:0;transition:opacity .4s .05s}
@@ -211,6 +210,11 @@
 .cmp-sil .cmp-river{fill:none;stroke:#6c9fcf;stroke-width:.8;stroke-linecap:round;stroke-linejoin:round}
 .cmp-sil .cmp-edge{fill:none;stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 .cmp-dot{fill:var(--ink);stroke:#fff;stroke-width:1.5}
+.cmp-key{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-size:12px;line-height:1.35;color:var(--muted);margin:6px 0 0;transition:opacity .4s .05s}
+.cmp-grid:not(.is-done) .cmp-key{opacity:0}
+.cmp-swatch{flex:none;align-self:flex-start;margin-top:2px;width:12px;height:12px;border-radius:3px;border:1px solid rgba(22,39,58,.4)}
+.cmp-key-what{flex:1 1 0;min-width:0}
+.cmp-key-value{color:var(--ink);font-weight:700;white-space:nowrap}
 .cmp-num{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
 .cmp-remove{position:absolute;right:4px;top:4px;width:32px;height:32px;border:0;background:none;border-radius:6px;font-size:20px;line-height:1;color:var(--muted)}
 .cmp-remove:hover{background:#eef2f6;color:var(--ink)}

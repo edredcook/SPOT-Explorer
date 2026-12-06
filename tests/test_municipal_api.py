@@ -131,6 +131,29 @@ class MunicipalAPITests(unittest.TestCase):
         with patch.object(geometry, 'render_selection_png', side_effect=FileNotFoundError()):
             self.assertEqual(self.client.get(path).status_code, 503)
 
+    def test_unit_shape_is_a_picture_in_the_cards_colour_with_bounded_queries(self):
+        geometry = self.app.extensions['municipal_geometry']
+        store = self.app.extensions['municipal_store']
+        path = '/api/municipal/shape.png?id=BRA.1.1_1&width=300&height=120&fill=b84C97'
+        with patch.object(store, 'country', side_effect=AssertionError('A shape needs no figures')):
+            with patch.object(geometry, 'render_unit_png', return_value=b'shape-png') as render:
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, 'image/png')
+                self.assertEqual(response.data, b'shape-png')
+                self.assertIn('max-age', response.headers['Cache-Control'])
+                render.assert_called_once_with('BRA', 'BRA.1.1_1', 300, 120, (184, 76, 151))
+                for bad in [path.replace('fill=b84C97', 'fill=red'), path.replace('fill=b84C97', 'fill=b84c9'),
+                            path.replace('id=BRA.1.1_1', 'id=XXX.1_1'), path.replace('id=BRA.1.1_1', 'id='),
+                            path.replace('width=300', 'width=5000'), path.replace('height=120', 'height=nan'),
+                            path + '&id=BRA.1.1_1', path + '&metric=plas_em']:
+                    self.assertEqual(self.client.get(bad).status_code, 400, bad)
+                self.assertEqual(render.call_count, 1)
+        with patch.object(geometry, 'render_unit_png', side_effect=KeyError('Unknown native municipality')):
+            self.assertEqual(self.client.get(path).status_code, 400)
+        with patch.object(geometry, 'render_unit_png', side_effect=FileNotFoundError()):
+            self.assertEqual(self.client.get(path).status_code, 503)
+
     def test_selection_rejects_wrong_country_area_duplicate_and_unbounded_queries(self):
         base = ('/api/municipal/selection.png?country=ABW&municipality=ABW'
                 '&width=800&height=500&scale=150&tx=400&ty=250')

@@ -1162,6 +1162,8 @@
       invert(x, y) { const r = sr(), h = api.lonLatAt(r.left + x, r.top + y); return h ? [h.lon, h.lat] : null; },
       features: featuresFor, allFeatures: () => world.features, anchors: () => anchors, geometryReady: () => true,
       row: id => s.byId.get(id), fill: id => colourOf(s.byId.get(id)),
+      // The globe's colour for a value of the chosen output, on its key, for the cards.
+      tint: v => M.valueColour(v, s.scale, ramp),
       values: id => load(s.level, {family: 'outputs', id}),
       async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
       json, status, unpin, resize: relayout, goTo,

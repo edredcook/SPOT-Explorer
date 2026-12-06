@@ -633,7 +633,7 @@ html = rep(html, '  <div class="card" id="card" hidden role="dialog" aria-label=
   </div>
   <section id="map-compare-grid" class="cmp-grid" aria-labelledby="map-compare-title" hidden>
     <div class="cmp-grid-head">
-      <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2><p id="map-compare-sub" class="cmp-grid-sub"></p></div>
+      <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2></div>
       <div class="cmp-grid-actions">
         <button type="button" class="button" data-cmp-back>← Back to the globe</button>
         <span id="map-compare-save" class="cmp-grid-save"></span>
