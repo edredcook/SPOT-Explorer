@@ -125,6 +125,12 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def globe():
         return send_from_directory(BASE / 'web', 'globe.html')
 
+    # How SPOT works: Angeliki Savvantoglou's Figure 1 from the Nature paper, animated step by
+    # step. A trial for colleagues' feedback, linked from the main navigation as "How it works".
+    @app.get('/methods')
+    def methods():
+        return send_from_directory(BASE / 'web', 'methods.html')
+
     @app.get('/healthz')
     def health():
         args(set())

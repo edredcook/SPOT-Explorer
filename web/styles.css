@@ -54,6 +54,7 @@ textarea{width:100%;resize:vertical}
 .app-navrow>.app-tabs{display:contents}
 .app-navrow>.app-tablink{order:1}
 .app-navrow>.app-tabs>[data-app-tab]:not(:first-child){order:2}
+.app-navrow>.app-tablink-end{order:3}
 .app-tabs button{background:none;border:0;position:relative;padding:0 15px;font-size:14px;min-height:56px;color:var(--mast-tab);font-weight:500}
 .app-tabs button:hover{color:#fff;background:var(--mast-hover)}
 .app-tabs button[aria-selected="true"]{color:#fff;font-weight:700;background:var(--mast-on);box-shadow:inset 0 3px 0 #fff}
@@ -70,15 +71,21 @@ textarea{width:100%;resize:vertical}
 .home-trial a{display:inline-block;padding:8px 14px;border-radius:10px;background:#fff;border:1px solid #c4ced9;color:var(--ink);font-size:14px;text-decoration:none;box-shadow:0 1px 2px rgba(22,39,58,.08)}
 .home-trial a:hover{border-color:var(--blue);background:#f4f8fc}
 .home-trial b{color:var(--blue)}
-/* the masthead is crowded below about 1400px: tighten it, then below 1200px put the tabs on their own
+/* the masthead is crowded below about 1400px: tighten it, then below 1270px put the tabs on their own
    row as on small screens (.app-header>.app-tabs before the Globe link's .app-navrow wrapper lands) */
 @media (max-width:1400px){
   .app-header{gap:18px;padding:0 16px}
-  .app-tabs button,.app-tablink{padding:0 11px}
+  .app-tabs button,.app-tablink{padding:0 11px;white-space:nowrap}
   .app-identity button,.app-identity a{padding:6px 7px}
   .app-header>.trial-link{margin-right:-12px;padding:6px 7px}
 }
-@media (max-width:1200px){
+/* the menu gained How it works (6 Dec 2026): a little tighter still below 1360px, and the tabs wrap below 1270px */
+@media (min-width:1271px) and (max-width:1360px){
+  .app-header{gap:12px}
+  .app-tabs button,.app-tablink{padding:0 8px}
+  .app-identity button,.app-identity a{padding:6px 5px}
+}
+@media (max-width:1270px){
   .app-header{flex-wrap:wrap;gap:4px 14px;padding:6px 12px 0}
   .app-header>.app-tabs,.app-navrow{order:3;width:100%;overflow-x:auto}
   .app-tabs button,.app-tablink{padding:0 10px;min-height:42px;white-space:nowrap}

@@ -557,6 +557,48 @@ class HomeTests(unittest.TestCase):
         self.assertIn("SPOTGlobeMunicipal.auto(api, {countries: rows, minZoom: 2, mode: 'borders'})", page)
         self.assertIn("max: 10, wheel: 'pinch'", page)
 
+    def test_methods_figure_is_a_trial_page_in_every_menu(self):
+        # Ed (6 Dec 2026): put the animated Methods figure (Angeliki's Figure 1 from the Nature paper) on the
+        # site so colleagues can look. Its own page, same-origin scripts only, not indexed, credited in a caption
+        # under the figure, and "How it works" ends the menu on every page.
+        client = APP.test_client()
+        response = client.get('/methods')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+        for asset in assets:
+            self.assertEqual(client.get(asset).status_code, 200, asset)
+        for asset in ('/static/methods.css', '/static/methods.js', '/static/foot.js'):
+            self.assertIn(asset, assets)
+        self.assertNotIn('<script>', html)
+        self.assertNotRegex(html, r'(?:src|href)="https?://(?!doi\.org)')
+        self.assertIn('<meta name="robots" content="noindex">', html)
+        self.assertIn('<span data-art-credit="Illustration"></span>. Figure 1 of Cottom, Cook &amp; Velis (2024)', html)
+        self.assertIn('<footer class="site-foot"', html)
+        self.assertIn('<a href="/methods" aria-current="page">How it works</a>', html)
+        for ident in ('fig', 'play', 'chips', 'replay', 'list'):
+            self.assertIn(f'id="{ident}"', html)
+        # the figure's layers, the finale globe's data and its scripts are all served from the site
+        page = (ROOT / 'web' / 'methods.js').read_text(encoding='utf-8')
+        self.assertNotIn('cdnjs', page)
+        for path in ('/static/assets/methods/fig_under.svg', '/static/assets/methods/fig_base.svg', '/static/assets/methods/fig_over.svg',
+                     '/static/assets/methods/countries.json', '/static/assets/methods/national.json', '/static/assets/globe/litter-atlas.png',
+                     '/static/vendor/three-0.128.0.min.js', '/static/globe-core.js'):
+            self.assertIn(path, page)
+            self.assertEqual(client.get(path).status_code, 200, path)
+        for name in ('fig_under.svg', 'fig_base.svg', 'fig_over.svg'):
+            svg = (ROOT / 'web' / 'assets' / 'methods' / name).read_text(encoding='utf-8')
+            self.assertNotIn('<script', svg)
+            self.assertNotRegex(svg, r'\son[a-z]+=')
+        for page_url in ('/globe', '/home-globe', '/credits'):
+            nav = client.get(page_url).get_data(as_text=True)
+            nav = nav[nav.index('<nav'):nav.index('</nav>')]
+            self.assertIn('<a href="/methods">How it works</a>', nav, page_url)
+        home = client.get('/').get_data(as_text=True)
+        self.assertIn('<a class="app-tablink app-tablink-end" href="/methods">How it works</a>', home)
+        self.assertIn('<p><a href="/methods">How SPOT works', home)
+        self.assertIn('.app-navrow>.app-tablink-end{order:3}', (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8'))
+
     def test_globe_explorer_is_a_page_in_the_main_navigation(self):
         # /globe: fires, litter and municipalities on a globe (facility symbols shelved, 5 Dec 2026). Same-origin scripts only, the release's own values from the API, and
         # reachable from the main navigation, the home cards and the credits page.
