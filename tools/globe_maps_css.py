@@ -19,7 +19,7 @@ KEEP = ('.map-detail', '.map-breadcrumb', '.crumb-sep', '.map-where-bar', '.map-
         '.map-popover', '.map-search', '.search-empty', '.map-layers-panel', '.layers-', '.map-popup', '.popup-', '.strip-',
         '.map-prompt', '.mini-', '.map-legend', '.legend-', '.bivariate-grid', '.bv-', '.map-attribution', '.cmp-',
         '.map-compare-open', '.button', '.plain-button', '.secondary-button', '.sr-only', '.chart-legend', '.swatch-',
-        '.spot-bar', '.spot-share', '.spot-sharebtn', '.spot-note', '.plot-edition')
+        '.map-style-', '.map-look-', '.map-layer', '.map-switch', '.spot-bar', '.spot-share', '.spot-sharebtn', '.spot-note', '.plot-edition')
 SKIP = ('.map-main', '.map-stage', '.world-map', '.plot-heading', '.analysis-', '.home-', '.compare-', '.kpi-', '.app-',
         '.cmp-lift', '.cmp-shadow', '.cmp-badge', '.map-countries', '.rel-', '.profile', '.site-foot')
 HEAD = ('/* The Maps tab\'s own rules for its controls, popups, key, search and layers panels, Compare places and the Save and\n'

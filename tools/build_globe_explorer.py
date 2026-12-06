@@ -802,6 +802,88 @@ css += r"""/* ---------- 5 Dec 2026 (afternoon): the Maps tab's ways on the glob
   .gstage .map-prompt{bottom:12px}
 }
 """
+
+# ---------- 6 Dec 2026: the globe laid out as the Maps tab ----------
+# Ed: on the flat map, layers and features go under Layers (the stacked squares) and the ways of drawing the values in
+# the left pane; the globe's layout should match, without the intro over its panel. So the panel holds Where, What and
+# Map style (globe-explore.js fills it, as map.js does the Maps tab's), and Layers holds the globe's look, then fires,
+# litter, place names, lakes and rivers and the street map, drawn as the Maps tab's switches on white.
+html = rep(html, "    <div class=\"intro\"><h1>Plastic waste on the globe</h1><p class=\"sub\">SPOT's 2020 results, as on the Maps tab, on a globe you can turn, with fires and litter to switch on.</p></div>\n", '')
+html = rep(html, cut(html, '  <div class="m-intro gut">', '</div>\n'), '')
+html = rep(html, '<h2 id="map-chart-title">Plastic emissions</h2>', '<h1 id="map-chart-title">Plastic emissions</h1>')
+html = rep(html, '<aside class="panel" id="panel" aria-label="Layers and display">', '<aside class="panel" id="panel" aria-label="Globe choices">')
+look = cut(html, '    <div class="grp look">\n', '</div>\n    </div>\n')
+layers = cut(html, '    <div class="grp">\n      <h2>On the globe</h2>\n', '      </details>\n    </div>\n')
+html = rep(html, look + layers, """    <div class="grp gx-ctl gx-style">
+      <h2 id="map-style-heading">Map style</h2>
+      <div id="map-style-box" class="map-style-box"></div>
+    </div>
+""")
+looks = between(look, '<span>Globe look</span>', '</div>')
+rows = between(layers, '      <h2>On the globe</h2>\n', '      <details class="fx">')
+fx = cut(layers, '      <details class="fx">', '      </details>\n')
+names = cut(rows, '      <label class="lay" style="--c:#8fb3d9">', '</label>\n')
+rows = rep(rows, names, '      <label class="lay"><svg class="ic" viewBox="0 0 30 30" aria-hidden="true"><circle cx="8.5" cy="20" r="3.2" fill="#fff" stroke="#14263b" stroke-width="2"/><path d="M14 9h12M14 14h8" stroke="#14263b" stroke-width="2.4" stroke-linecap="round"/><path d="M15 20h7" stroke="#8a97a6" stroke-width="2.4" stroke-linecap="round"/></svg><span class="nm">Place names<small>Countries, cities and municipalities</small></span><input type="checkbox" id="map-labels-toggle" checked><span class="sw"></span></label>\n')
+rows = rows.replace('<label class="lay"', '<label class="map-layer"').replace('<svg class="ic"', '<svg class="map-layer-ic"').replace('<span class="nm">', '<span class="map-layer-name">')
+rows = rows.replace('<input type="checkbox" id=', '<input type="checkbox" role="switch" id=').replace('<span class="sw"></span>', '<span class="map-switch" aria-hidden="true"></span>')
+assert 'class="lay"' not in rows and rows.count('role="switch"') == 5, rows
+
+
+def indent(block):
+    return ''.join('    ' + line + '\n' for line in block.rstrip('\n').split('\n'))
+
+
+html = rep(html, '    <div id="map-layers-panel" class="map-popover map-layers-panel" role="dialog" aria-label="Map style and layers" hidden></div>\n',
+           '    <div id="map-layers-panel" class="map-popover map-layers-panel gx-layers" role="dialog" aria-label="Globe look and layers" hidden>\n'
+           '      <div class="map-look-controls">\n'
+           '        <section class="map-look-group">\n'
+           '          <h2 class="map-look-heading">Globe look</h2>\n'
+           '          <div class="map-look-seg" data-k="look" role="group" aria-label="Globe look">' + looks + '</div>\n'
+           '        </section>\n'
+           '        <section class="map-look-group">\n'
+           '          <h2 class="map-look-heading">On the globe</h2>\n'
+           + indent(rows + fx) +
+           '        </section>\n'
+           '      </div>\n'
+           '    </div>\n')
+html = rep(html, 'aria-label="Map style and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers"',
+           'aria-label="Globe look and layers" aria-expanded="false" aria-controls="map-layers-panel" title="Layers"')
+html = rep(html, "Layers (the stacked squares) switch to circles, pies or the two-variable map; place names, lakes and rivers and the street map are switches in the panel.",
+           "Map style, in the panel, draws the values as coloured areas, circles, pies or the two-variable map. Layers (the stacked squares) has the globe's look and switches for fires, litter, place names, lakes and rivers and the street map.")
+html = rep(html, '<li><b>Fires and litter.</b> Switch on Open burning and Debris in the panel.', '<li><b>Fires and litter.</b> Switch on Open burning and Debris under Layers.')
+html = rep(html, '<li><b>Globe looks.</b> Relief adds', '<li><b>Globe looks.</b> Choose one under Layers. Relief adds')
+for gone in ('class="intro"', 'm-intro', 'class="lay"', 'class="grp look"', 'Plastic waste on the globe</h1>'):
+    assert gone not in html, gone
+# the look buttons are the Maps tab's (.map-look-seg), set by the same code as the globe's other button rows
+js = rep(js, "document.querySelectorAll('.seg').forEach(g => {", "document.querySelectorAll('.seg, .map-look-seg[data-k]').forEach(g => {")
+css = rep(css, '.panel h1{font-size:26px;line-height:1.1;letter-spacing:-.02em;font-weight:700}\n.panel .sub{font-size:14px;color:var(--mist);margin-top:6px}\n', '')
+css = rep(css, '  .panel .intro{display:none}\n  .m-intro{order:1}\n', '')
+css = rep(css, '@media(min-width:900px){.m-intro{display:none}}\n', '')
+css = rep(css, '  .m-intro{order:-1}.gx-head{order:0}.gstage{order:1}\n', '  .gx-head{order:0}.gstage{order:1}\n')
+css = rep(css, '.gx-title h2{font-size:22px;', '.gx-title h1{font-size:22px;')
+css += """/* ---------- 6 Dec 2026: laid out as the Maps tab (Ed): Map style in the panel, the globe's look and layers under Layers ---------- */
+/* the panel holds Where, What and Map style, so it is as tall as they are */
+.panel{bottom:auto;max-height:calc(100% - 32px)}
+.panel>.grp:first-child{border-top:0;padding-top:0}
+.gx-style{gap:6px}
+.gx-style .map-style-opt{color:#fff}
+.gx-style .map-style-opt:hover{background:rgba(255,255,255,.07)}
+.gx-style .map-style-opt input{accent-color:#fff}
+.gx-style .map-style-opt.is-disabled{color:#7f8ea0}
+.gx-style .map-style-opt.is-disabled:hover{background:none}
+.gx-style .map-style-note,.gx-style .map-style-size{color:var(--mist)}
+.gx-style .map-style-size input{accent-color:var(--lblue)}
+/* Layers beside the globe, on white as on the Maps tab, with the fire, smoke and litter settings folded below */
+.gx-layers{width:330px}
+.gx-layers .fx{border-color:var(--line);margin-top:2px}
+.gx-layers .fx summary{color:var(--ink)}
+.gx-layers .fx summary:hover{background:#eef2f6}
+.gx-layers .fx label{color:var(--muted)}
+.gx-layers .fx select{width:140px;background:#fff;color:var(--ink);border-color:#a9b6c4}
+.gx-layers .fx .rng input{width:108px;accent-color:var(--ink)}
+.gx-layers .fx .rng output{color:var(--ink)}
+@media(max-width:899px){.panel{max-height:none}.gx-layers{width:auto}}
+"""
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')

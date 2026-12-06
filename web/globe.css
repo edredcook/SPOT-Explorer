@@ -57,8 +57,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .tip span{color:var(--muted)}
 /* layer panel */
 .panel{position:absolute;z-index:2;top:16px;bottom:16px;left:max(3vw,16px,env(safe-area-inset-left,0px));width:340px;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:16px;scrollbar-width:thin}
-.panel h1{font-size:26px;line-height:1.1;letter-spacing:-.02em;font-weight:700}
-.panel .sub{font-size:14px;color:var(--mist);margin-top:6px}
 .grp{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--edge);padding-top:12px}
 .grp h2{font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .tag{font-size:11.5px;font-weight:600;color:#1a1300;background:var(--yellow);border-radius:4px;padding:2px 6px;white-space:nowrap}
@@ -142,8 +140,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
   .atlas{height:auto;display:flex;flex-direction:column;gap:12px;padding-block:18px 18px;overflow:visible}
   .gstage{position:relative;inset:auto;order:2;height:min(100vw,66svh,620px);margin-inline:0}
   .panel{position:static;order:4;width:auto;margin-inline:max(3vw,16px);background:transparent;border:0;padding:0;overflow:visible}
-  .panel .intro{display:none}
-  .m-intro{order:1}
   .gtool{position:static;order:3;align-items:stretch;padding-inline:max(3vw,16px)}
   .btns{justify-content:flex-start}
   .art-credit{text-align:left}
@@ -152,7 +148,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
   .card figure img{width:120px}
   .notes-in{grid-template-columns:minmax(0,1fr)}
 }
-@media(min-width:900px){.m-intro{display:none}}
 @media(max-width:520px){.seg{flex-wrap:wrap}.seg>span{width:100%;margin:0 0 4px}}
 .art-credit+.art-credit{margin-top:-4px}
 .foot a{color:inherit}
@@ -211,7 +206,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 /* the heading over the globe: what is shown, Compare places, Detail, the trail and Reset globe (white, as above the flat map) */
 .gx-head{position:absolute;z-index:4;top:16px;left:calc(max(3vw,16px) + 352px);right:calc(max(3vw,16px) + 60px);max-width:860px;background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px 9px;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:6px}
 .gx-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
-.gx-title h2{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
+.gx-title h1{font-size:22px;line-height:1.2;font-weight:700;letter-spacing:-.01em}
 .gx-title .cmp-head{margin-left:auto}
 .gx-head .map-detail button{min-height:32px;padding:3px 11px}
 .gx-head .map-reset-all{min-height:32px}
@@ -256,7 +251,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
   .gstage .map-tools{top:8px;right:8px}
   .gstage .map-popover{top:56px;right:8px;left:8px;max-height:calc(100% - 64px)}
   .gx-key{position:static;order:2;margin-inline:max(3vw,16px);max-width:none;box-shadow:none}
-  .m-intro{order:-1}.gx-head{order:0}.gstage{order:1}
+  .gx-head{order:0}.gstage{order:1}
   .gtool{position:static;order:3}
   .facing{max-width:none;background:none;border-radius:0;padding:0 max(3vw,16px)}
   .gtool .btns{flex-direction:row;align-items:center}
@@ -265,3 +260,25 @@ button,select{font:inherit;color:inherit;cursor:pointer}
   .atlas.is-comparing .gstage,.atlas.is-comparing .gx-key,.atlas.is-comparing .gtool{display:none}
   .gstage .map-prompt{bottom:12px}
 }
+/* ---------- 6 Dec 2026: laid out as the Maps tab (Ed): Map style in the panel, the globe's look and layers under Layers ---------- */
+/* the panel holds Where, What and Map style, so it is as tall as they are */
+.panel{bottom:auto;max-height:calc(100% - 32px)}
+.panel>.grp:first-child{border-top:0;padding-top:0}
+.gx-style{gap:6px}
+.gx-style .map-style-opt{color:#fff}
+.gx-style .map-style-opt:hover{background:rgba(255,255,255,.07)}
+.gx-style .map-style-opt input{accent-color:#fff}
+.gx-style .map-style-opt.is-disabled{color:#7f8ea0}
+.gx-style .map-style-opt.is-disabled:hover{background:none}
+.gx-style .map-style-note,.gx-style .map-style-size{color:var(--mist)}
+.gx-style .map-style-size input{accent-color:var(--lblue)}
+/* Layers beside the globe, on white as on the Maps tab, with the fire, smoke and litter settings folded below */
+.gx-layers{width:330px}
+.gx-layers .fx{border-color:var(--line);margin-top:2px}
+.gx-layers .fx summary{color:var(--ink)}
+.gx-layers .fx summary:hover{background:#eef2f6}
+.gx-layers .fx label{color:var(--muted)}
+.gx-layers .fx select{width:140px;background:#fff;color:var(--ink);border-color:#a9b6c4}
+.gx-layers .fx .rng input{width:108px;accent-color:var(--ink)}
+.gx-layers .fx .rng output{color:var(--ink)}
+@media(max-width:899px){.panel{max-height:none}.gx-layers{width:auto}}
