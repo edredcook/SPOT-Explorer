@@ -222,6 +222,27 @@ textarea{width:100%;resize:vertical}
 .map-tool[aria-expanded="true"]{background:var(--ink)}
 .map-tool[aria-expanded="true"] svg{stroke:#fff}
 .map-tool-gap{height:1px;background:var(--line);margin:2px 4px}
+/* Full screen (map.js fullView): the map's column (title, Detail, the map, its key and Save bar) covers the window,
+   over the menu, the left pane and the footer, and the map takes all the height there is (map.js shape() no longer
+   gives it the world's shape). The same on the globe page. */
+html.has-full-map,html.has-full-map body{overflow:hidden}
+#app-main .map-main.is-full{position:fixed;inset:0;z-index:60;height:auto;min-height:0;margin:0;border-radius:0;background:#fff;overflow:auto;overscroll-behavior:contain;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#app-main .map-main.is-full .map-stage{flex:1 1 auto;min-height:220px}
+html.has-full-map .cmp-fly,html.has-full-map #burst{z-index:61}
+/* a phone, or a screen with little height: the map gets the room, with a smaller title, and Save waits for the way out */
+@media (max-width:600px),(max-height:560px){
+  #app-main .map-main.is-full>.spot-bar{display:none}
+  #app-main .map-main.is-full .plot-heading h1{font-size:20px}
+}
+/* with little height (a phone on its side), the title row gives way too, unless places are being picked to compare */
+@media (max-height:560px){#app-main .map-main.is-full>.plot-heading:not(:has(.cmp-head-actions:not([hidden]))){display:none}}
+/* a screen with little height (a phone on its side, above all in full screen): the tools run along the top of the map,
+   as on phones, so all of them (Exit full screen too) stay on the map, and Search and Layers open below them */
+@media (max-height:560px) and (min-width:601px){
+  .map-tools{flex-direction:row;top:8px;right:8px;gap:2px;padding:3px}
+  .map-tool-gap{width:1px;height:auto;margin:4px 2px}
+  .map-popover{top:56px;right:8px;max-height:calc(100% - 64px)}
+}
 .map-popover{position:absolute;top:10px;right:60px;z-index:7;width:300px;max-width:calc(100% - 80px);max-height:calc(100% - 20px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px}
 .map-search-panel label{font-size:12px;font-weight:600;display:block;margin-bottom:6px}
 .map-search-panel input{width:100%}
@@ -775,11 +796,13 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .map-legend{display:block;padding:8px 8px 9px 12px}
   .legend-head{max-width:none;margin:-4px -2px 0 0}
   .map-legend.is-folded .legend-head{margin:-4px -2px -4px 0}
-  .map-tools{flex-direction:row;top:8px;right:8px;gap:2px;padding:3px}
-  .map-tool{width:34px;height:34px}
+  /* one row along the top, a little narrower each, so Full screen fits too (on the globe, with Pause, from 375px wide;
+     narrower still, the row wraps rather than running off the map) */
+  .map-tools{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);top:8px;right:8px;gap:0;padding:3px}
+  .map-tool{width:30px;height:34px}
   .map-detail{width:100%}.map-detail button{flex:1 1 auto;padding:4px 6px}
   .map-prompt{top:52px;left:8px;right:8px;transform:none;max-width:none}
-  .map-tool-gap{width:1px;height:auto;margin:4px 2px}
+  .map-tool-gap{width:1px;height:auto;margin:5px 2px}
   .map-popover{top:56px;right:8px;left:8px;width:auto;max-width:none;max-height:calc(100% - 64px)}
   /* A place's card sits under the map, so it never covers the place (map.js). */
   .map-stage>.map-popup.pinned{position:relative;width:auto;max-width:none;max-height:none;margin:0;border-width:1px 0 0;border-radius:0;box-shadow:none;flex-shrink:0}

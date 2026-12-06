@@ -1033,6 +1033,13 @@ tools = rep(tools, """      <button id="map-reset" type="button" class="map-tool
         <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
       </button>
 """)
+# Full screen (Ed, 6 Dec 2026: "I haven't managed to make the full screen work on any device"): the four corners were
+# Zoom to the selected place, which now has a target for its icon, and Full screen is the last tool, after Pause; both
+# buttons are the Maps tab's own (index.html), and map.js fullView works them (wired by globe-explore.js)
+own = lambda tool: re.sub(r'\n {4}', '\n', cut(INDEX, f'<button id="{tool}"', '</button>'))
+tools = rep(tools, cut(tools, '<button id="map-fit"', '</button>'), own('map-fit'))
+tools = rep(tools, '<svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>\n      </button>\n',
+            '<svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>\n      </button>\n      ' + own('map-full') + '\n')
 panels = cut(html, '    <div id="map-search-panel"', '      </div>\n    </div>\n    <p id="map-prompt"')[:-len('\n    <p id="map-prompt"')]
 canvas = cut(html, '    <canvas id="globe-cv"', '></canvas>')
 grid = cut(html, '  <section id="map-compare-grid"', '  </section>')
