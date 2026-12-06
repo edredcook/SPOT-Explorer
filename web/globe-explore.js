@@ -518,7 +518,9 @@
       };
       const seen = new Set(), spot = new Map();
       for (const item of places.countries) { const id = countryIdOf(item); if (id && !spot.has(id)) spot.set(id, item); }
-      const shown = item => item.low <= z + 1;
+      // capitals come in a level early, as on the Maps tab; other towns a quarter of a level later than there, so the globe's
+      // opening view is a little less crowded (Ed, 6 Dec 2026: "slightly too many place names on the globe default")
+      const shown = item => item.low <= z + 1, shownTown = item => item.low <= z + .75;
       for (const item of places.places) { if (!shown(item)) break; if (item.extra === 1) placeLabel(item); }
       const countryName = (text, x, y) => {
         g.font = LABEL_FONTS.country; if ('letterSpacing' in g) g.letterSpacing = '1.2px';
@@ -547,7 +549,7 @@
           for (const [x, y] of near) if (countryName(text, x, y)) { seen.add(id); break; }
         }
       }
-      for (const item of places.places) { if (!shown(item)) break; if (item.extra !== 1) placeLabel(item); }
+      for (const item of places.places) { if (!shownTown(item)) break; if (item.extra !== 1) placeLabel(item); }
       if (s.level === 'municipal' && s.country && s.municipalRows) {
         if (unitLabels?.rows !== s.municipalRows && s.anchorsOf) {
           const items = [];

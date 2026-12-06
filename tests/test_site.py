@@ -694,7 +694,7 @@ class HomeTests(unittest.TestCase):
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
                      '/static/assets/globe/facility-drawings.png',
-                     '/static/assets/globe/looks/relief.jpg', '/static/assets/globe/looks/sea.jpg',
+                     '/static/assets/globe/looks/relief.webp',
                      '/static/assets/globe/looks/satellite.jpg', '/static/assets/globe/looks/night.jpg'):
             self.assertIn(path, page)
             self.assertEqual(client.get(path).status_code, 200, path)
@@ -845,6 +845,54 @@ class HomeTests(unittest.TestCase):
             if path.exists():
                 self.assertNotIn('sea: {', path.read_text(encoding='utf-8'))
 
+    def test_globe_relief_is_the_maps_tabs(self):
+        # Ed (6 Dec 2026): the globe's oceans had no relief, and the flat map lets you set relief strength. The globe's Relief
+        # look is now one picture of land and sea floor, shaded as relief.js does (tools/make_globe_relief.py), with the Maps
+        # tab's strength slider under Globe look.
+        client = APP.test_client()
+        picture = client.get('/static/assets/globe/looks/relief.webp')
+        self.assertEqual(picture.status_code, 200)
+        from PIL import Image
+        image = Image.open(io.BytesIO(picture.get_data()))
+        self.assertEqual(image.size, (4096, 2048))
+        image = image.convert('L')
+        # the sea floor is shaded too: the open Pacific is not flat mid-grey as it was
+        pacific = image.crop((int(20 / 360 * 4096), int(70 / 180 * 2048), int(60 / 360 * 4096), int(110 / 180 * 2048)))
+        self.assertGreater(Image.Image.getextrema(pacific)[1] - Image.Image.getextrema(pacific)[0], 60)
+        for gone in ('sea.jpg', 'relief.jpg'):
+            self.assertFalse((ROOT / 'web' / 'assets' / 'globe' / 'looks' / gone).exists())
+        self.assertLess(len(picture.get_data()), 1_300_000)
+        tool = (ROOT / 'tools' / 'make_globe_relief.py').read_text(encoding='utf-8')
+        relief = (ROOT / 'web' / 'relief.js').read_text(encoding='utf-8')
+        for shared in ('const AZIMUTH = 315 * Math.PI / 180, ALTITUDE = 42 * Math.PI / 180;', 'lift = 30 * Math.min(1, depth / 120)',
+                       'deep = 75 * Math.min(1, Math.max(0, (depth - 200) / 5300)) ** .6'):
+            self.assertIn(shared, relief)
+        for shared in ('az, alt = np.radians(315), np.radians(42)', 'lift = 30 * np.minimum(1, depth / 120)',
+                       'deep = 75 * np.minimum(1, np.maximum(0, (depth - 200) / 5300)) ** .6', 'terrarium'):
+            self.assertIn(shared, tool)
+        script = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        self.assertIn("relief: () => loadImg('/static/assets/globe/looks/relief.webp').then(relief => ({relief, sea: relief, reliefK: lookK(), seaK: lookK()})),", script)
+        self.assertIn('const STRENGTH = {relief: 0.85, satellite: 0.62, night: 0.45};', script)
+        self.assertIn("look: () => { strength = null; strengthControl(); applyLook(); },", script)
+        self.assertIn("$('g-strength-label').textContent = S.look === 'relief' ? 'Relief strength' : 'Colour strength';", script)
+        self.assertNotIn('sea.jpg', script)
+        # the same slider as the Maps tab's, under Globe look
+        html = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
+        index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('<input type="range" id="map-colour" min=".3" max="1" step=".05" value=".85">', index)
+        self.assertIn('<label class="map-look-strength" for="g-strength"><span id="g-strength-label">Relief strength</span>'
+                      '<input type="range" id="g-strength" min=".3" max="1" step=".05" value=".85"></label>', html)
+        self.assertLess(html.index('data-k="look"'), html.index('id="g-strength"'))
+
+    def test_globe_opens_with_a_few_fewer_town_names(self):
+        # Ed (6 Dec 2026): "slightly too many place names on the globe default": capitals as on the Maps tab, other towns a
+        # quarter of a level later
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        self.assertIn('const shown = item => item.low <= z + 1, shownTown = item => item.low <= z + .75;', explore)
+        self.assertIn('if (!shown(item)) break; if (item.extra === 1) placeLabel(item); }', explore)
+        self.assertIn('if (!shownTown(item)) break; if (item.extra !== 1) placeLabel(item); }', explore)
+        self.assertIn('const shown = item => item.low <= z + 1;', (ROOT / 'web' / 'map.js').read_text(encoding='utf-8'))
+
     def test_globe_works_like_the_maps_tab(self):
         # Ed (5 Dec 2026): the globe should select, open cards and compare as the flat map does, with its circles, pies,
         # two-variable map, street base map and place names. It uses the Maps tab's own markup, code and styles.
@@ -920,7 +968,7 @@ class HomeTests(unittest.TestCase):
         page = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
         js = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path, kind in (('/static/assets/home_world.json', 'fetch" crossorigin'), ('/static/assets/map_water.json', 'fetch" crossorigin'),
-                           ('/static/assets/globe/looks/relief.jpg', 'image"'), ('/static/assets/globe/looks/sea.jpg', 'image"')):
+                           ('/static/assets/globe/looks/relief.webp', 'image"')):
             self.assertIn(f'<link rel="preload" href="{path}" as="{kind}>', page)
             self.assertIn(path, js)
         self.assertIn("look: 'relief'", js)

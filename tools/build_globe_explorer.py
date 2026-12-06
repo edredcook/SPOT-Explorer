@@ -1110,6 +1110,48 @@ _sea = re.search(r'--sea:(#[0-9a-f]{6})', (REPO / 'web' / 'styles.css').read_tex
 assert GLOBE_SEA['open'] == GLOBE_SEA['lake'] == _sea, ('the globe sea differs from the Maps tab sea', _sea)
 _sea_js = '{' + ', '.join(f"{k}: '{v}'" for k, v in GLOBE_SEA.items()) + '}'
 js = rep(js, "stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5,", "stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, sea: " + _sea_js + ", spriteZoom: 0.5,")
+# relief as on the Maps tab (Ed, 6 Dec 2026: "In the globe, the oceans don't have relief and on the flat map we have the
+# opportunity to control relief intensity"): one grey picture shades the land and the sea floor the way relief.js does
+# (tools/make_globe_relief.py; sea.jpg, a blurred depth tone, has gone), and the look's strength slider is the Maps tab's:
+# Relief strength for Relief, Colour strength over Satellite and Night (how strongly the colours lie over the picture, as
+# over the flat map's Satellite), none for Painted. Each look starts at its own strength, as on the Maps tab.
+html = rep(html, '<link rel="preload" href="/static/assets/globe/looks/sea.jpg" as="image">\n', '')
+# (a WebP picture: the sea floor makes it far busier than the land-only relief.jpg was, and WebP keeps it near a megabyte)
+html = rep(html, '<link rel="preload" href="/static/assets/globe/looks/relief.jpg" as="image">', '<link rel="preload" href="/static/assets/globe/looks/relief.webp" as="image">')
+html = rep(html, '<button type="button" data-v="night">Night</button></div>\n',
+           '<button type="button" data-v="night">Night</button></div>\n'
+           '          <label class="map-look-strength" for="g-strength"><span id="g-strength-label">Relief strength</span>'
+           '<input type="range" id="g-strength" min=".3" max="1" step=".05" value=".85"></label>\n')
+js = rep(js, """const LOOKS = {
+  painted: () => Promise.resolve(null),
+  relief: () => Promise.all([loadImg('/static/assets/globe/looks/relief.jpg'), loadImg('/static/assets/globe/looks/sea.jpg')]).then(([relief, sea]) => ({relief, sea, reliefK: 0.85, seaK: 0.9})),
+  satellite: () => loadImg('/static/assets/globe/looks/satellite.jpg').then(image => ({image, overlay: 0.62,""", """// each look's strength: Relief strength, or the Colour strength over a picture (the Maps tab's defaults); the slider sets it
+const STRENGTH = {relief: 0.85, satellite: 0.62, night: 0.45};
+let strength = null;
+const lookK = () => strength != null ? strength : STRENGTH[S.look];
+const LOOKS = {
+  painted: () => Promise.resolve(null),
+  // land and sea floor in one picture, as the Maps tab's relief (tools/make_globe_relief.py)
+  relief: () => loadImg('/static/assets/globe/looks/relief.webp').then(relief => ({relief, sea: relief, reliefK: lookK(), seaK: lookK()})),
+  satellite: () => loadImg('/static/assets/globe/looks/satellite.jpg').then(image => ({image, overlay: lookK(),""")
+js = rep(js, "night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: 0.45,",
+         "night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: lookK(),")
+js = rep(js, """const segHooks = {
+  look: () => applyLook(),""", """// the strength slider, as the Maps tab's: hidden for Painted, named for the look, back to the look's own strength on a change
+const strengthIn = $('g-strength'), strengthBox = strengthIn.closest('.map-look-strength');
+function strengthControl() {
+  const v = lookK() || 1;
+  strengthBox.hidden = S.look === 'painted';
+  $('g-strength-label').textContent = S.look === 'relief' ? 'Relief strength' : 'Colour strength';
+  strengthIn.value = String(v); strengthIn.setAttribute('aria-valuetext', Math.round(v * 100) + '%');
+}
+// the globe's picture is painted again for a new strength: once the slider rests a moment, and when it is let go
+let strengthTimer = 0;
+strengthIn.addEventListener('input', () => { strength = +strengthIn.value; strengthControl(); clearTimeout(strengthTimer); strengthTimer = setTimeout(applyLook, 120); });
+strengthIn.addEventListener('change', () => { clearTimeout(strengthTimer); applyLook(); });
+strengthControl();
+const segHooks = {
+  look: () => { strength = null; strengthControl(); applyLook(); },""")
 # the styles: the Maps tab's own do the page; these are the globe's own parts only
 css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
