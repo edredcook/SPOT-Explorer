@@ -104,13 +104,11 @@
 <section id="tab-maps" class="app-tab-panel" role="tabpanel" aria-labelledby="nav-maps" hidden>
   <div class="analysis-card map-workspace">
     <aside class="analysis-controls map-controls" aria-label="Map choices">
-      <section class="control-group">
-        <h2 class="control-heading">Where</h2>
-        <div id="map-place-control" class="control">
-          <label for="map-place">Go to</label>
-          <select id="map-place"></select>
-        </div>
-        <div id="map-grouping-control" class="control" hidden>
+      <!-- Grouping, at Regions only: which groups the colours show. Places are found with Search, which opens on every
+           country A to Z, a click or the trail, so there is no Go to menu (Ed, 6 Dec 2026). -->
+      <section id="map-grouping-control" class="control-group" hidden>
+        <h2 class="control-heading">Regions</h2>
+        <div class="control">
           <label for="map-grouping">Grouping</label>
           <select id="map-grouping">
             <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
@@ -118,18 +116,8 @@
           </select>
         </div>
       </section>
-      <section class="control-group">
-        <h2 class="control-heading">What</h2>
-        <div class="control">
-          <label for="map-output">Output</label>
-          <select id="map-output"></select>
-        </div>
-        <div class="control">
-          <label for="map-unit">Unit</label>
-          <select id="map-unit"></select>
-        </div>
-      </section>
-      <!-- Map style: how the values are drawn (Ed, 6 Dec 2026: in the pane; the map's look and layers are under Layers on the map) -->
+      <!-- Map style: pick a style, then its own choices (Ed, 6 Dec 2026). map.js styleMarkup fills it. The map's look
+           and layers are under Layers on the map. -->
       <section class="control-group">
         <h2 class="control-heading" id="map-style-heading">Map style</h2>
         <div id="map-style-box" class="map-style-box"></div>

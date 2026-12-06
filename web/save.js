@@ -27,7 +27,8 @@
       host: () => q('.map-main .plot-heading'), compact: true,
       el: () => q('#map-stage'),
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
-      note: () => caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0])),
+      // The Map style says what the colours, circles or pies show (map.js styleCaption).
+      note: () => caption(window.SPOTMap?.view?.saved().caption || '',
         q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
         q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.INTERMEDIATE ? window.SPOTCatalog.INTERMEDIATE_NOTE : '',
         ['Country boundaries', q('#world-map-chart')?.dataset.labels === 'on' ? 'place names' : '', q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'lakes and rivers' : '']
@@ -108,27 +109,38 @@
     const rows = [...table.querySelectorAll('tbody tr')].map(tr => Object.fromEntries([...tr.children].map((c, i) => [keys[i], value(text(c))])));
     return S.csv(keys, rows, [viewTitle(k), viewNote(k), cite()]);
   }
-  // The map's values for the level shown, from the release, at full precision.
+  // The map's values for the level shown, from the release, at full precision: each measure the Map style
+  // draws (a pie's total and its parts, or both of two measures), one row per place and measure.
   async function mapCSV() {
-    const C = window.SPOTCatalog, level = q('#map-resolution')?.dataset.value || 'national';
+    const C = window.SPOTCatalog, view = window.SPOTMap?.view?.saved();
+    if (!view) throw Error('no map');
+    const level = view.level;
     if (level === 'municipal') {
       // one country's municipalities: the release extract, through the download form when it is on
-      const country = q('#map-place')?.value;
+      const country = view.country;
       if (!country) throw Error('no country');
       const a = document.createElement('a'); a.href = '/api/municipal/download?' + new URLSearchParams({country}); a.dataset.download = 'municipal'; a.hidden = true;
       document.body.append(a); a.click(); a.remove(); return null;
     }
-    const spec = C.resolve(q('#map-output').value, q('#map-unit').value, level), from = spec && (spec.metric || spec.from);
-    if (!from) throw Error('no metric');
-    const params = {level, family: from.family, metric: from.id};
-    if (level === 'regional') params.scheme = q('#map-grouping').value;
+    const measures = view.measures.filter(m => m.metric);
+    if (!measures.length) throw Error('no metric');
+    const base = {level};
+    if (level === 'regional') base.scheme = view.scheme;
     // As drawn: countries with no UN intermediate region take their subregion.
-    if (level === 'regional' && params.scheme === C.INTERMEDIATE) params.fill = 'subregion';
-    const response = await fetch('/api/values?' + new URLSearchParams(params), {headers: {Accept: 'application/json'}});
-    if (!response.ok) throw Error('values');
-    const data = await response.json(), unit = C.unitLabel(spec);
-    const keys = ['id', 'name', 'unit', 'mean', 'p5', 'q1', 'median', 'q3', 'p95'];
-    const rows = data.rows.map(r => { const s = C.statistics(r.v, spec, r.population); return {id: r.id, name: r.name, unit, mean: s.mean ?? '', p5: s.p5 ?? '', q1: s.q1 ?? '', median: s.median ?? '', q3: s.q3 ?? '', p95: s.p95 ?? ''}; });
+    if (level === 'regional' && base.scheme === C.INTERMEDIATE) base.fill = 'subregion';
+    const payloads = await Promise.all(measures.map(async m => {
+      const response = await fetch('/api/values?' + new URLSearchParams({...base, family: m.metric.family, metric: m.metric.id}), {headers: {Accept: 'application/json'}});
+      if (!response.ok) throw Error('values');
+      return response.json();
+    }));
+    const several = measures.length > 1;
+    const keys = ['id', 'name', ...(several ? ['measure'] : []), 'unit', 'mean', 'p5', 'q1', 'median', 'q3', 'p95'];
+    const rows = [], byId = payloads.map(p => new Map(p.rows.map(r => [r.id, r])));
+    payloads[0].rows.forEach(first => measures.forEach((m, k) => {
+      const r = byId[k].get(first.id); if (!r) return;
+      const st = C.statistics(r.v, m.spec, r.population), unit = C.unitLabel(m.spec);
+      rows.push({id: r.id, name: r.name, ...(several ? {measure: m.name} : {}), unit, mean: st.mean ?? '', p5: st.p5 ?? '', q1: st.q1 ?? '', median: st.median ?? '', q3: st.q3 ?? '', p95: st.p95 ?? ''});
+    }));
     return S.csv(keys, rows, [CHARTS.map.title(), CHARTS.map.note(), cite()]);
   }
 

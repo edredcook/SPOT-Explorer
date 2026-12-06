@@ -884,6 +884,66 @@ css += """/* ---------- 6 Dec 2026: laid out as the Maps tab (Ed): Map style in 
 .gx-layers .fx .rng output{color:var(--ink)}
 @media(max-width:899px){.panel{max-height:none}.gx-layers{width:auto}}
 """
+# ---------- 6 Dec 2026: Map style with each style's own choices, and no Go to ----------
+# Ed: pick a style, then choose what it shows from lists that suit it (Output and Unit for coloured areas and circles,
+# the split for pies, both measures for two measures); Go to is gone, as Search opens on every country A to Z. So the
+# panel holds Grouping (at Regions only) and Map style, which globe-explore.js fills as map.js fills the Maps tab's.
+html = rep(html, """    <div class="grp gx-ctl">
+      <h2>Where</h2>
+      <label for="map-place">Go to</label>
+      <select id="map-place"></select>
+      <div id="map-grouping-control" class="gx-field" hidden>
+        <label for="map-grouping">Grouping</label>
+        <select id="map-grouping">
+          <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
+          <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
+        </select>
+      </div>
+    </div>
+    <div class="grp gx-ctl">
+      <h2>What</h2>
+      <label for="map-output">Output</label>
+      <select id="map-output"></select>
+      <label for="map-unit">Unit</label>
+      <select id="map-unit"></select>
+      <button id="map-profile-link" type="button" class="gx-profile" hidden>Country profile</button>
+    </div>
+    <div class="grp gx-ctl gx-style">
+      <h2 id="map-style-heading">Map style</h2>
+      <div id="map-style-box" class="map-style-box"></div>
+    </div>
+""", """    <div id="map-grouping-control" class="grp gx-ctl" hidden>
+      <h2>Regions</h2>
+      <label for="map-grouping">Grouping</label>
+      <select id="map-grouping">
+        <option>UN Region</option><option>UN Subregion</option><option>UN Intermediate region</option>
+        <option>OECD region</option><option>World Bank region</option><option>Income category</option><option>World</option>
+      </select>
+    </div>
+    <div class="grp gx-ctl gx-style">
+      <h2 id="map-style-heading">Map style</h2>
+      <div id="map-style-box" class="map-style-box"></div>
+      <button id="map-profile-link" type="button" class="gx-profile" hidden>Country profile</button>
+    </div>
+""")
+html = rep(html, "Output and Unit say what the colours show, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Go to, Search (the magnifying glass) or the trail above the globe. Map style, in the panel, draws the values as coloured areas, circles, pies or the two-variable map.",
+           "Map style, in the panel, draws the values as coloured areas, circles, pies or two measures, each with its own choices, and Detail shows regions, countries or a country's municipalities. Click a place to fly to it and open its card, or use Search (the magnifying glass, which opens on every country A to Z) or the trail above the globe.")
+assert 'map-place' not in html and 'Go to' not in html
+css += """/* ---------- 6 Dec 2026: Map style tiles and each style's own choices, on the globe's dark panel ---------- */
+.panel>.grp[hidden]+.grp{border-top:0;padding-top:0}
+.gx-style .map-style-tile{margin:0;background:rgba(255,255,255,.04);border-color:#5b6d82;color:#fff;font-size:13px}
+.gx-style .map-style-tile:hover{border-color:#9fb2c7}
+.gx-style .map-style-tile.is-on{border-color:#fff;box-shadow:0 2px 0 #fff;background:rgba(255,255,255,.1)}
+.gx-style .map-style-tile:has(input:focus-visible){outline-color:var(--lblue)}
+.gx-style .map-style-panel{background:rgba(255,255,255,.04);border-color:#3b4d63}
+.gx-style .map-style-help{color:var(--mist)}
+.gx-style .map-style-help b{color:#fff}
+.gx-style .map-style-field>label{margin:0;color:#fff;font-weight:600}
+.gx-style .map-style-field small{color:var(--mist)}
+.gx-style .map-style-swap{background:transparent;color:#fff;border-color:#9fb2c7}
+.gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
+.gx-style .map-style-size{margin:0}
+"""
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')

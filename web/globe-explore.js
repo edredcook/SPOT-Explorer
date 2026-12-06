@@ -2,11 +2,12 @@
 // The Maps tab's ways on the globe (Ed, 5 Dec 2026: "functionally the same as
 // the flat map"). Detail (Regions, Countries, Municipalities) says what the
 // colours show and never moves the globe; the place (the world, a group, a
-// country or a municipality) is where you are, changed by a click, Go to,
-// Search, the trail or Whole world, which fly the globe there and open the
-// place's card. Output, Unit, Grouping, the key, the hover popups, the place
-// cards with their facts, the map styles (coloured areas, circles, pies, the
-// two-variable map), the street base map, place names and Compare places are
+// country or a municipality) is where you are, changed by a click, Search
+// (which opens on every country, A to Z), the trail or Whole world, which fly
+// the globe there and open the place's card. Grouping, the key, the hover
+// popups, the place cards with their facts, Map style (coloured areas, circles,
+// pies and two measures, each with its own choices), the street base map,
+// place names and Compare places are
 // the Maps tab's own: the popup, card and key markup come from map.js, Compare
 // from mapcompare.js, and the controls carry the Maps tab's ids. The globe
 // itself (globe-core.js) and its own layers (looks, fires, litter, lakes and
@@ -96,7 +97,7 @@
     const groupsById = new Map((o.meta.groups || []).map(g => [g.id, g]));
     const year = String(o.meta.release?.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
-    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: true, water: o.water !== false,
+    const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true, water: o.water !== false,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: 1, legendOpen: true, near: new Map(), nearCount: 0};
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
     let cmp = null, muni = null, base = null, roads = null, hovered = null, hoverToken = 0, picks = [];
@@ -157,8 +158,8 @@
     function municipalValues(country, metric) {
       const key = country + '|' + metric;
       if (!municipalCache.has(key)) {
-        // The chosen country and up to NEAR_MAX neighbours, two or three outputs each.
-        if (municipalCache.size > 39) municipalCache.delete(municipalCache.keys().next().value);
+        // The chosen country and up to NEAR_MAX neighbours, up to nine outputs each (pies of where MSW goes).
+        if (municipalCache.size > 99) municipalCache.delete(municipalCache.keys().next().value);
         municipalCache.set(key, json('/api/municipal/values?' + new URLSearchParams({country, metric, statistic: 'Mean'})).catch(error => { municipalCache.delete(key); throw error; }));
       }
       return municipalCache.get(key);
@@ -171,45 +172,34 @@
       return anchorSets.get(country);
     }
     const symbolStyle = () => s.style === 'symbols' || s.style === 'composition';
-    const specNow = () => C.resolve(s.output, s.unit, s.level);
+    const specNow = () => M.styleSpec(s, C);
+    // Each pie's parts, or the Across measure, for the regions or countries (map.js loadExtras).
     async function loadExtras(revision) {
       s.extra = {};
-      const O = id => ({family: 'outputs', id});
-      if (s.style === 'composition') {
-        const perPerson = s.spec.unit === 'per_person';
-        const [d, b] = await Promise.all([load(s.level, O(perPerson ? 'plas_debris_em_per_cap' : 'plas_debris_em')), load(s.level, O(perPerson ? 'plas_burn_em_per_cap' : 'plas_burn_em'))]);
-        if (revision !== s.revision) return;
-        const dm = new Map(d.rows.map(r => [r.id, r.v.mean])), bm = new Map(b.rows.map(r => [r.id, r.v.mean]));
-        for (const row of s.rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)};
-      }
-      if (s.style === 'bivariate') {
-        const [c, p] = await Promise.all([load(s.level, O('col_cov_pct_gen_exc_lit')), load(s.level, O('plas_em_per_cap'))]);
-        if (revision !== s.revision) return;
-        const cm = new Map(c.rows.map(r => [r.id, r.v.mean])), pm = new Map(p.rows.map(r => [r.id, r.v.mean]));
-        for (const row of s.rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)};
-        s.extra.xBounds = M.thirds(s.rows.map(r => r.extra.coverage)); s.extra.yBounds = M.thirds(s.rows.map(r => r.extra.perPerson));
-      }
+      const metrics = M.styleExtraMetrics(s, C);
+      if (!metrics.length) return;
+      const payloads = await Promise.all(metrics.map(id => load(s.level, {family: 'outputs', id})));
+      if (revision !== s.revision) return;
+      const means = new Map(metrics.map((id, i) => [id, new Map(payloads[i].rows.map(r => [r.id, r.v?.mean]))]));
+      for (const row of s.rows) row.extra = M.styleExtra(s, C, row, means);
+      s.extra = M.styleBounds(s, s.rows);
     }
-    // A country's extra outputs for the style (pies, the two-variable map) on
-    // its rows, and its circles; returns {anchors, marks}.
+    // A country's extra outputs for the style (each pie's parts, the Across
+    // measure) on its rows, and its circles; returns {anchors, marks}.
     async function attachExtras(country, spec, rows) {
-      const jobs = {};
-      if (s.style === 'composition') { const pp = spec.unit === 'per_person'; jobs.debris = municipalValues(country, pp ? 'plas_debris_em_per_cap' : 'plas_debris_em'); jobs.burned = municipalValues(country, pp ? 'plas_burn_em_per_cap' : 'plas_burn_em'); }
-      if (s.style === 'bivariate') { jobs.coverage = municipalValues(country, 'col_cov_pct_gen_exc_lit'); jobs.perPerson = municipalValues(country, 'plas_em_per_cap'); }
-      jobs.anchors = anchorsFor(country);
-      const x = Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([k, job]) => [k, await job])));
-      const means = payload => new Map((payload?.rows || []).map(r => [r.id, Object.values(r.values || {})[0]?.mean]));
-      if (x.debris && x.burned) { const dm = means(x.debris), bm = means(x.burned); for (const row of rows) row.extra = {debris: dm.get(row.id), burned: bm.get(row.id)}; }
-      if (x.coverage && x.perPerson) { const cm = means(x.coverage), pm = means(x.perPerson); for (const row of rows) row.extra = {coverage: cm.get(row.id), perPerson: pm.get(row.id)}; }
-      const anchors = x.anchors?.available ? x.anchors.anchors : null, marks = [];
+      const metrics = M.styleExtraMetrics(s, C);
+      const [list, payload] = await Promise.all([Promise.all(metrics.map(async metric => [metric,
+        new Map(((await municipalValues(country, metric))?.rows || []).map(r => [r.id, r.values?.[metric]?.mean]))])), anchorsFor(country)]);
+      const means = new Map(list);
+      for (const row of rows) row.extra = M.styleExtra(s, C, row, means);
+      const anchors = payload?.available ? payload.anchors : null, marks = [];
       if (anchors) for (const row of rows) { const p = anchors[row.id]; if (Array.isArray(p) && p.every(finite)) marks.push({id: row.id, row, value: row.stats?.mean, lon: p[0], lat: p[1], country}); }
       marks.sort((a, b) => (finite(b.value) ? b.value : -1) - (finite(a.value) ? a.value : -1));
       return {anchors, marks};
     }
     async function municipalExtras(country, spec, rows) {
       const {anchors, marks} = await attachExtras(country, spec, rows);
-      s.extra = {};
-      if (s.style === 'bivariate') { s.extra.xBounds = M.thirds(rows.map(r => r.extra?.coverage)); s.extra.yBounds = M.thirds(rows.map(r => r.extra?.perPerson)); }
+      s.extra = M.styleBounds(s, rows);
       s.anchorsOf = anchors; s.marks = marks;
       s.marksMax = Math.max(0, ...s.marks.map(m => m.value).filter(finite));
     }
@@ -228,10 +218,7 @@
     // A place's colour, or null where it has no value (the Maps tab's colourOf).
     function colourOf(row) {
       if (!row) return null;
-      if (s.style === 'bivariate') {
-        const x = M.classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = M.classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]);
-        return x == null || y == null ? null : M.BIVARIATE[y][x];
-      }
+      if (s.style === 'bivariate') return M.bivariateColour(row, s.extra);
       if (symbolStyle()) return null;
       return M.valueColour(row.stats?.mean, s.scale, ramp);
     }
@@ -260,7 +247,7 @@
     function muniColour(id) { return unitColour(s.municipalRows?.get(id)); }
     function unitColour(row) {
       if (!row) return null;
-      if (s.style === 'bivariate') { const x = M.classIndex(row.extra?.coverage, s.extra.xBounds || [null, null]), y = M.classIndex(row.extra?.perPerson, s.extra.yBounds || [null, null]); return x == null || y == null ? M.MUNICIPAL_MISSING : M.BIVARIATE[y][x]; }
+      if (s.style === 'bivariate') return M.bivariateColour(row, s.extra) || M.MUNICIPAL_MISSING;
       if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
       return M.valueColour(row.stats.mean, s.scale, ramp) || M.MUNICIPAL_MISSING;
     }
@@ -283,7 +270,7 @@
     // current output, unit and style is hidden until it is reloaded.
     const NEAR_MAX = 6, noMunicipal = new Set();
     let nearLast = '', nearRun = 0;
-    const nearKey = () => s.output + '|' + s.unit + '|' + s.style;
+    const nearKey = () => M.styleKey(s);
     const nearShown = id => s.level === 'municipal' && Boolean(s.country) && id !== s.country && s.near.get(id)?.key === nearKey() && Boolean(s.near.get(id)?.rows);
     function dropNear(id) { s.near.get(id)?.layer?.remove(); s.near.delete(id); }
     function clearNear() { nearRun++; nearLast = ''; for (const id of [...s.near.keys()]) dropNear(id); s.nearCount = 0; }
@@ -321,7 +308,7 @@
     // Checked every second while at Municipalities; acts once the countries in
     // view are the same twice running, so a spin does not load what it passes.
     function tickNear(now) {
-      if (s.level !== 'municipal' || !s.country || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(s.output, 'municipal')) { if (s.near.size && (s.level !== 'municipal' || !s.country)) clearNear(); return; }
+      if (s.level !== 'municipal' || !s.country || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(M.styleOutput(s), 'municipal')) { if (s.near.size && (s.level !== 'municipal' || !s.country)) clearNear(); return; }
       const want = countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX);
       const key = want.join() + '|' + s.country + '|' + nearKey();
       if (key !== nearLast && !now) { nearLast = key; return; }
@@ -447,15 +434,8 @@
       badges(g);
     }
     const at = (lon, lat) => api.toScreen(lon, lat);
-    function wedge(g, x, y, r, debris, burned) {
-      const w = M.pieWedges(debris, burned);
-      g.beginPath(); g.arc(x, y, r, 0, TAU);
-      if (!w) { g.fillStyle = missingFill(); g.fill(); return; }
-      if (w.length === 1) { g.fillStyle = w[0].colour; g.fill(); return; }
-      g.fillStyle = M.BURNED; g.fill();
-      g.beginPath(); g.moveTo(x, y); g.arc(x, y, r, w[0].start, w[0].end); g.closePath(); g.fillStyle = w[0].colour; g.fill();
-      g.beginPath(); g.arc(x, y, r, 0, TAU);
-    }
+    // A pie of the chosen split (map.js drawPie), leaving its circle as the path for the outline.
+    function wedge(g, x, y, r, row) { M.drawPie(g, x, y, r, M.rowWedges(row, s), missingFill()); }
     function symbols(g, W, H) {
       const pies = s.style === 'composition', fill = d3.color(C.BRAND.magenta).copy({opacity: .62}).toString(), b = box(), width = b.right - b.left;
       g.lineJoin = 'round';
@@ -470,7 +450,7 @@
           const p = at(m.lon, m.lat); if (!p || p.x + r < 0 || p.y + r < 0 || p.x - r > W || p.y - r > H) continue;
           drawnMarks.push({x: p.x, y: p.y, r, row: m.row, kind: 'municipality', country: m.country});
           if (m.id === selId) sel = {x: p.x, y: p.y, r};
-          if (pies) wedge(g, p.x, p.y, r, m.row.extra?.debris, m.row.extra?.burned);
+          if (pies) wedge(g, p.x, p.y, r, m.row);
           else { g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fillStyle = fill; g.fill(); }
           if (r >= 2) { g.strokeStyle = '#fff'; g.lineWidth = r >= 4 ? 1 : .6; g.stroke(); }
         }
@@ -485,6 +465,8 @@
         list.push({id, row, location: a.location});
       }
       const max = Math.max(0, ...list.map(d => d.row.stats.mean).filter(finite));
+      // The key's circle sizes follow the largest circle drawn (after this frame, so the key is not redrawn mid-frame).
+      if (max !== s.symbolMax || width !== s.symbolWidth) { s.symbolMax = max; s.symbolWidth = width; requestAnimationFrame(() => { legend(); relayout(); }); }
       list.sort((a, b2) => (b2.row.stats.mean || 0) - (a.row.stats.mean || 0));
       for (const d of list) {
         const p = at(d.location[0], d.location[1]); if (!p) continue;
@@ -492,7 +474,7 @@
         if (!finite(v)) { g.strokeStyle = '#7d837b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(p.x - 3, p.y - 3); g.lineTo(p.x + 3, p.y + 3); g.moveTo(p.x - 3, p.y + 3); g.lineTo(p.x + 3, p.y - 3); g.stroke(); continue; }
         if (r <= 0) { g.beginPath(); g.arc(p.x, p.y, 2.5, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#7d837b'; g.lineWidth = 1; g.stroke(); continue; }
         drawnMarks.push({x: p.x, y: p.y, r, id: d.id, row: d.row, kind: s.level === 'regional' ? 'group' : 'country'});
-        if (pies) wedge(g, p.x, p.y, r, d.row.extra?.debris, d.row.extra?.burned);
+        if (pies) wedge(g, p.x, p.y, r, d.row);
         else { g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fillStyle = fill; g.fill(); }
         const chosen = s.selected && d.id === s.selected.id;
         g.strokeStyle = chosen ? '#16273a' : '#fff'; g.lineWidth = chosen ? 2.4 : 1; g.stroke();
@@ -513,13 +495,13 @@
     function topPlaces() {
       const key = [s.revision, s.loading, s.level, s.style, s.focus?.id, s.country].join('|');
       if (topMemo.key === key) return topMemo;
-      const value = row => s.style === 'bivariate' ? row.extra?.perPerson : row.stats?.mean;
+      const value = row => row.stats?.mean;
       const rows = s.loading ? [] : s.level === 'national' ? s.rows.filter(r => entities.has(r.id) && (!s.focus || s.focus.members.includes(r.id)))
         : s.level === 'municipal' && s.municipalRows ? s.municipalRows.values() : [];
       const ranked = topOf(rows, value);
       const where = s.level === 'municipal' ? s.municipal?.country?.name || entities.get(s.country)?.name : s.focus?.name;
       topMemo = {key, kind: s.level === 'municipal' ? 'municipalities' : 'countries', ids: ranked.map(r => r.id), where,
-        what: s.style === 'bivariate' ? 'plastic emissions per person' : null};
+        what: s.style === 'bivariate' ? M.pairOf(s.pairY).title : null};
       return topMemo;
     }
     // The SPOT country a Natural Earth country name stands for: the one under its label point in the Maps tab's outlines,
@@ -724,13 +706,13 @@
       popup.querySelector('.popup-close')?.addEventListener('click', () => { unpin(); });
       popup.querySelectorAll('.popup-profile').forEach(b => b.addEventListener('click', () => goProfile(b.dataset.profile)));
       $('map-live').textContent = target.name + ': ' + (target.row ? M.popupWithUnit(target.stats?.mean, s.spec, C) : 'no released value') + ', ' + year + '.';
-      const label = M.stepFor(target.kind, s.level, C.outputAvailable(s.output, 'municipal'));
+      const label = M.stepFor(target.kind, s.level, C.outputAvailable(M.styleOutput(s), 'municipal'));
       if (label) {
         let actions = popup.querySelector('.popup-actions');
         if (!actions) { actions = document.createElement('div'); actions.className = 'popup-actions'; popup.append(actions); }
         const b = document.createElement('button'); b.type = 'button'; b.className = 'popup-step'; b.textContent = label; b.addEventListener('click', stepDown); actions.prepend(b);
       }
-      const plastic = C.output(s.output).plastic && target.row;
+      const plastic = C.output(M.styleOutput(s)).plastic && target.row;
       if (plastic || M.hasFacts(target)) showDetails(target, plastic);
       atlas.classList.add('has-card'); relayout();
       // on a phone the card is a sheet along the bottom: bring the globe up above it
@@ -920,7 +902,7 @@
       push(); unpin();
       s.level = 'municipal';
       setPlace({kind: 'municipality', id: result.id, name: result.name, country: result.country});
-      if (!C.outputAvailable(s.output, 'municipal')) { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; }
+      M.fitStyle(s, C);
       syncControls();
       await refresh();
       const row = s.municipalRows?.get(result.id), anchors2 = await anchorsFor(result.country), pt = anchors2?.available && anchors2.anchors?.[result.id];
@@ -932,7 +914,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, style: 'choropleth', basemap: false, labels: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true});
       setPlace(null); basemap(); syncSwitches(); showNames();
       syncControls(); refresh().then(() => api.resetTurning());
     }
@@ -969,8 +951,9 @@
     function status(message, error) { const el = $('map-status'); if (el) { el.textContent = message || ''; el.classList.toggle('error', Boolean(error)); } }
     async function refresh() {
       const revision = ++s.revision;
-      if (!C.outputAvailable(s.output, s.level) && s.level === 'municipal') { s.output = C.DEFAULT.output; s.unit = C.DEFAULT.unit; status('That output is released for countries and regions only, so the globe shows plastic emissions.'); }
-      const spec = specNow(); s.spec = spec; populateUnits();
+      const gaveWay = M.fitStyle(s, C);
+      if (gaveWay) { status(gaveWay.replace('the map shows', 'the globe shows')); styleControls(); }
+      const spec = specNow(); s.spec = spec;
       if (!spec) return;
       s.loading = true; status('Loading…');
       try {
@@ -1013,40 +996,17 @@
     }
     // Beside the title only the year, as on the Maps tab: the key's title gives the unit.
     function titles() {
-      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-chart-title').textContent = M.styleTitle(s, C);
       $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
-    function populateOutputs() {
-      const select = $('map-output'); select.replaceChildren();
-      for (const group of C.GROUPS) {
-        const og = document.createElement('optgroup'); og.label = group.label;
-        for (const output of group.outputs) { const op = new Option(output.label, output.id); op.disabled = !C.outputAvailable(output.id, s.level); if (op.disabled) op.textContent += ' (countries and regions only)'; og.append(op); }
-        select.append(og);
-      }
-      select.value = s.output;
-    }
-    function populateUnits() {
-      const select = $('map-unit'); select.replaceChildren();
-      const units = C.unitsFor(s.output, s.level), chosen = C.resolve(s.output, s.unit, s.level);
-      for (const spec of units) { const op = new Option(spec.missing ? spec.label + ' (not in the release)' : !spec.available ? spec.label + ' (countries and regions only)' : C.unitLabel(spec), spec.unit); op.disabled = !spec.available; select.append(op); }
-      if (chosen) select.value = chosen.unit;
-      select.disabled = s.style === 'bivariate';
-      $('map-output').disabled = select.disabled;
-    }
-    function populatePlaces() {
-      const select = $('map-place'); select.replaceChildren(new Option('Whole world', ''));
-      [...entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')).forEach(e => select.append(new Option(e.name, e.id)));
-    }
     function syncControls() {
       const detail = $('map-resolution');
       detail.dataset.value = s.level;
       detail.querySelectorAll('button[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === s.level)));
       $('map-grouping').value = s.scheme;
       $('map-grouping-control').hidden = s.level !== 'regional';
-      $('map-place').value = s.country || '';
-      populateOutputs(); populateUnits();
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
@@ -1057,15 +1017,12 @@
       $('map-zoom-in').disabled = api.zoom >= 49.5;
       $('map-zoom-out').disabled = api.zoom <= .71;
     }
-    // Map style, in the side panel as on the Maps tab (Ed, 6 Dec 2026): how the values are drawn. The globe's look and
-    // its layers are under Layers, the stacked squares beside the globe.
+    // Map style, in the side panel as on the Maps tab (Ed, 6 Dec 2026): how the values are drawn, then that style's own
+    // choices. The globe's look and its layers are under Layers, the stacked squares beside the globe.
     function styleControls() {
       const box = $('map-style-box'); if (!box) return;
-      const allowed = M.stylesAllowed(specNow(), s.output);
-      if (!allowed[s.style]) s.style = 'choropleth';
-      box.innerHTML = M.styleMarkup(s, allowed, '<p class="map-style-note">With circles and pies, the land keeps the globe’s look (Globe look, under Layers).</p>');
-      box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      box.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); api.kick(); });
+      M.renderStyle(box, s, C, {changed() { unpin(); styleControls(); refresh(); }, sized() { api.kick(); legend(); }},
+        '<p class="map-style-note">With circles and pies, the land keeps the globe’s look (Globe look, under Layers).</p>');
     }
     function setWater(b) { s.water = !!b; }
     // Place names and the street map are switches under Layers, beside lakes and rivers, fires and litter (as the
@@ -1084,21 +1041,15 @@
       const open = panel.hidden;
       for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
       panel.hidden = !open; button.setAttribute('aria-expanded', String(open));
-      if (open && panel.id === 'map-search-panel') $('map-search-input').focus();
+      // Search opens on every country and territory, A to Z (map.js searchMatches).
+      if (open && panel.id === 'map-search-panel') { $('map-search-input').value = ''; search(''); $('map-search-input').focus(); }
     }
 
     // ---------- search ----------
     let searchTimer = null, searchController = null;
-    function localMatches(q) {
-      const needle = q.toLowerCase(), out = [];
-      for (const e of entities.values()) if (e.name.toLowerCase().includes(needle) || e.id.toLowerCase() === needle) out.push({kind: 'country', id: e.id, name: e.name});
-      for (const g of groupsById.values()) { const name = C.groupName(g); if (g.name !== 'NA' && name.toLowerCase().includes(needle)) out.push({kind: 'group', id: g.id, name, scheme: g.scheme}); }
-      return out.sort((a, b) => (a.name.toLowerCase().startsWith(needle) ? 0 : 1) - (b.name.toLowerCase().startsWith(needle) ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 10);
-    }
     function renderResults(list, q) {
       const el = $('map-search-results');
-      if (!list.length) { el.innerHTML = q.length >= 2 ? '<li class="search-empty">No matches</li>' : ''; return; }
-      el.innerHTML = list.map((r, i) => `<li><button type="button" data-i="${i}"><strong>${esc(r.name)}</strong><span>${esc(r.kind === 'municipality' ? (r.area ? r.area + ', ' : '') + r.country_name : r.kind === 'group' ? r.scheme : 'Country / territory')}</span></button></li>`).join('');
+      el.innerHTML = M.searchMarkup(list, q, entities);
       el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
         const r = list[Number(b.dataset.i)];
         $('map-search-panel').hidden = true; $('map-tool-search').setAttribute('aria-expanded', 'false');
@@ -1108,7 +1059,7 @@
     }
     function search(q) {
       clearTimeout(searchTimer); searchController?.abort();
-      const local = q.length >= 2 ? localMatches(q) : [];
+      const local = M.searchMatches(q, entities, groupsById, C);
       renderResults(local, q);
       if (q.length < 2) return;
       searchTimer = setTimeout(async () => {
@@ -1121,9 +1072,6 @@
     // ---------- wiring ----------
     $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
     $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
-    $('map-place').addEventListener('change', () => { const id = $('map-place').value; if (id) goToCountry(id, 'menu'); else goWorld(); });
-    $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); styleControls(); refresh(); });
-    $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); styleControls(); refresh(); });
     $('map-reset-all').addEventListener('click', resetAll);
     $('map-profile-link').addEventListener('click', e => goProfile(e.currentTarget.dataset.profile));
     $('map-zoom-in').addEventListener('click', () => api.zoomBy(2));
@@ -1134,7 +1082,7 @@
     $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
     $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
     $('map-search-input').addEventListener('input', e => search(e.target.value.trim()));
-    $('map-search-input').addEventListener('keydown', e => { if (e.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (e.key === 'Enter') { e.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
+    $('map-search-input').addEventListener('keydown', e => { if (e.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
     $('map-legend').addEventListener('click', e => { if (!e.target.closest('.legend-toggle')) return; s.legendOpen = s.legendOpen === false; legend(); relayout(); $('map-legend').querySelector('.legend-toggle')?.focus(); });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.target.closest?.('input, select, textarea') || atlas.classList.contains('is-comparing') || cmp?.picking) return;
@@ -1147,7 +1095,7 @@
     });
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => relayout()); ['gx-head', 'gx-key'].forEach(id => $(id) && ro.observe($(id))); }
 
-    populatePlaces(); wireSwitches(); syncSwitches(); syncControls(); crumbs(); attribution(); showNames();
+    wireSwitches(); syncSwitches(); syncControls(); crumbs(); attribution(); showNames();
     // Compare places (mapcompare.js): the Maps tab's own, with the globe drawing the chosen places.
     const sr = () => stage.getBoundingClientRect();
     cmp = window.SPOTMapCompare?.create({
