@@ -248,6 +248,8 @@ function idGrid(geo) {
    o.fireMin (40,000 t: at least one fire), o.fireUnit (75,000 t: one fire per this many tonnes burned), o.debMin (30,000 t)
    o.water: lakes and rivers, as water.json's url or its parsed contents (left out: none); settings.water false hides them, then refresh('water')
    o.outline: folder of the detailed coasts and borders (web/assets/globe/outline/), loaded square by square once zoomed in (left out: coarse only)
+   o.stars {gain, twinkle, size, more}: brighter stars (gain 1 as before), how much they twinkle and now and then glint (twinkle 0 as
+         before, 1 for the Globe page), how big (1 as before) and how many more (1 as before)
    o.on {fail(msg), ready(), facing(row), select(row|null), free(bool), zoom(z), marker(hit|null, ev), hover(hit|null, x, y, tileHit|null), frame(t),
          tap(ev) -> false to let the core handle a tap (tiles, then the nearest country); anything else and the page has handled it,
          tile({layer, hit, lon, lat}, ev) -> false to let the tap through to the country (a tap on a tile layer: see addTiles),
@@ -306,13 +308,15 @@ function mount(o) {
   const rim = new T.Mesh(new T.SphereGeometry(1.004, 64, 48), new T.ShaderMaterial({uniforms: {uC: rimC}, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: VS,
     fragmentShader: 'uniform vec3 uC; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - clamp(dot(vN, vV), 0.0, 1.0); gl_FragColor = vec4(uC, pow(f, 5.0) * 0.75); }'}));
   glow.renderOrder = 1; rim.renderOrder = 2; scene.add(glow); tilt.add(rim);
-  // stars
-  const NS = coarse ? 900 : 1600, sP = new Float32Array(NS * 3), sS = new Float32Array(NS), sPh = new Float32Array(NS);
-  for (let i = 0; i < NS; i++) { let x, y, z, d; do { x = rnd(-1, 1); y = rnd(-1, 1); z = rnd(-1, 1); d = Math.hypot(x, y, z); } while (d > 1 || d < 0.1); sP.set([x / d * 60, y / d * 60, z / d * 60], i * 3); sS[i] = 0.7 + Math.random() ** 4 * 2.4; sPh[i] = Math.random() * 6.283; }
+  // stars (o.stars: brighter, twinkling and glinting now and then on the Globe page, Ed 6 Dec 2026)
+  const SO = o.stars || {}, sGain = SO.gain || 1, sTw = SO.twinkle || 0, sSize = SO.size || 1;
+  const NS = Math.round((coarse ? 900 : 1600) * (SO.more || 1)), sP = new Float32Array(NS * 3), sS = new Float32Array(NS), sPh = new Float32Array(NS);
+  for (let i = 0; i < NS; i++) { let x, y, z, d; do { x = rnd(-1, 1); y = rnd(-1, 1); z = rnd(-1, 1); d = Math.hypot(x, y, z); } while (d > 1 || d < 0.1); sP.set([x / d * 60, y / d * 60, z / d * 60], i * 3); sS[i] = (0.7 + Math.random() ** 4 * 2.4) * sSize; sPh[i] = Math.random() * 6.283; }
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sP, 3)); sg.setAttribute('aSize', new T.BufferAttribute(sS, 1)); sg.setAttribute('aPh', new T.BufferAttribute(sPh, 1));
-  const starMat = new T.ShaderMaterial({uniforms: {uT: {value: 0}, uDpr: {value: dpr}}, transparent: true, depthWrite: false,
-    vertexShader: 'attribute float aSize; attribute float aPh; uniform float uT; uniform float uDpr; varying float vB; void main(){ vB = 0.6 + 0.4 * sin(uT * (0.5 + fract(aPh) * 1.6) + aPh); gl_PointSize = aSize * uDpr; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float vB; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; gl_FragColor = vec4(0.86, 0.91, 1.0, (1.0 - d) * vB); }'});
+  // twinkle 0 is the old star exactly; towards 1 each star breathes deeper and a few at a time glint (a short, bigger flash)
+  const starMat = new T.ShaderMaterial({uniforms: {uT: {value: 0}, uDpr: {value: dpr}, uGain: {value: sGain}, uTw: {value: sTw}}, transparent: true, depthWrite: false,
+    vertexShader: 'attribute float aSize; attribute float aPh; uniform float uT; uniform float uDpr; uniform float uGain; uniform float uTw; varying float vB; varying float vSoft; void main(){ float s = sin(uT * (0.5 + fract(aPh) * 1.6) + aPh); float g = pow(max(0.0, sin(uT * (0.23 + fract(aPh * 7.31) * 0.5) + aPh * 3.7)), 40.0) * uTw; vB = uGain * (0.6 - 0.15 * uTw + (0.4 + 0.15 * uTw) * s) + g * 1.4; vSoft = uTw; gl_PointSize = aSize * uDpr * (1.0 + g * 0.9); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vB; varying float vSoft; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; float a = 1.0 - d; a = mix(a, a * a * (3.0 - 2.0 * a), vSoft); gl_FragColor = vec4(0.86, 0.91, 1.0, a * vB); }'});
   const stars = new T.Points(sg, starMat); stars.renderOrder = -1; stars.frustumCulled = false; scene.add(stars);
 
   // countries: fires where plastic is open burned, litter where debris is emitted

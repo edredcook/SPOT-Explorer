@@ -551,9 +551,7 @@ if not FACILITIES:
 # and the flat map's circles, pies, two-variable map, street base map and place names too. The Maps tab's controls, key,
 # popups, place cards, Search, layers panel and Compare places come over with their own ids and styles (web/globe-explore.js,
 # web/globe-maps.css from tools/globe_maps_css.py); the panel keeps the globe's own layers. Facility symbols stay shelved.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import globe_maps_css  # noqa: E402
-(REPO / 'web' / 'globe-maps.css').write_text(globe_maps_css.extract(REPO), encoding='utf-8')
+# (6 Dec 2026, evening: the page now loads the Maps tab's own styles.css and site.css, so globe-maps.css has gone.)
 html = rep(html, '<link rel="stylesheet" href="/static/globe.css">\n', '<link rel="stylesheet" href="/static/globe-maps.css">\n<link rel="stylesheet" href="/static/globe.css">\n')
 html = rep(html, '<script src="/static/vendor/three-0.128.0.min.js" defer></script>\n',
            '<script src="/static/vendor/three-0.128.0.min.js" defer></script>\n<script src="/static/vendor/d3.v7.9.0.min.js" defer></script>\n<script src="/static/share.js" defer></script>\n'
@@ -991,6 +989,121 @@ css += """/* the Save bar at the foot of the key, on the key's white */
 .gx-key[data-look=clear]{background:transparent;border:1px solid rgba(22,39,58,.25)}
 """
 css += '/* the menu gained How it works (6 Dec 2026): tighten it between 1200 and 1400px so it still fits on one row */\n@media(min-width:1201px) and (max-width:1400px){.mast{gap:16px}.tabs a,.ident a{padding:0 10px}.mast>.trial-link~.ident{margin-left:-10px}}\n@media(min-width:1201px) and (max-width:1280px){.mast{gap:10px}.tabs a,.ident a{padding:0 8px}.mast>.trial-link{padding:0 8px}.mast>.trial-link~.ident{margin-left:-8px}}\n'
+# ---------- 6 Dec 2026 (evening): the Maps tab's own page, with the globe in the map's place ----------
+# Ed: "the two pages should look the same, the main difference is one has a flat map and the other a globe", so moving
+# from one to the other is like the map changing form. The page is now the Maps tab's markup with the Maps tab's own
+# stylesheets (styles.css and site.css, in place of globe-maps.css): the same menu, the left pane with Map style and
+# Definitions and methods, the title with Compare places, Detail, the trail and Reset, the tools down the right of the
+# map frame, the key along the foot of the frame and the Save bar beneath it. The frame holds the globe on black, starry
+# space. The notes under the globe, the line about what faces you and the Pause button and zoom readout beside the key
+# have gone (Ed crossed them out); Pause is a tool at the foot of the tools column.
+INDEX = (REPO / 'web' / 'index.html').read_text(encoding='utf-8')
+import re  # noqa: E402
+
+# the menu: the explorer's own, with links in place of its tabs (Globe after Maps, How it works last), the same Cite and
+# Methods (dialogs, as on the explorer: foot.js opens them) and the trial homepage link
+head = cut(INDEX, '<header class="app-header">', '</header>')
+tabs = re.findall(r'data-app-tab="([a-z]+)">([^<]+)</button>', head)
+assert [t for t, _ in tabs] == ['maps', 'country', 'compare', 'relationships', 'data'], tabs
+links = [('/#maps', 'Maps'), ('/globe', 'Globe')] + [('/#' + t, name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
+nav = ('  <div class="app-navrow">\n  <nav class="app-tabs" aria-label="Views">\n'
+       + ''.join(f'    <a class="app-tablink" href="{h}"{" aria-current=\"page\"" if h == "/globe" else ""}>{n}</a>\n' for h, n in links)
+       + '  </nav>\n  </div>\n')
+head = rep(head, cut(head, '  <div class="app-navrow">', '  </div>\n  <div class="app-identity">'), nav + '  <div class="app-identity">')
+assert 'role="tab' not in head and 'data-app-tab' not in head
+# the left pane, the title row and Detail with Reset: the Maps tab's own, word for word but for the globe's names
+pane = cut(INDEX, '    <aside class="analysis-controls map-controls" aria-label="Map choices">', '    </aside>')
+pane = re.sub(r'\n *<!--.*?-->', '', pane, flags=re.S)
+pane = rep(pane, '<aside class="analysis-controls map-controls" aria-label="Map choices">', '<aside class="analysis-controls map-controls" id="panel" aria-label="Globe choices">')
+title = cut(INDEX, '      <div class="plot-heading">', '      <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>')
+title = rep(title, 'Reset map</button>', 'Reset globe</button>')
+title = rep(title, '<div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>', '<div id="map-status" class="map-status" role="status" aria-live="polite"></div>')
+# what the frame holds: the globe, then over it the Maps tab's tools (with Pause), Search and Layers, the prompt and the
+# popup; the key and its credits along the foot
+tools = cut(html, '    <div class="map-tools" role="toolbar" aria-label="Globe tools" aria-orientation="vertical">', '    </div>\n    <div id="map-search-panel"')[:-len('\n    <div id="map-search-panel"')]
+tools = rep(tools, """      <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
+      </button>
+""", """      <button id="map-reset" type="button" class="map-tool" aria-label="Show the whole world" title="Whole world">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-3 3.2-3 13.8 0 17M12 3.5c3 3.2 3 13.8 0 17"/></svg>
+      </button>
+      <span class="map-tool-gap" aria-hidden="true"></span>
+      <button id="g-pause" type="button" class="map-tool gx-pause" aria-pressed="false" aria-label="Pause the globe" title="Pause">
+        <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+        <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+      </button>
+""")
+panels = cut(html, '    <div id="map-search-panel"', '      </div>\n    </div>\n    <p id="map-prompt"')[:-len('\n    <p id="map-prompt"')]
+canvas = cut(html, '    <canvas id="globe-cv"', '></canvas>')
+grid = cut(html, '  <section id="map-compare-grid"', '  </section>')
+grid = '\n'.join(('  ' + line) if line else line for line in grid.split('\n'))
+ind = lambda t: '\n'.join(('  ' + line) if line else line for line in t.split('\n'))
+dialogs = cut(INDEX, '<dialog id="cite-dialog"', '</dialog>') + '\n\n' + cut(INDEX, '<dialog id="methods-dialog"', '</dialog>')
+body = f"""<body class="globe-page">
+<a class="skip-link" href="#app-main">Skip to content</a>
+{head}
+
+<main id="app-main" class="app-main">
+<section class="app-tab-panel" aria-label="Globe">
+  <div class="analysis-card map-workspace">
+{pane}
+
+    <div class="analysis-view map-main" id="atlas">
+{title}
+      <div class="map-stage globe-frame" id="globe-frame">
+        <div class="gstage" id="gstage">
+  {ind(canvas)}
+          <canvas class="gx-marks" id="gx-marks" aria-hidden="true"></canvas>
+          <div class="glabels" id="glabels"></div>
+          <div class="tip" id="tip" hidden></div>
+          <div class="card" id="card" hidden role="dialog" aria-label="Details"></div>
+          <p class="stage-msg" id="globe-msg">Loading the globe…</p>
+        </div>
+{ind(tools)}
+{ind(panels)}
+        <p id="map-prompt" class="map-prompt" hidden></p>
+        <div id="map-popup" class="map-popup" hidden></div>
+        <div class="gx-key" id="gx-key">
+          <div id="map-compare-tray" class="cmp-tray" role="region" aria-label="Places to compare" hidden></div>
+          <div id="map-legend" class="map-legend"></div>
+          <p id="map-attribution-line" class="map-attribution"></p>
+          <p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>
+        </div>
+      </div>
+{grid}
+      <p class="sr-only" id="map-live" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
+
+<!-- Cite and Methods, as on the explorer -->
+{dialogs}
+
+<canvas id="burst" aria-hidden="true"></canvas>
+</body>
+</html>
+"""
+html = html[:html.index('<body>')] + body
+html = rep(html, '<link rel="stylesheet" href="/static/globe-maps.css">\n<link rel="stylesheet" href="/static/globe.css">\n',
+           '<link rel="stylesheet" href="/static/styles.css">\n<link rel="stylesheet" href="/static/site.css">\n<link rel="stylesheet" href="/static/globe.css">\n')
+for gone in ('About the globe', 'class="facing"', 'id="zoomv"', 'class="gtool"', 'class="mast', 'gx-head', 'class="notes', 'globe-maps.css'):
+    assert gone not in html, gone
+# the script: Pause is a tool (pressed while paused), nothing says what faces you, and there is no zoom readout
+js = rep(js, "      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); if (EX) EX.zoomed(); },", "      zoom: z => { curZoom = z; facZoom(); if (EX) EX.zoomed(); },")
+js = rep(js, "const facingEl = $('facing'), tip = $('tip'), card = $('card');", "// nothing on the page says what faces you now (Ed, 6 Dec 2026): the line is written off the page\nconst facingEl = document.createElement('p'), tip = $('tip'), card = $('card');")
+js = rep(js, "paused: () => pauseBtn.textContent === 'Play',", "paused: () => pauseBtn.getAttribute('aria-pressed') === 'true',")
+js = rep(js, """pauseBtn.onclick = () => { if (!api) return; const p = api.pause(); pauseBtn.textContent = p ? 'Play' : 'Pause'; };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) pauseBtn.textContent = 'Play';""", """const showPaused = p => { pauseBtn.setAttribute('aria-pressed', String(p)); pauseBtn.title = p ? 'Play' : 'Pause'; pauseBtn.setAttribute('aria-label', p ? 'Set the globe going again' : 'Pause the globe'); };
+pauseBtn.onclick = () => { if (!api) return; showPaused(api.pause()); };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) showPaused(true);""")
+assert "'zoomv'" not in js and "$('facing')" not in js
+# the stars: a little brighter, more of them, twinkling and now and then glinting (Ed: "make the stars a little bit brighter
+# and maybe more twinkly"; globe-core.js o.stars)
+js = rep(js, "zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5,", "zoom: {min: 0.7, max: 50, wheel: 'always'}, stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5,")
+# the styles: the Maps tab's own do the page; these are the globe's own parts only
+css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')

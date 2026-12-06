@@ -420,13 +420,13 @@ class HomeTests(unittest.TestCase):
             self.assertIn(key + ': ', script[script.index('  const STYLE_PICS = {'):script.index('  const PIE_SPLITS = [')])
         self.assertIn('STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS,', script)
         globe = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
-        side = re.search(r'<aside class="panel".*?</aside>', globe, re.S).group(0)
+        side = re.search(r'<aside class="analysis-controls map-controls" id="panel".*?</aside>', globe, re.S).group(0)
         self.assertIn('aria-label="Globe choices"', side)
-        self.assertIn('<h2 id="map-style-heading">Map style</h2>', side)
+        self.assertIn('<h2 class="control-heading" id="map-style-heading">Map style</h2>', side)
         self.assertIn('<div id="map-style-box" class="map-style-box"></div>', side)
         self.assertNotIn('<h2>What</h2>', side)
         self.assertNotIn('id="map-place"', side)
-        self.assertLess(side.index('<h2>Regions</h2>'), side.index('Map style'))
+        self.assertLess(side.index('<h2 class="control-heading">Regions</h2>'), side.index('Map style'))
         for gone in ('Plastic waste on the globe', 'class="intro"', 'Globe look', 'On the globe', 'o-fire', 'o-litter', 'o-water', 'map-labels-toggle', 'map-basemap-toggle', 'class="fx"'):
             self.assertNotIn(gone, side)
         self.assertNotIn('m-intro', globe)
@@ -451,9 +451,7 @@ class HomeTests(unittest.TestCase):
         self.assertIn('wireSwitches(); syncSwitches(); syncControls();', explore)
         self.assertNotIn('populatePlaces', explore)
         self.assertIn('setPlace(null); basemap(); syncSwitches();', explore)
-        for text in ('Map style, in the panel, draws the values', 'Switch on Open burning and Debris under Layers.'):
-            self.assertIn(text, globe)
-        css = (ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8')
+        css = (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8')
         for rule in ('.map-style-tile{', '.map-style-panel{', '.map-look-seg{', '.map-layer{', '.map-switch{', '.map-look-group{'):
             self.assertIn(rule, css)
 
@@ -590,10 +588,14 @@ class HomeTests(unittest.TestCase):
             svg = (ROOT / 'web' / 'assets' / 'methods' / name).read_text(encoding='utf-8')
             self.assertNotIn('<script', svg)
             self.assertNotRegex(svg, r'\son[a-z]+=')
-        for page_url in ('/globe', '/home-globe', '/credits'):
+        for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]
             self.assertIn('<a href="/methods">How it works</a>', nav, page_url)
+        # the Globe page has the explorer's own menu (6 Dec 2026)
+        nav = client.get('/globe').get_data(as_text=True)
+        nav = nav[nav.index('<nav'):nav.index('</nav>')]
+        self.assertTrue(nav.rstrip().endswith('<a class="app-tablink" href="/methods">How it works</a>'), nav[-120:])
         home = client.get('/').get_data(as_text=True)
         self.assertIn('<a class="app-tablink app-tablink-end" href="/methods">How it works</a>', home)
         self.assertIn('<p><a href="/methods">How SPOT works', home)
@@ -612,35 +614,46 @@ class HomeTests(unittest.TestCase):
         for asset in ('/static/vendor/three-0.128.0.min.js', '/static/globe-core.js', '/static/globe.js', '/static/globe.css', '/static/foot.js'):
             self.assertIn(asset, assets)
         self.assertNotIn('<script>', html)
-        self.assertNotRegex(html, r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
+        # the Cite and Methods dialogs are the explorer's own, word for word, so their links out come with them
+        index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        for dialog in ('cite-dialog', 'methods-dialog'):
+            mark = f'<dialog id="{dialog}"'
+            self.assertEqual(html[html.index(mark):html.index('</dialog>', html.index(mark))], index[index.index(mark):index.index('</dialog>', index.index(mark))])
+        self.assertNotRegex(re.sub(r'<dialog .*?</dialog>', '', html, flags=re.S), r'(?:src|href)="https?://(?!bearbonesscience|doi.org)')
+        self.assertNotRegex(html, r'src="https?://')
         self.assertIn('data-art-credit="Litter illustrations"', html)
         # Angeliki's litter credit only while her litter is on the globe: hidden at first (Debris starts off), shown with it
         self.assertIn('<p class="art-credit gx-credit" id="gx-litter-credit" data-art-credit="Litter illustrations" hidden></p>', html)
         self.assertIn('<input type="checkbox" role="switch" id="o-litter">', html)
         self.assertIn("$('gx-litter-credit').hidden = !S.litter;", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
-        self.assertIn('<a href="/globe" aria-current="page">Globe</a>', html)
+        self.assertIn('<a class="app-tablink" href="/globe" aria-current="page">Globe</a>', html)
         # the site's credit bar is the footer (release, licence, credits, Please cite as, Share this page), with its own rules
         self.assertIn('<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>', html)
         self.assertNotIn('class="foot gut"', html)
         self.assertLess(html.index('/static/share.js'), html.index('/static/foot.js'))
-        self.assertIn('.app-foot .af-cite{', (ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8'))
+        self.assertIn('.app-foot .af-cite{', (ROOT / 'web' / 'site.css').read_text(encoding='utf-8'))
+        self.assertIn('<link rel="stylesheet" href="/static/site.css">', html)
         # the facility symbols are shelved (Ed, 5 Dec 2026): no panel, script or drawings, but the code stays, switched off
         self.assertNotIn('Waste facilities', html)
         self.assertNotIn('Fig. 1', html)
         self.assertNotIn('sample', html.lower())
-        for ident in ('globe-cv', 'gstage', 'glabels', 'facing', 'g-pause', 'panel', 'card', 'burst'):
+        for ident in ('globe-cv', 'gstage', 'glabels', 'g-pause', 'panel', 'card', 'burst'):
             self.assertIn(f'id="{ident}"', html)
+        # no line about what faces you and no zoom readout (Ed, 6 Dec 2026)
+        for ident in ('facing', 'zoomv'):
+            self.assertNotIn(f'id="{ident}"', html)
         # the globe's own Find, Go to, municipal dots and zoom buttons gave way to the Maps tab's (5 Dec 2026)
         for ident in ('g-reset', 'mfind', 'o-muni', 'goto', 'z-in', 'z-out'):
             self.assertNotIn(f'id="{ident}"', html)
-        # the site masthead comes first; the globe's display controls sit under Layers, beside the globe (6 Dec 2026)
-        body = html[html.index('<body>') + len('<body>'):].lstrip()
-        self.assertTrue(body.startswith('<header class="mast'), body[:80])
+        # the site masthead comes first (the explorer's own, with its skip link); the globe's display controls sit under
+        # Layers, beside the globe (6 Dec 2026)
+        body = html[html.index('<body class="globe-page">') + len('<body class="globe-page">'):].lstrip()
+        self.assertTrue(body.startswith('<a class="skip-link" href="#app-main">Skip to content</a>\n<header class="app-header">'), body[:120])
         self.assertNotIn('class="review', html)
         layers = html[html.index('<div id="map-layers-panel"'):html.index('<p id="map-prompt"')]
         for control in ('data-k="look"', 'id="o-fstyle"', 'id="o-fi"', 'id="o-smoke"', 'id="o-li"', 'data-k="amount"'):
             self.assertIn(control, layers)
-        self.assertIn('class="trial-link" href="/home-globe"', html)
+        self.assertIn('href="/home-globe" class="trial-link"', html)
         page = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
         for path in ('/static/assets/home_world.json', '/static/assets/map_water.json', '/static/assets/globe/litter-atlas.png',
                      '/static/assets/globe/facility-drawings.png',
@@ -717,6 +730,61 @@ class HomeTests(unittest.TestCase):
         self.assertIn('RIVERS_FROM = 5.5, RIVERS_FULL = 6.8', flat)
         self.assertIn("rivers = show > 0 ? pickIn(rivers, Math.max(RIVERS_FLOOR, z + RIVERS_EARLY), reach) : [];", flat)
 
+    def test_globe_page_is_the_maps_tab_page_with_a_globe(self):
+        # Ed (6 Dec 2026): "the two pages should look the same, the main difference is one has a flat map and the other a
+        # globe". The Globe page is the Maps tab's own markup and styles: the same menu, left pane, title row, tools, key and
+        # Save bar, with the globe on black, starry space in the map frame. The notes under the globe, the line about what
+        # faces you, and Pause and the zoom readout beside the key have gone; Pause is a tool in the tools column.
+        client = APP.test_client()
+        html = client.get('/globe').get_data(as_text=True)
+        index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        # the same menu, with links in place of the explorer's tabs: Globe after Maps, How it works last
+        nav = html[html.index('<nav class="app-tabs"'):html.index('</nav>')]
+        self.assertEqual(re.findall(r'<a class="app-tablink" href="([^"]+)"', nav), ['/#maps', '/globe', '/#country', '/#compare', '/#relationships', '/#data', '/methods'])
+        self.assertIn('<a class="app-tablink" href="/globe" aria-current="page">Globe</a>', nav)
+        ident = lambda page: page[page.index('<div class="app-identity">'):page.index('</header>')]
+        self.assertEqual(ident(html), ident(index))
+        self.assertIn('.app-tablink[aria-current="page"]{', (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8'))
+        # the same left pane and title row, word for word but for the names
+        def part(page, a, b):
+            i = page.index(a)
+            return page[i:page.index(b, i)]
+        pane = re.sub(r'\n *<!--.*?-->', '', part(index, '<aside class="analysis-controls map-controls"', '</aside>'), flags=re.S)
+        self.assertEqual(part(html, '<aside class="analysis-controls map-controls"', '</aside>'),
+                         pane.replace('aria-label="Map choices"', 'id="panel" aria-label="Globe choices"'))
+        self.assertIn('data-open-methods data-methods-section="definitions" class="definitions-button"', html)
+        self.assertEqual(part(html, '<div class="plot-heading">', '<div id="map-status"'),
+                         part(index, '<div class="plot-heading">', '<div id="map-status"').replace('Reset map</button>', 'Reset globe</button>'))
+        # the frame: the globe, the Maps tab's tools (and Pause) over it, the key along its foot; the Save bar under it
+        frame = part(html, '<div class="map-stage globe-frame" id="globe-frame">', '<section id="map-compare-grid"')
+        for text in ('id="globe-cv"', 'class="map-tools"', 'id="g-pause"', 'id="map-search-panel"', 'id="map-layers-panel"', 'id="map-popup"', 'id="gx-key"', 'id="map-legend"'):
+            self.assertIn(text, frame)
+        self.assertLess(frame.index('id="gx-key"'), frame.index('id="map-legend"'))
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn("const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar);", save)
+        self.assertIn("el: () => q('#globe-frame'), crop: globeCrop, arrange: globeArrange,", save)
+        for gone in ('About the globe', 'Lakes show at every zoom', 'Litter is drawn by', 'class="facing"', 'id="zoomv"', 'class="gtool"', 'gx-head', 'class="mast'):
+            self.assertNotIn(gone, html)
+        script = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        self.assertIn("paused: () => pauseBtn.getAttribute('aria-pressed') === 'true',", script)
+        self.assertNotIn("$('zoomv')", script)
+        self.assertNotIn("$('facing')", script)
+        # black, starry space, the stars brighter, more of them, twinkling and now and then glinting
+        css = (ROOT / 'web' / 'globe.css').read_text(encoding='utf-8')
+        self.assertIn('.globe-frame{flex:1 1 auto;', css)
+        self.assertEqual(css, (ROOT / 'tools' / 'globe_page.css').read_text(encoding='utf-8'))
+        self.assertIn("stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}", script)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        self.assertIn('const SO = o.stars || {}, sGain = SO.gain || 1, sTw = SO.twinkle || 0, sSize = SO.size || 1;', core)
+        self.assertNotIn('stars:', (ROOT / 'web' / 'home-globe.js').read_text(encoding='utf-8'))
+        # Cite and Methods open the explorer's own dialogs on both pages (foot.js)
+        foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
+        self.assertIn('function setupDialogs() {', foot)
+        self.assertIn('setupDialogs(); renderCite();', foot)
+        self.assertNotIn('function setupDialogs() {', (ROOT / 'web' / 'app.js').read_text(encoding='utf-8'))
+        for dialog in ('cite-dialog', 'methods-dialog'):
+            self.assertIn(f'<dialog id="{dialog}"', html)
+
     def test_globe_works_like_the_maps_tab(self):
         # Ed (5 Dec 2026): the globe should select, open cards and compare as the flat map does, with its circles, pies,
         # two-variable map, street base map and place names. It uses the Maps tab's own markup, code and styles.
@@ -729,12 +797,11 @@ class HomeTests(unittest.TestCase):
                       'map-compare-save', 'map-compare-tab', 'map-live', 'map-reset-all', 'gx-marks'):
             self.assertIn(f'id="{ident}"', html)
         self.assertIn('data-level="municipal"', html)
-        # the Maps tab's styles, from styles.css and site.css, under the globe's own
-        self.assertLess(html.index('/static/globe-maps.css'), html.index('/static/globe.css'))
-        sys.path.insert(0, str(ROOT / 'tools'))
-        import globe_maps_css
-        self.assertEqual((ROOT / 'web' / 'globe-maps.css').read_text(encoding='utf-8'), globe_maps_css.extract(ROOT),
-                         'web/globe-maps.css is out of date: run python tools/globe_maps_css.py .')
+        # the Maps tab's own stylesheets, then the globe's own parts (6 Dec 2026: globe-maps.css, a copy of some of them, has gone)
+        self.assertLess(html.index('/static/styles.css'), html.index('/static/site.css'))
+        self.assertLess(html.index('/static/site.css'), html.index('/static/globe.css'))
+        self.assertNotIn('globe-maps.css', html)
+        self.assertFalse((ROOT / 'web' / 'globe-maps.css').exists())
         # the Maps tab's code, then the globe's copy of its ways, then the globe, then Save and Share for Compare places
         order = [html.index(f'/static/{name}') for name in ('mapcompare.js', 'map.js', 'globe-core.js', 'globe-explore.js', 'globe.js', 'save.js')]
         self.assertEqual(order, sorted(order))
@@ -777,7 +844,7 @@ class HomeTests(unittest.TestCase):
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         self.assertIn('inView(n, solid) {', core)
         self.assertIn('if (same < 3) continue;', core)
-        self.assertIn('<b>Place names.</b>', html)
+        self.assertNotIn('About the globe', html)
 
     def test_globe_starts_light(self):
         # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe

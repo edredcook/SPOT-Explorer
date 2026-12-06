@@ -348,19 +348,18 @@
 
     // ---------- layout: where the globe, the card and the key sit ----------
     const wide = () => innerWidth >= 900;
-    // The free part of the stage for the globe: right of the panel (and a docked card), below the heading, above the key.
+    // The free part of the stage for the globe: the map frame above its key (6 Dec 2026: the page is the Maps tab's, so the
+    // pane, the title and the key are outside the stage), in the middle, clear of the tools down the right on both sides,
+    // and right of a docked card.
     function box() {
       const sr = stage.getBoundingClientRect(), W = sr.width, H = sr.height;
       if (!wide()) return {left: 0, top: 0, right: W, bottom: H, W, H};
       const r = el => el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null;
-      const panel = r($('panel')), head = r($('gx-head')), key = r($('gx-key')), tools = r(stage.querySelector('.map-tools')), card = s.pinned?.docked ? r(popup) : null;
-      // what faces you takes up to two lines above the key; the globe keeps clear of both, at one size as it turns
-      const facing = $('facing'), said = facing && !facing.hidden && getComputedStyle(facing).display !== 'none';
-      let left = panel ? panel.right - sr.left + 12 : 16, right = tools ? tools.left - sr.left - 10 : W - 16, top = head ? head.bottom - sr.top + 6 : 12, bottom = key ? key.top - sr.top - 8 : H - 12;
-      if (said && key) bottom -= 48;
+      const tools = r(atlas.querySelector('.map-tools')), card = s.pinned?.docked ? r(popup) : null;
+      const side = tools && tools.left > sr.left + W / 2 ? Math.max(12, sr.right - tools.left + 8) : 12;
+      let left = side, right = W - side;
       if (card && card.width < W * .45) left = Math.max(left, card.right - sr.left + 10);
-      if (bottom - top < 240) bottom = H - 12;
-      return {left, top, right: Math.max(left + 200, right), bottom, W, H};
+      return {left, top: 10, right: Math.max(left + 200, right), bottom: H - 10, W, H};
     }
     let laid = null;
     function place(W, H) {
@@ -381,14 +380,13 @@
       if (s.country) return viewFor([s.country]);
       return null;
     }
-    // The heading's and the key's heights, for the docked card and the line about what faces you (globe.css).
-    function relayout() {
-      const ar = atlas.getBoundingClientRect(), head = $('gx-head'), key = $('gx-key');
-      if (wide()) {
-        atlas.style.setProperty('--dock-top', Math.round((head && head.offsetParent ? head.getBoundingClientRect().bottom - ar.top : 6) + 10) + 'px');
-        atlas.style.setProperty('--key-h', Math.round(key && key.offsetParent ? key.offsetHeight : 0) + 'px');
-      }
-      api.relayout();
+    // the globe sits again in the free part of the frame (a card docked or put away, the key grown or shrunk)
+    function relayout() { dockCard(); api.relayout(); }
+    // A docked card scrolls within the globe's height, so it never covers the key (as map.js dockCard).
+    function dockCard() {
+      if (!s.pinned) return;
+      const floats = getComputedStyle(popup).position === 'absolute';
+      popup.style.maxHeight = floats && stage.clientHeight ? Math.max(160, stage.clientHeight - 20) + 'px' : '';
     }
 
     // ---------- the overlay: circles, pies, numbers for Compare, place names ----------
@@ -492,7 +490,7 @@
       const here = mid ? [mid.lon, mid.lat] : null, at = (lon, lat) => here && d3.geoDistance(here, [lon, lat]) > NAME_RIM ? null : api.toScreen(lon, lat);
       // the Maps tab's level for the same size on screen: its Web Mercator draws places 1/cos(latitude) larger
       const z = mapZoom(api.scale * Math.cos((mid ? mid.lat : 0) * Math.PI / 180)), boxes2 = [], named = new Map(), pad = 2, dark = o.look && /satellite|night/.test(o.look());
-      const keepOut = [$('gx-head'), $('gx-key'), $('facing'), stage.querySelector('.map-tools'), atlas.querySelector('.gtool'), s.pinned ? popup : null, $('panel')].map(el => el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null).filter(Boolean);
+      const keepOut = [atlas.querySelector('.map-tools'), s.pinned ? popup : null].map(el => el && !el.hidden && el.offsetParent ? el.getBoundingClientRect() : null).filter(Boolean);
       for (const r of keepOut) boxes2.push({x0: r.left - sr.left - 2, x1: r.right - sr.left + 2, y0: r.top - sr.top - 2, y1: r.bottom - sr.top + 2});
       const covered = boxes2.slice(), open = ([x, y]) => !covered.some(q => x > q.x0 && x < q.x1 && y > q.y0 && y < q.y1);
       const free = b => b.x0 >= 2 && b.y0 >= 2 && b.x1 <= W - 2 && b.y1 <= H - 2 && !boxes2.some(q => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0);
@@ -612,7 +610,7 @@
     const popupCtx = () => ({s, C, cmp, entities, groupsById});
     const placeDetails = M.placeLoader(json);
     function placePopup(x, y) {
-      const w = popup.offsetWidth, h = popup.offsetHeight, ar = atlas.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      const w = popup.offsetWidth, h = popup.offsetHeight, ar = (popup.offsetParent || atlas).getBoundingClientRect(), sr = stage.getBoundingClientRect();
       const ox = sr.left - ar.left, oy = sr.top - ar.top;
       popup.style.left = Math.max(8, Math.min(ox + x + 16, ar.width - w - 8)) + 'px';
       popup.style.top = Math.max(8, Math.min(oy + y + 14, ar.height - h - 8)) + 'px';
@@ -660,7 +658,7 @@
     }
     function unpin() {
       const was = !!s.pinned;
-      s.pinned = null; popup.hidden = true; popup.classList.remove('pinned', 'docked'); if (atlas.classList.contains('has-card')) atlas.classList.remove('has-card');
+      s.pinned = null; popup.hidden = true; popup.classList.remove('pinned', 'docked'); popup.style.maxHeight = ''; if (atlas.classList.contains('has-card')) atlas.classList.remove('has-card');
       if (was) relayout();
     }
     async function showDetails(target, plastic) {
@@ -1014,7 +1012,7 @@
     document.addEventListener('click', e => {
       for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
     });
-    if (window.ResizeObserver) { const ro = new ResizeObserver(() => relayout()); ['gx-head', 'gx-key'].forEach(id => $(id) && ro.observe($(id))); }
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => relayout()); ['gx-key', 'gstage'].forEach(id => $(id) && ro.observe($(id))); }
 
     wireSwitches(); syncSwitches(); syncControls(); crumbs(); attribution(); showNames();
     // Compare places (mapcompare.js): the Maps tab's own, with the globe drawing the chosen places.

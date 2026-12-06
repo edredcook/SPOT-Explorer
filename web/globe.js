@@ -160,7 +160,8 @@ $('all-off').onclick = () => { setAll(false); refreshFacing(); closeCard(); };
 function styleMarkers() { applyLayers(); panelIcons(); }const layerOf = hit => LAYERS[hit.site.li];
 
 /* ---------- readout, tooltip and card ---------- */
-const facingEl = $('facing'), tip = $('tip'), card = $('card');
+// nothing on the page says what faces you now (Ed, 6 Dec 2026): the line is written off the page
+const facingEl = document.createElement('p'), tip = $('tip'), card = $('card');
 let lastFacing = null, selSite = null, selRow = null;
 const pct = v => v >= 10 ? Math.round(v) + '%' : v >= 0.1 ? v.toFixed(1) + '%' : v > 0 ? '<0.1%' : '0%';
 // the switched-on kind that takes most of a country's waste
@@ -317,13 +318,13 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   const msg = $('globe-msg');
   api = G.mount({
     canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: waterData || '/static/assets/map_water.json', look: preLook || null, outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
-    zoom: {min: 0.7, max: 50, wheel: 'always'}, spriteZoom: 0.5, spriteMax: 6, topLabels: 0, name: nm,
+    zoom: {min: 0.7, max: 50, wheel: 'always'}, stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5, spriteMax: 6, topLabels: 0, name: nm,
     on: {
       fail: t => { msg.textContent = t; msg.hidden = false; $('globe-cv').hidden = true; },
       ready: () => { msg.hidden = true; },
       facing: showFacing,
       select: r => { if (!r) return; selRow = r; if (selSite) showSite(selSite); else countryCard(r); },
-      zoom: z => { $('zoomv').textContent = z.toFixed(1) + 'x'; curZoom = z; facZoom(); if (EX) EX.zoomed(); },
+      zoom: z => { curZoom = z; facZoom(); if (EX) EX.zoomed(); },
       marker: hit => { tip.hidden = true; if (!hit) { if (selSite) { selSite = null; api.highlight(null); facFilter(); } return; } selSite = hit; api.highlight(hit); facFilter(); api.select(hit.site.iso); if (!selRow || selRow.id !== hit.site.iso) showSite(hit); },
       hover: (hit, x, y) => showTip(hit, x, y),
       // clicks and taps go the Maps tab's way (globe-explore.js); the circles, pies and names over the globe follow it
@@ -335,7 +336,7 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   if (!api) return;
   // the Maps tab's ways on the globe: Detail, Place, the key, cards, Compare, styles, base map and place names
   if (window.SPOTGlobeExplore && window.d3 && window.SPOTMap && window.SPOTCatalog) {
-    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, paused: () => pauseBtn.textContent === 'Play', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
+    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, paused: () => pauseBtn.getAttribute('aria-pressed') === 'true', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
     catch (e) { EX = null; msg.textContent = 'The globe\'s map controls did not start (' + e.message + ').'; msg.hidden = false; }
   }
   api.markerTexture(atlasCv);
@@ -348,7 +349,8 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
 
 
 const pauseBtn = $('g-pause');
-pauseBtn.onclick = () => { if (!api) return; const p = api.pause(); pauseBtn.textContent = p ? 'Play' : 'Pause'; };
-if (matchMedia('(prefers-reduced-motion: reduce)').matches) pauseBtn.textContent = 'Play';
+const showPaused = p => { pauseBtn.setAttribute('aria-pressed', String(p)); pauseBtn.title = p ? 'Play' : 'Pause'; pauseBtn.setAttribute('aria-label', p ? 'Set the globe going again' : 'Pause the globe'); };
+pauseBtn.onclick = () => { if (!api) return; showPaused(api.pause()); };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) showPaused(true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) closeCard(); });
 }
