@@ -189,10 +189,14 @@
     // `actions` holds Compare and Cancel, beside the button.
     const button = $('map-compare'), actions = $('map-compare-actions'), tray = $('map-compare-tray'), grid = $('map-compare-grid'), cards = $('map-compare-cards');
     if (!button || !actions || !tray || !grid || !cards) return null;
+    // Compare and Cancel are made once; renderTray relabels them. A button
+    // drawn again while a finger is on it can lose the tap on an iPad.
+    actions.innerHTML = '<button type="button" class="button button-primary" data-cmp-go disabled>Compare</button><button type="button" class="plain-button" data-cmp-cancel>Cancel</button>';
+    const goButton = actions.querySelector('[data-cmp-go]');
     const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
     const st = {picking: false, picks: [], key: null, view: 'map', data: new Map(), token: 0, note: '', busy: false};
     const groupAnchors = new Map(), lands = new Map();
-    let lifts = null, badges = null, points = new Map(), noteTimer = null, fly = null, lastWidth = 0;
+    let lifts = null, badges = null, points = new Map(), noteTimer = null, fly = null, lastWidth = 0, trayHTML = null;
     // A link that opens a comparison, used once the map is ready.
     let pending = (ctx.linked ? ctx.linked() : ['maps', 'world-map'].includes(location.hash.slice(1))) ? new URLSearchParams(location.search).get('compare') : null;
 
@@ -352,20 +356,19 @@
 
     // ---------- the tray under the map, and Compare by the button ----------
     function renderTray() {
-      const on = st.picking && st.view === 'map';
+      const on = st.picking && st.view === 'map', n = st.picks.length;
       tray.hidden = actions.hidden = !on;
+      const label = st.busy ? 'Loading…' : n >= 2 ? 'Compare ' + n : 'Compare';
+      if (goButton.textContent !== label) goButton.textContent = label;
+      goButton.disabled = n < 2 || st.busy;
       if (!on) return;
-      const n = st.picks.length, many = noun(keyNow());
+      const many = noun(keyNow());
       const chips = st.picks.map((p, i) => `<li class="cmp-chip"><i aria-hidden="true">${i + 1}</i><span title="${esc(p.name)}">${esc(p.name)}</span><button type="button" data-cmp-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
       const text = st.note || (!n ? `Tap or click up to ${MAX} ${many} on the map, or find them with Search.` : n === 1 ? 'Add at least one more to compare.' : '');
-      const go = `<button type="button" class="button button-primary" data-cmp-go${n < 2 || st.busy ? ' disabled' : ''}>${st.busy ? 'Loading…' : n >= 2 ? 'Compare ' + n : 'Compare'}</button>` +
-        '<button type="button" class="plain-button" data-cmp-cancel>Cancel</button>';
-      tray.innerHTML = (n ? `<ol class="cmp-chips" aria-label="Chosen ${esc(many)}">${chips}</ol>` : '') +
+      const html = (n ? `<ol class="cmp-chips" aria-label="Chosen ${esc(many)}">${chips}</ol>` : '') +
         `<p class="cmp-tray-text${st.note ? ' is-note' : ''}" role="status" aria-live="polite">${esc(text)}</p>`;
-      // Focus stays on Compare or Cancel while they are drawn again.
-      const had = actions.contains(document.activeElement) ? document.activeElement.dataset : null;
-      actions.innerHTML = go;
-      if (had) actions.querySelector('cmpGo' in had ? '[data-cmp-go]' : '[data-cmp-cancel]')?.focus({preventScroll: true});
+      // Drawn again only when it changes, so a map reload does not redraw it under a finger.
+      if (html !== trayHTML) { tray.innerHTML = html; trayHTML = html; }
     }
     function updateButton() {
       const on = st.picking && st.view === 'map';
@@ -387,7 +390,8 @@
     async function load(picks) {
       const out = new Map();
       if (picks[0]?.kind === 'municipality') {
-        const rows = await Promise.all(picks.map(p => ctx.json('/api/municipal/unit?' + new URLSearchParams({id: p.id})).then(d => d.row)));
+        const rows = await Promise.all(picks.map(p => ctx.json('/api/municipal/unit?' + new URLSearchParams({id: p.id}))
+          .then(d => d.row, error => { throw Error(p.name + ': ' + (error.message || 'its figures could not be loaded')); })));
         picks.forEach((p, i) => {
           const r = rows[i] || {};
           out.set(p.id, {population: r.population, rural_share: r.rural_share, name: r.name, area: r.admin_names?.[0], calculated: false,
@@ -573,23 +577,45 @@
       catch (error) { st.busy = false; note(error.message || 'The figures could not be loaded. Please try again.'); return; }
       st.busy = false;
       if (token !== st.token) return;
+      // A press of Compare never does nothing (Ed, 5 Dec 2026: nothing
+      // happened on the globe at Municipalities): if the grid cannot be
+      // shown, the map comes back and the strip says what went wrong.
+      try { show(options, token); }
+      catch (error) {
+        console.error('Compare places could not open', error);
+        grid.hidden = true; grid.classList.remove('is-in', 'is-done'); main.classList.remove('is-comparing');
+        st.view = 'map'; setURL(); updateButton(); renderTray();
+        note('The comparison could not open: ' + (error?.message || error) + '. Please try again.');
+      }
+    }
+    // The outlines, the numbers on the map and the flight to the cards only
+    // dress the grid: one that fails is left out and the figures still show.
+    function dressing(step) {
+      try { return step(); } catch (error) { console.error('Compare places', error); return null; }
+    }
+    function show(options, token) {
       for (const p of st.picks) { const d = st.data.get(p.id); if (p.kind === 'municipality' && d?.name) { p.name = d.name; p.area = p.area || d.area; } }
-      seen(); ctx.unpin();
-      const view = options.animate === false ? null : mapView();
+      seen(); dressing(ctx.unpin);
+      const view = options.animate === false ? null : dressing(mapView);
       st.view = 'grid';
       grid.classList.remove('is-in', 'is-done');
       main.classList.add('is-comparing'); grid.hidden = false;
-      renderTray(); updateButton(); renderGrid(); draw(); setURL();
-      if (s.level === 'municipal') ctx.repaintTiles();
+      renderTray(); updateButton(); renderGrid(); dressing(draw); setURL();
+      if (s.level === 'municipal') dressing(ctx.repaintTiles);
       // On a phone the grid starts where the map did; bring its heading into view.
       if (grid.getBoundingClientRect().top < 0) grid.scrollIntoView({block: 'start'});
-      drawSilhouettes();
+      dressing(drawSilhouettes);
       $('map-compare-title').focus({preventScroll: true});
-      const list = onMap(cardFrames(), view);
+      const list = dressing(() => onMap(cardFrames(), view)) || [];
+      const done = () => { if (token === st.token) grid.classList.add('is-in', 'is-done'); };
       requestAnimationFrame(() => {
         grid.classList.add('is-in');
-        animate(list, 'map', 'card').then(() => { if (token === st.token) grid.classList.add('is-done'); });
+        let flight = null;
+        try { flight = animate(list, 'map', 'card'); } catch (error) { console.error('Compare places', error); }
+        if (flight) flight.then(done, done); else done();
       });
+      // The cards' figures show even if the flight never ends.
+      setTimeout(done, 2500);
     }
     function close(options = {}) {
       if (st.view !== 'grid') return;
