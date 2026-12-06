@@ -670,20 +670,16 @@
       atlas.classList.toggle('has-basemap', s.basemap);
       attribution();
     }
-    // The credit line under the key names the sources of what the globe shows now:
-    // Esri's street base map when on ("Powered by Esri" and its sources, always
-    // visible), NASA for the look's whole-earth images, then the map data: Natural
-    // Earth for boundaries, names, lakes and rivers, and GADM for municipal areas.
-    const LOOK_CREDITS = {relief: ['Relief and sea floor: ', 'NASA Visible Earth', ' (GEBCO data)'], satellite: ['Satellite: ', 'NASA Blue Marble', ''], night: ['Night lights: ', 'NASA Earth at Night', '']};
+    // The globe's sources (NASA for its looks, Natural Earth, GADM) are on the credits
+    // page, not under the key (Ed, 6 Dec 2026: the credit lines cluttered the map).
+    // Only Esri's street map keeps a line here: Esri asks for "Powered by Esri" and
+    // its sources on the map, always visible, while it shows.
     function attribution() {
       const el = $('map-attribution-line'); if (!el) return;
       el.replaceChildren();
+      if (!s.basemap) return;
       const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
-      if (s.basemap) el.append('Powered by ', link('https://www.esri.com', 'Esri'), ' · Sources: ' + BASEMAP_SOURCES + ' · ');
-      const look = LOOK_CREDITS[o.look ? o.look() : ''];
-      if (look) el.append(look[0], link('https://visibleearth.nasa.gov', look[1]), look[2] + ' · ');
-      el.append('Map data: ', link('https://www.naturalearthdata.com', 'Natural Earth'));
-      if (s.level === 'municipal' && s.country) el.append(', ', link('https://gadm.org', 'GADM'));
+      el.append('Powered by ', link('https://www.esri.com', 'Esri'), ' · Sources: ' + BASEMAP_SOURCES);
     }
 
     // ---------- the key ----------
@@ -1015,10 +1011,10 @@
         s.loading = false; status(error.message, true);
       }
     }
+    // Beside the title only the year, as on the Maps tab: the key's title gives the unit.
     function titles() {
-      const spec = s.spec, out = C.output(s.output), bivariate = s.style === 'bivariate';
-      $('map-chart-title').textContent = bivariate ? 'Collection coverage and plastic emissions per person' : out.label;
-      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + year;
+      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
@@ -1182,7 +1178,7 @@
     return {
       tap, frame, place, unpin, setWater,
       zoomed() { updateButtons(); },
-      looked() { attribution(); api.kick(); },
+      looked() { api.kick(); },
       get state() { return s; },
       get pinned() { return !!s.pinned; },
       busy: () => !!s.pinned || atlas.classList.contains('is-comparing'),

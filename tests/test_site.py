@@ -320,15 +320,37 @@ class HomeTests(unittest.TestCase):
         for url in ('World_Light_Gray_Base/MapServer/tile/', 'World_Imagery/MapServer/tile/'):
             self.assertIn(url, script)
 
-    def test_map_layer_providers_are_credited_on_the_maps(self):
-        # Each map credits what it shows under the map: Esri's base maps ("Powered by
-        # Esri" and the service's sources), Terrain Tiles (Mapzen, with the full list on
-        # /credits), NASA for the globe's looks, Natural Earth always, GADM when municipal
-        # areas are drawn. Saved maps leave the line out; their caption names the sources.
+    def test_map_key_has_no_unavailable_swatch_and_the_title_no_unit(self):
+        # Ed (6 Dec 2026): "get rid of the 'unavailable' tile in the legend, I think it will be obvious".
+        # The key is shared by the Maps tab and the globe (map.js legendParts).
+        script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        key = script[script.index('  function legendParts('):script.index('  // ---------- the popup and place card')]
+        self.assertNotIn('Unavailable', key)
+        self.assertNotIn('legend-missing', key)
+        self.assertIn('Circle area shows the value', key)
+        # and "remove the t/year from the top as it is already shown in the legend": only the year beside the
+        # title on both pages; the key's title (unitLabel) and a saved map's caption still name the unit
+        globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        for js in (script, globe):
+            self.assertIn("$('map-edition').textContent = year;", js)
+            self.assertNotIn('spec.suffix) + (spec.calculated', js)
+        self.assertIn('return out(esc(C.unitLabel(spec))', key)
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn("caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0]))", save)
+
+    def test_map_sources_are_on_the_credits_page_with_only_esri_under_the_map(self):
+        # Ed (6 Dec 2026): the credit lines under the maps cluttered them; move them to the
+        # credits page. Esri asks for "Powered by Esri" and its sources on the map while its
+        # Street or Satellite map shows, so that line stays, and only then. Terrain Tiles,
+        # NASA, Natural Earth, GADM and the note on Web Mercator are on /credits. Saved maps
+        # leave the line out; their caption names the sources.
         script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
         line = script[script.index('    function attribution() {'):script.index('    function togglePanel(')]
-        for text in ("'Powered by '", 'https://www.esri.com', 'by Mapzen', "'/credits#src-terrain'", "'Map data: '", 'https://www.naturalearthdata.com', "s.level === 'municipal' && s.tileset?.available", 'https://gadm.org'):
+        for text in ('if (!look.url) return;', "'Powered by '", 'https://www.esri.com', "' · Source: '", "' · Sources: '", 'look.sources'):
             self.assertIn(text, line)
+        for text in ('Mapzen', 'Terrain Tiles', 'Natural Earth', 'GADM', 'Map data'):
+            self.assertNotIn(text, line)
+        self.assertNotIn('Web Mercator map: areas far from the equator', script)
         self.assertIn('attribution(); refit();', script)
         # it opens, and resets, on Relief with place names, as the globe opens on its relief look
         self.assertEqual(script.count("style: 'choropleth', look: 'relief', colour: null, labels: true, water: true"), 2)
@@ -336,19 +358,24 @@ class HomeTests(unittest.TestCase):
         self.assertIn(".map-relief,.map-attribution'", save)
         self.assertIn('municipal areas derived from GADM', save)
         globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
-        line = globe[globe.index('    const LOOK_CREDITS'):globe.index('    // ---------- the key ----------')]
-        for text in ("relief: ['Relief and sea floor: ', 'NASA Visible Earth'", "satellite: ['Satellite: ', 'NASA Blue Marble'", "night: ['Night lights: ', 'NASA Earth at Night'",
-                     "'Powered by '", "'Map data: '", "s.level === 'municipal' && s.country", 'https://gadm.org'):
+        line = globe[globe.index('    function attribution() {'):globe.index('    // ---------- the key ----------')]
+        for text in ('if (!s.basemap) return;', "'Powered by '", 'BASEMAP_SOURCES'):
             self.assertIn(text, line)
-        self.assertIn('looked() { attribution(); api.kick(); },', globe)
+        for text in ('NASA', 'Natural Earth', 'GADM', 'Map data'):
+            self.assertNotIn(text, line)
+        self.assertNotIn('LOOK_CREDITS', globe)
         page = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
         self.assertIn('<p id="map-attribution-line" class="map-attribution"></p>', page)
-        self.assertNotIn('NASA (Visible Earth', page)  # said under the key, for the look shown, not again in the footer
+        self.assertNotIn('NASA (Visible Earth', page)
         home = (ROOT / 'web' / 'home-globe.html').read_text(encoding='utf-8')
         self.assertIn('<span>Boundaries, lakes and rivers: Natural Earth</span>', home)
         self.assertIn('<span>Municipal borders: GADM</span>', home)
+        # everything the lines said is on the credits page
         credits = APP.test_client().get('/credits').get_data(as_text=True)
-        for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Populated Places', 'street map on the globe'):
+        for text in ('<dt>Globe looks</dt>', 'GEBCO', 'Blue Marble', 'Earth at Night', 'Populated Places', 'street map on the globe',
+                     'Terrain Tiles on AWS', 'Mapzen', 'USGS, NOAA, Copernicus', 'href="https://registry.opendata.aws/terrain-tiles"',
+                     'href="https://www.naturalearthdata.com"', 'href="https://gadm.org"', 'powered by Esri', 'Esri, HERE, Garmin', 'Esri, Vantor, Earthstar Geographics',
+                     '<dt>Map projection</dt>', 'Web Mercator on the Maps tab: areas far from the equator look larger than they are'):
             self.assertIn(text, credits)
 
     def test_map_style_sits_in_the_left_pane_and_look_and_layers_under_layers_on_both_pages(self):
@@ -563,7 +590,7 @@ class HomeTests(unittest.TestCase):
             self.assertIn(asset, assets)
         self.assertNotIn('data-k="mshow"', html)
         self.assertIn('window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour', explore)
-        self.assertIn("if (s.level === 'municipal' && s.country) el.append(', ', link('https://gadm.org', 'GADM'));", explore)  # credited under the key while shown
+        self.assertIn('href="#src-gadm">GADM</a>', APP.test_client().get('/credits').get_data(as_text=True))  # credited on /credits
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         for name in ('function addTiles(def)', 'function pickTiles(clientX, clientY)', 'on.tile(th, ev)'):
             self.assertIn(name, core)
