@@ -294,6 +294,34 @@ class MunicipalGeometry(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             GeoStore(self.base / 'absent').render_selection_png('DAT', 'DAT.1_1', None, 400, 200, 1000, 200, 100)
 
+    def test_unit_shape_fills_one_unit_to_the_frame_with_its_hole_and_dateline(self):
+        # The South unit is 20° wide and 10° tall with a lake in the middle:
+        # fitted to 200 x 200, it fills the width, its lake shows through and
+        # its edge is the site's ink. Only that unit is read.
+        image = Image.open(BytesIO(self.store.render_unit_png('TST', 'TST.5_1', 200, 200, (184, 76, 151))))
+        self.assertEqual(image.size, (200, 200))
+        self.assertEqual(image.mode, 'RGBA')
+        self.assertEqual(list(self.store.cache), [])
+        self.assertEqual(image.getpixel((40, 100)), (184, 76, 151, 255))
+        self.assertEqual(image.getpixel((100, 100))[3], 0)
+        self.assertEqual(image.getpixel((100, 20))[3], 0)
+        alpha = [image.getpixel((x, 100))[3] for x in range(200)]
+        lit = [x for x, a in enumerate(alpha) if a]
+        self.assertLessEqual(lit[0], 3)
+        self.assertGreaterEqual(lit[-1], 196)
+        edge = image.getpixel((lit[0] + 1, 100))
+        self.assertLess(sum(edge[:3]), 200)
+        # Across the date line the unit stays in one piece, in the middle.
+        dateline = Image.open(BytesIO(self.store.render_unit_png('DAT', 'DAT.1_1', 100, 100, (10, 20, 30))))
+        self.assertEqual(dateline.getpixel((50, 50)), (10, 20, 30, 255))
+        for country, native_id in [('TST', 'Missing ID'), ('Missing country', 'TST.1_1')]:
+            with self.assertRaises(KeyError):
+                self.store.render_unit_png(country, native_id, 200, 200, (0, 0, 0))
+        with self.assertRaises(ValueError):
+            self.store.render_unit_png('TST', 'TST.5_1', 2000, 200, (0, 0, 0))
+        with self.assertRaises(FileNotFoundError):
+            GeoStore(self.base / 'absent').render_unit_png('TST', 'TST.5_1', 200, 200, (0, 0, 0))
+
 
 if __name__ == '__main__':
     unittest.main()

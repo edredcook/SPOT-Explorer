@@ -1769,6 +1769,8 @@
       invert: (x, y) => invert(camera(), x, y),
       features: featuresFor, allFeatures: () => geometry?.features || [], anchors: () => anchors, geometryReady: () => Boolean(geometry),
       row: id => s.byId.get(id), fill: id => colourOf(s.byId.get(id)),
+      // The map's colour for a value of the chosen output, on its key, for the cards.
+      tint: v => valueColour(v, s.scale, ramp),
       values: id => load(s.level, {family: 'outputs', id}),
       async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
       json, status, unpin, resize: () => ensureSize(), goTo, onCompareTab: options.onCompare,
