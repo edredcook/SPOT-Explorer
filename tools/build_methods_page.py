@@ -79,20 +79,6 @@ css += '''
 }
 /* the art credit names the paper too */
 .art-credit a{color:inherit}
-/* site footer (as in site.css) */
-.site-foot{max-width:1240px;margin:28px auto 0;border-top:1px solid #9fadbd;padding:26px 4px 40px;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:24px 48px;color:#16273a}
-.site-foot h2{font-size:11px;font-weight:600;line-height:1.2;letter-spacing:.12em;text-transform:uppercase;color:#46566a;margin:0 0 8px}
-.site-foot .sf-upd{font-size:19px;font-weight:600;line-height:1.3;margin:0 0 22px}
-.site-foot .sf-cite{border:1px solid #c4ced9;border-left:4px solid #F8941C;border-radius:6px;padding:12px 14px;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere;background:#fff}
-.site-foot .sf-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:10px;font-size:13px}
-.sf-copy{font:600 13px Poppins,sans-serif;border:1px solid #9fadbd;background:#fff;color:#16273a;border-radius:6px;padding:6px 12px;cursor:pointer}
-.sf-copy:hover{border-color:#a8570c;color:#a8570c}
-.site-foot .sf-credits{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px 24px}
-.site-foot .sf-credits>div{border-left:3px solid #c4ced9;padding-left:12px}
-.site-foot dt{font-size:11px;font-weight:600;line-height:1.2;letter-spacing:.12em;text-transform:uppercase;color:#46566a;margin-bottom:4px}
-.site-foot dd{margin:0;font-size:14px;line-height:1.45}
-.site-foot a{color:#16273a}
-@media (max-width:760px){.site-foot{grid-template-columns:minmax(0,1fr)}}
 '''
 
 # ---------- markup ----------
@@ -119,8 +105,10 @@ body = rep(body, '<p class="art-credit">Illustration by <a href="https://bearbon
 body = rep(body, '<a href="https://doi.org/10.1038/s41586-024-07758-6">Nature 633, 101&ndash;108</a>',
            '<a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Nature 633, 101&ndash;108</a>')
 body = rep(body, '''  <footer class="band"><div class="wrap foot">Step text drafted from the paper's Methods for review. Animation is a concept; nothing here is on the live site yet.</div></footer>''',
-           '''  <section class="band"><div class="wrap foot">A trial for feedback: the animation and the step text, drafted from the paper's Methods, are still being worked on.</div></section>
-  <section class="band"><footer class="site-foot" data-updated="2026-12-06"></footer></section>''')
+           '''  <section class="band"><div class="wrap foot">A trial for feedback: the animation and the step text, drafted from the paper's Methods, are still being worked on.</div></section>''')
+# the site footer, the same on every page (foot.css, foot.js; Ed, 6 Dec 2026), ends the page after <main>
+assert body.rstrip().endswith('</main>')
+body = body.rstrip() + '\n<footer class="site-foot"></footer>'
 assert 'onrender.com' not in body and '<script' not in body
 
 # ---------- script ----------
@@ -143,6 +131,8 @@ html = f'''<!doctype html>
 <meta name="description" content="How SPOT builds its plastic pollution inventory from the bottom up, in five steps: Angeliki Savvantoglou's Figure 1 from Cottom, Cook and Velis (2024), Nature, animated.">
 <link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
 <link rel="stylesheet" href="/static/methods.css">
+<link rel="stylesheet" href="/static/foot.css">
+<script src="/static/share.js" defer></script>
 <script src="/static/foot.js" defer></script>
 <script src="/static/methods.js" defer></script>
 <link rel="preload" href="{ASSETS}fig_base.svg" as="fetch" crossorigin>

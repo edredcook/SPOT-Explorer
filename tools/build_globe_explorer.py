@@ -1076,7 +1076,7 @@ body = f"""<body class="globe-page">
   </div>
 </section>
 </main>
-<footer class="app-foot" data-app-foot aria-label="Credits and sharing"></footer>
+<footer class="site-foot"></footer>
 
 <!-- Cite and Methods, as on the explorer -->
 {dialogs}
@@ -1087,7 +1087,7 @@ body = f"""<body class="globe-page">
 """
 html = html[:html.index('<body>')] + body
 html = rep(html, '<link rel="stylesheet" href="/static/globe-maps.css">\n<link rel="stylesheet" href="/static/globe.css">\n',
-           '<link rel="stylesheet" href="/static/styles.css">\n<link rel="stylesheet" href="/static/site.css">\n<link rel="stylesheet" href="/static/globe.css">\n')
+           '<link rel="stylesheet" href="/static/styles.css">\n<link rel="stylesheet" href="/static/site.css">\n<link rel="stylesheet" href="/static/foot.css">\n<link rel="stylesheet" href="/static/globe.css">\n')
 for gone in ('About the globe', 'class="facing"', 'id="zoomv"', 'class="gtool"', 'class="mast', 'gx-head', 'class="notes', 'globe-maps.css'):
     assert gone not in html, gone
 # the script: Pause is a tool (pressed while paused), nothing says what faces you, and there is no zoom readout
