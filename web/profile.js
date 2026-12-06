@@ -324,7 +324,9 @@
         ? 'Per person values divide the released mean masses by the released population, so they have no range. The other rows give context: the subregion, the income group and the world.'
         : 'Plastic released as debris (solid) and open burned (hatched) from each source, as released means. Recycling rejects cover informal and formal sorting.';
       const fmt = perPerson ? v => C.format(v, 'rate') : v => C.format(v, 'mass');
-      $('profile-sources-table').innerHTML = rows.flatMap(r => C.SOURCES.map(src => {
+      // one row per place and source: by mass the bars are the sources of the one place, per person each bar is a place
+      const placeRows = perPerson ? rows : [{name: nameOf(s.id), parts: focusParts}];
+      $('profile-sources-table').innerHTML = placeRows.flatMap(r => C.SOURCES.map(src => {
         const d = r.parts.find(p => p.source === src.id && p.kind === 'debris')?.value, b = r.parts.find(p => p.source === src.id && p.kind === 'burned')?.value;
         const total = finite(d) ? d + (finite(b) ? b : 0) : null;
         return `<tr><th scope="row">${esc(r.name)}</th><td>${esc(src.label)}</td><td class="number">${esc(fmt(d))}</td><td class="number">${src.mass.burned.length ? esc(fmt(b)) : '–'}</td><td class="number">${esc(fmt(total))}</td></tr>`;

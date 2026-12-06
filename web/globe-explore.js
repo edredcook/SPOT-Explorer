@@ -1046,6 +1046,17 @@
     }).observe(atlas, {attributes: true, attributeFilter: ['class']});
     refresh().then(() => cmp?.ready());
 
+    // For the Save bar (save.js): the place, grouping, measures and caption as drawn, the layers on show, the globe drawn
+    // again and read back at once (a WebGL canvas cannot be read later), and the place names off while a picture is made.
+    const saving = {
+      saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: M.styleCaption(s, C), measures: M.styleMeasures(s, C),
+        labels: s.labels, water: s.water, look: o.look?.() || null, layers: {fire: !!$('o-fire')?.checked, litter: !!$('o-litter')?.checked, street: !!s.basemap}}),
+      snapshot() { try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },
+      // the globe's disc on the page (client px): its centre and radius
+      disc() { const c = api.project({x: 0, y: 0, z: 0}, 1), rc = api.renderer.domElement.getBoundingClientRect(); return {x: rc.left + c.x, y: rc.top + c.y, r: api.radius}; },
+      withoutNames() { const was = s.labels; s.labels = false; frame(); return async () => { s.labels = was; frame(); }; },
+    };
+    if (typeof window !== 'undefined' && window.SPOTGlobeExplore) window.SPOTGlobeExplore.active = saving;
     return {
       tap, frame, place, unpin, setWater,
       zoomed() { updateButtons(); },

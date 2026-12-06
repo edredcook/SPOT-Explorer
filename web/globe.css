@@ -288,3 +288,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
 .gx-style .map-style-size{margin:0}
 .app-foot{padding-inline:max(3vw,16px)}
+/* the Save bar at the foot of the key, on the key's white */
+.gx-key .spot-bar{margin:0;padding:6px 14px 8px;background:var(--white,#fff);border-top:1px solid #e1e8ef;color:var(--ink)}
+.gx-key .spot-bar:has(+ .map-attribution:not(:empty)){padding-bottom:4px}

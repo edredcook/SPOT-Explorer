@@ -1,15 +1,15 @@
 'use strict';
-// Save and share for each chart: the standard bar (Save chart PNG SVG CSV, Share)
-// under every chart, as on the Global Waste Trade Data Hub. Pictures carry a
-// title on top and a caption below (what is shown, source, site, licence).
-// CSVs carry the same lines under the rows. The views draw themselves; this
-// file only finds them, so it needs no changes in the view modules.
+// Save and share for each chart: the standard bar under every chart (Save PNG SVG, Data CSV Excel, More options, Share),
+// as on the Global Waste Trade Data Hub, and at the bottom of the map and the globe (Ed, 6 Dec 2026). Pictures carry a
+// title on top and a caption below (what is shown, source, site, licence); More options (savepanel.js) adds your own
+// title, subtitle and note, parts on or off, sizes, formats and backgrounds. Data files (download.js) carry column names
+// for code in CSV and plain names in Excel, with the same notes. The views draw themselves; this file only finds them.
 (function () {
   const S = window.SPOTShare; if (!S) return;
+  const D = window.SPOTDown;
   const q = (sel, root = document) => root.querySelector(sel);
   const text = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
   const sentence = t => { t = String(t || '').trim(); return !t ? '' : /[.!?]$/.test(t) ? t : t + '.'; };
-  const cite = () => 'Cite as: ' + (window.SPOTCitation?.short || 'SPOT MFA V1.4.1-G-0426, Zenodo, doi:10.5281/zenodo.22231994');
   const release = () => text(q('.release-version')) || 'V1.4.1-G-0426';
   const source = () => `Source: SPOT MFA ${release()} (Cottom, Cook and Velis 2026), modelled year 2020. SPOT Explorer, ${location.host}, CC BY 4.0.`;
   // The edition ("2020 (SPOT V1.4.1-G-0426)", or the year alone that headings now
@@ -20,65 +20,146 @@
   const place = () => text(q('#profile-name')) || 'Country profile';
   const viewTitle = k => `${place()}: ${text(q(`#pv-${k} .view-heading h2`))}`;
   const viewNote = k => caption(text(q(`#pv-${k} .view-heading > span`)), text(q(`#pv-${k} .view-note`)));
+  const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff'}, {id: 'none', label: 'Transparent', bg: 'none'}];
+  // The globe's own dark sky (globe.css .atlas), and white or clear for slides.
+  const SPACE = {fill: 'url(#ssv-space)', defs: '<defs><radialGradient id="ssv-space" cx="60%" cy="45%" r="75%"><stop offset="0" stop-color="#0c1c38"/><stop offset=".52" stop-color="#050b18"/><stop offset="1" stop-color="#010206"/></radialGradient></defs>'};
+  const GLOBE_BGS = [{id: 'space', label: 'Space', bg: SPACE, dark: true}, ...LIGHT];
+
+  // The map's caption: what the Map style draws, notes on the grouping, and the sources of what is in the picture.
+  //   hide: the parts left out (names, key)
+  function mapNote(hide = new Set(), globe = false) {
+    const view = (globe ? window.SPOTGlobeExplore?.active : window.SPOTMap?.view)?.saved?.();
+    const level = q('#map-resolution')?.dataset.value, grouping = q('#map-grouping')?.value, C = window.SPOTCatalog;
+    const names = !hide.has('names') && (globe ? view?.labels : q('#world-map-chart')?.dataset.labels === 'on');
+    const water = globe ? view?.water : q('.map-water path') && q('.map-water').getAttribute('display') !== 'none';
+    const look = globe ? view?.look : null, layers = globe ? view?.layers || {} : {};
+    const rest = [level === 'regional' && grouping === C?.WB ? C.REGION_NOTE : '',
+      level === 'regional' && grouping === C?.INTERMEDIATE ? C.INTERMEDIATE_NOTE : '',
+      layers.fire ? 'Fires: one small fire for every 75,000 t of plastic open burned' : '',
+      layers.litter ? 'Litter: where debris is emitted, drawn by Dr Angeliki Savvantoglou, Bear Bones Science' : '',
+      ['Country boundaries', names ? 'place names' : '', water ? 'lakes and rivers' : '']
+        .filter(Boolean).join(', ') + ': Natural Earth' + (level === 'municipal' ? '; municipal areas derived from GADM' : ''),
+      look === 'satellite' ? 'Globe: NASA Blue Marble' : look === 'night' ? 'Globe: NASA Earth at Night' : look === 'relief' ? 'Relief: NASA, from GEBCO' : '',
+      layers.street ? text(q('#map-attribution-line')) : ''];
+    return globe ? caption(view?.caption || '', ...rest) : caption(window.SPOTMap?.view?.saved().caption || '', ...rest);
+  }
+
+  // The globe as a picture: the part of the page the globe and its key fill, not the panels beside it.
+  // On a tall screen the globe floats well above its key: for the picture the key moves up under the globe (globeArrange)
+  // and the picture starts just above the globe (globeCrop), so there is no band of empty sky.
+  const disc = () => window.SPOTGlobeExplore?.active?.disc?.() || null;
+  function globeArrange() {
+    const d = disc(), key = q('#gx-key');
+    if (!d || !key || !key.offsetParent || getComputedStyle(key).position !== 'absolute') return null;
+    const below = d.y + d.r + 18;
+    if (key.getBoundingClientRect().top - below < 24) return null;
+    const was = [key.style.top, key.style.bottom];
+    key.style.top = (below - key.offsetParent.getBoundingClientRect().top) + 'px'; key.style.bottom = 'auto';
+    return () => { key.style.top = was[0]; key.style.bottom = was[1]; };
+  }
+  function globeCrop() {
+    const r = el => el && !el.hidden && el.offsetParent && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
+    const st = r(q('#gstage')), key = r(q('#gx-key')), head = r(q('#gx-head')), panel = r(q('#panel')), tools = r(q('#gstage .map-tools'));
+    if (!st) return null;
+    let L = st.left, R = st.right, T = st.top, B = st.bottom;
+    const beside = (a, side) => a && a.top < st.bottom && a.bottom > st.top && (side === 'left' ? a.right < st.left + st.width / 2 : a.left > st.left + st.width / 2);
+    if (beside(panel, 'left')) L = Math.max(L, panel.right + 8);
+    if (beside(tools, 'right')) R = Math.min(R, tools.left - 8);
+    if (head && head.bottom > T && head.bottom < st.top + st.height / 2) T = head.bottom + 4;
+    const d = disc(); if (d && d.y - d.r - 24 > T && d.y + d.r < st.bottom) T = d.y - d.r - 24;
+    if (key) { B = key.bottom > st.bottom ? key.bottom + 10 : Math.min(B, key.bottom + 12); L = Math.min(L, key.left - 8); R = Math.max(R, key.right + 8); }
+    return {left: L, top: T, right: R, bottom: B, width: R - L, height: B - T};
+  }
 
   // Each chart: where its bar goes, what the picture shows, and its data.
+  //   place(bar): puts the bar in the page; el, title, note (the caption), skip, collapse, fit, crop, raster: the picture;
+  //   parts: [{id, label, skip}] that More options can leave out; data(fmt): its data file; formats: the quick buttons.
   const CHARTS = {
+    // At the bottom of the Maps tab's map, under its key (Ed, 6 Dec 2026: "put the save chart controls at the bottom").
     map: {
-      host: () => q('.map-main .plot-heading'), compact: true,
+      place: bar => { const stage = q('#map-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true, label: 'Save map',
       el: () => q('#map-stage'),
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       // The Map style says what the colours, circles or pies show (map.js styleCaption).
-      note: () => caption(window.SPOTMap?.view?.saved().caption || '',
-        q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.WB ? window.SPOTCatalog.REGION_NOTE : '',
-        q('#map-resolution')?.dataset.value === 'regional' && q('#map-grouping')?.value === window.SPOTCatalog?.INTERMEDIATE ? window.SPOTCatalog.INTERMEDIATE_NOTE : '',
-        ['Country boundaries', q('#world-map-chart')?.dataset.labels === 'on' ? 'place names' : '', q('.map-water path') && q('.map-water').getAttribute('display') !== 'none' ? 'lakes and rivers' : '']
-          .filter(Boolean).join(', ') + ': Natural Earth' + (q('#map-resolution')?.dataset.value === 'municipal' ? '; municipal areas derived from GADM' : '')),
+      // caption(window.SPOTMap?.view?.saved().caption || '', ...) in mapNote, with the grouping notes and sources.
+      note: hide => mapNote(hide),
       // Base maps and relief stay out of saved pictures (another site's tiles
       // cannot be read back), so the colours are saved at full strength. The
       // credit line goes too: the caption names the sources of what is saved.
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief,.map-attribution',
+      parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names', skip: '.map-labels'}],
       prepare: async () => { const chart = q('#world-map-chart'), had = chart?.classList.contains('has-basemap'); chart?.classList.remove('has-basemap'); return async () => { if (had) chart.classList.add('has-basemap'); }; },
-      csv: mapCSV,
+      data: fmt => mapData(fmt, window.SPOTMap?.view?.saved(), 'map'),
+      extra: () => municipalFile(window.SPOTMap?.view?.saved()),
+      formats: ['png', 'svg', 'csv', 'xlsx'],
     },
-    // The Maps tab's comparison grid (mapcompare.js): its own bar, cards only.
+    // The globe page: under the key at the foot of the globe. The picture is the globe and its key on the dark sky.
+    globe: {
+      place: bar => { const legend = q('#gx-key #map-legend'); if (!legend || !q('#globe-cv')) return false; legend.after(bar); return true; }, bottom: true, label: 'Save globe',
+      // the bar sits in the key's card: out of the layout while the picture is made, so the key ends the picture
+      el: () => q('#atlas'), crop: globeCrop, arrange: globeArrange, collapse: '#gx-key .spot-bar',
+      title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
+      note: hide => mapNote(hide, true),
+      skip: 'button,input,select,.spot-bar,.gx-head,#panel,.map-tools,.map-popover,.map-popup,.cmp-tray,.cmp-grid,.facing,.gtool,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
+      parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names'}],
+      // The WebGL globe is drawn again just as it is read, so the picture has it; place names leave the marks canvas
+      // while the picture is made, when they are left out.
+      raster: node => node.id === 'globe-cv' ? window.SPOTGlobeExplore?.active?.snapshot() : null,
+      prepare: async hide => { const g = window.SPOTGlobeExplore?.active; return g && hide.has('names') ? g.withoutNames() : null; },
+      bgs: GLOBE_BGS,
+      data: fmt => mapData(fmt, window.SPOTGlobeExplore?.active?.saved(), 'globe'),
+      extra: () => municipalFile(window.SPOTGlobeExplore?.active?.saved()),
+      formats: ['png', 'svg', 'csv', 'xlsx'],
+    },
+    // The Maps tab's comparison grid (mapcompare.js): its own bar under the cards.
     mapcompare: {
-      host: () => q('#map-compare-save'), compact: true,
+      place: bar => { const host = q('#map-compare-save'); if (!host) return false; host.append(bar); return true; }, bottom: true,
       el: () => q('#map-compare-cards'),
       title: () => window.SPOTMapCompare?.active?.title() || text(q('#map-compare-title')),
       note: () => caption(...(window.SPOTMapCompare?.active?.caption() || [])),
       skip: 'button,.spot-bar',
-      csv: () => {
+      bgs: () => q('#globe-cv') ? GLOBE_BGS : LIGHT,
+      data: fmt => {
         const t = window.SPOTMapCompare?.active?.table(); if (!t) throw Error('no comparison');
-        return S.csv(t.keys, t.rows, [CHARTS.mapcompare.title(), CHARTS.mapcompare.note(), cite()]);
+        const plain = {place_id: 'Place code', place: 'Place'};
+        const cols = t.keys.map(key => {
+          const numeric = t.rows.some(r => typeof r[key] === 'number') && t.rows.every(r => r[key] === '' || r[key] == null || typeof r[key] === 'number');
+          return [key, plain[key] || key, numeric ? 'n' : 'text', plain[key] ? key : D.code([key, key])];
+        });
+        return D.make({name: base('mapcompare'), title: CHARTS.mapcompare.title(), eachRow: 'One place', shown: CHARTS.mapcompare.note().replace(source(), '').trim(), cols, rows: t.rows}, fmt);
       },
+      formats: ['png', 'svg', 'csv', 'xlsx'],
     },
     summary: {
-      host: () => q('#profile-kpis'), after: true, label: 'Save summary', formats: ['png', 'svg'],
+      place: bar => { const host = q('#profile-kpis'); if (!host) return false; host.after(bar); return true; }, label: 'Save summary',
       el: () => q('#profile-kpis'),
       title: () => place(),
       note: () => caption(text(q('#profile-context')), 'Means, with the 5th to 95th percentile range where shown'),
+      formats: ['png', 'svg'],
     },
-    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('flows'), prepare: wholeFlow},
-    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', csv: () => tableCSV('mfa'), prepare: wholeMFA},
-    sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', csv: () => tableCSV('sources')},
+    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('flows', fmt), prepare: wholeFlow},
+    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', data: fmt => tableData('mfa', fmt), prepare: wholeMFA},
+    sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('sources', fmt)},
     compare: {
-      host: () => q('.compare-main .plot-heading'), compact: true,
+      // under the chart, as on every other chart
+      place: bar => { const host = q('.compare-main'); if (!host) return false; const data = q('.chart-data', host); if (data) data.before(bar); else host.append(bar); return true; },
       el: () => q('.compare-main'),
       title: () => text(q('#cmp-title')),
       note: () => caption('Unit: ' + text(q('#cmp-unit-label'))),
       collapse: '.plot-heading,.compare-status,.chart-data,.spot-bar', fit: true,
       // the release's own file: every statistic at full precision, through the download form when it is on
-      csv: () => { q('#cmp-download')?.click(); return null; },
+      data: fmt => fileData(q('#cmp-download'), fmt, 'compare', CHARTS.compare.title()),
     },
     relationships: {
-      host: () => q('#rel-plot'), after: true,
+      place: bar => { const host = q('#rel-plot'); if (!host) return false; host.after(bar); return true; },
       el: () => q('.rel-card'),
       title: () => `${text(q('#rel-y-output')?.selectedOptions[0])} against ${lower(text(q('#rel-x-output')?.selectedOptions[0]))}`,
       note: () => caption(text(q('.rel-head p'))),
       collapse: '.rel-head,.rel-controls,.rel-more,.chart-data,#rel-status,.spot-bar,.rel-tooltip',
-      csv: () => { q('#rel-csv')?.click(); return null; },
+      data: fmt => fileData(q('#rel-csv'), fmt, null, CHARTS.relationships.title()),
     },
   };
+  const base = k => 'spot-' + S.slug(CHARTS[k].title()) + '-2020';
 
   // The animated flow chart is saved whole: a running animation jumps to its end
   // (a stage the reader chose stays), and its options and player are left out.
@@ -102,61 +183,136 @@
 
   // ---------- data ----------
   // A profile chart's own data table, as shown, with numbers unformatted.
-  function tableCSV(k) {
+  function tableData(k, fmt) {
     const table = q(`#pv-${k} .chart-data table`); if (!table) throw Error('no table');
-    const keys = [...table.querySelectorAll('thead th')].map(text);
-    const value = t => t === '–' || t === '' ? '' : /^-?[\d,]+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t;
-    const rows = [...table.querySelectorAll('tbody tr')].map(tr => Object.fromEntries([...tr.children].map((c, i) => [keys[i], value(text(c))])));
-    return S.csv(keys, rows, [viewTitle(k), viewNote(k), cite()]);
+    const labels = [...table.querySelectorAll('thead th')].map(text);
+    const value = t => t === '–' || t === '' || t === 'Unavailable' ? '' : /^-?[\d,]+(\.\d+)?$/.test(t) ? +t.replace(/,/g, '') : t;
+    const rows = [...table.querySelectorAll('tbody tr')].map(tr => Object.fromEntries([...tr.children].map((c, i) => ['c' + i, value(text(c))])));
+    // the tables' short percentile headings get their full names, and the standard CSV names (p5, median, p95)
+    const STD = {'5th': ['p5', '5th percentile'], '25th': ['p25', '25th percentile'], 'Median': ['median', 'Median'], '75th': ['p75', '75th percentile'], '95th': ['p95', '95th percentile']};
+    const cols = labels.map((l, i) => [`c${i}`, STD[l]?.[1] || l, rows.length && rows.every(r => r['c' + i] === '' || typeof r['c' + i] === 'number') ? 'n' : 'text', STD[l]?.[0]]);
+    return D.make({name: base(k), title: viewTitle(k), eachRow: 'One row of the chart’s table', shown: viewNote(k).replace(source(), '').trim(), cols, rows}, fmt);
   }
-  // The map's values for the level shown, from the release, at full precision: each measure the Map style
-  // draws (a pie's total and its parts, or both of two measures), one row per place and measure.
-  async function mapCSV() {
-    const C = window.SPOTCatalog, view = window.SPOTMap?.view?.saved();
-    if (!view) throw Error('no map');
-    const level = view.level;
-    if (level === 'municipal') {
-      // one country's municipalities: the release extract, through the download form when it is on
-      const country = view.country;
-      if (!country) throw Error('no country');
-      const a = document.createElement('a'); a.href = '/api/municipal/download?' + new URLSearchParams({country}); a.dataset.download = 'municipal'; a.hidden = true;
-      document.body.append(a); a.click(); a.remove(); return null;
+
+  // A file the page already offers (Compare's release extract, Relationships' table), written again in the standard
+  // form: the CSV with its code names and notes, or Excel with the same columns under plain names.
+  const PLAIN = {release: 'Release', model_year: 'Modelled year', entity_id: 'Place code', entity_name: 'Place', family: 'Family', metric_id: 'Measure code',
+    metric_name: 'Measure', statistic: 'Statistic', value: 'Value', unit: 'Unit', value_basis: 'Value basis', x_output: 'Across: output', x_unit: 'Across: unit',
+    x_mean: 'Across: mean', y_output: 'Up: output', y_unit: 'Up: unit', y_mean: 'Up: mean', income: 'Income group', region: 'UN region', wb_region: 'World Bank region'};
+  function parseCSV(t) {
+    const rows = []; let row = [], cell = '', inq = false;
+    t = t.replace(/^﻿/, '');
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (inq) { if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else inq = false; } else cell += ch; }
+      else if (ch === '"') inq = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
     }
-    const measures = view.measures.filter(m => m.metric);
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.length > 1 || r[0]);
+  }
+  async function fileData(link, fmt, gate, title) {
+    if (!link || !link.getAttribute('href') || link.getAttribute('href') === '#') throw Error('no file');
+    // the release's files go through the download form when the site asks for it
+    const form = window.SPOTDownloads?.state;
+    if (gate && form?.required && !form.registered) { link.click(); return null; }
+    let raw = link.spotCSV;
+    if (raw == null) { const response = await fetch(link.href, {credentials: 'same-origin'}); if (!response.ok) throw Error('file'); raw = await response.text(); }
+    const [head, ...body] = parseCSV(raw);
+    const rows = body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+    const cols = head.map(h => {
+      const numeric = h !== 'model_year' && rows.length && rows.every(r => r[h] === '' || isFinite(+r[h])) && rows.some(r => r[h] !== '');
+      return [h, PLAIN[h] || h.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), h === 'model_year' ? 'year' : numeric ? 'n' : 'text', h];
+    });
+    rows.forEach(r => cols.forEach(c => { if (c[2] !== 'text' && r[c[0]] !== '') r[c[0]] = +r[c[0]]; }));
+    const name = 'spot-' + S.slug(title) + '-2020'; // as the chart's picture
+    return D.make({name, title, eachRow: 'One row of the file', cols, rows}, fmt);
+  }
+
+  // The map's values for the level shown, from the release, at full precision: each measure the Map style
+  // draws (a pie's total and its parts, or both of two measures), one row per place and measure. At Municipalities,
+  // the chosen country's municipalities.
+  async function mapData(fmt, view, key) {
+    const C = window.SPOTCatalog;
+    if (!view) throw Error('no map');
+    const level = view.level, measures = view.measures.filter(m => m.metric);
     if (!measures.length) throw Error('no metric');
-    const base = {level};
-    if (level === 'regional') base.scheme = view.scheme;
-    // As drawn: countries with no UN intermediate region take their subregion.
-    if (level === 'regional' && base.scheme === C.INTERMEDIATE) base.fill = 'subregion';
-    const payloads = await Promise.all(measures.map(async m => {
-      const response = await fetch('/api/values?' + new URLSearchParams({...base, family: m.metric.family, metric: m.metric.id}), {headers: {Accept: 'application/json'}});
-      if (!response.ok) throw Error('values');
-      return response.json();
-    }));
-    const several = measures.length > 1;
-    const keys = ['id', 'name', ...(several ? ['measure'] : []), 'unit', 'mean', 'p5', 'q1', 'median', 'q3', 'p95'];
-    const rows = [], byId = payloads.map(p => new Map(p.rows.map(r => [r.id, r])));
-    payloads[0].rows.forEach(first => measures.forEach((m, k) => {
-      const r = byId[k].get(first.id); if (!r) return;
-      const st = C.statistics(r.v, m.spec, r.population), unit = C.unitLabel(m.spec);
-      rows.push({id: r.id, name: r.name, ...(several ? {measure: m.name} : {}), unit, mean: st.mean ?? '', p5: st.p5 ?? '', q1: st.q1 ?? '', median: st.median ?? '', q3: st.q3 ?? '', p95: st.p95 ?? ''});
-    }));
-    return S.csv(keys, rows, [CHARTS.map.title(), CHARTS.map.note(), cite()]);
+    const several = measures.length > 1, municipal = level === 'municipal';
+    if (municipal && !view.country) throw Error('no country');
+    const getJSON = async url => { const r = await fetch(url, {headers: {Accept: 'application/json'}}); if (!r.ok) throw Error('values'); return r.json(); };
+    const rows = [];
+    if (municipal) {
+      const payloads = await Promise.all(measures.map(m => getJSON('/api/municipal/values?' + new URLSearchParams({country: view.country, metric: m.metric.id, statistic: 'Mean'}))));
+      const byId = payloads.map(p => new Map(p.rows.map(r => [r.id, r])));
+      payloads[0].rows.forEach(first => measures.forEach((m, k) => {
+        const r = byId[k].get(first.id); if (!r) return;
+        const st = C.statistics(C.municipalStats(r.values?.[m.metric.id]), m.spec, r.population);
+        rows.push({id: r.id, name: r.name, area: r.admin_names?.[0] || '', population: r.population ?? '', ...(several ? {measure: m.name} : {}), unit: C.unitLabel(m.spec), ...stats(st)});
+      }));
+    } else {
+      const base = {level};
+      if (level === 'regional') base.scheme = view.scheme;
+      // As drawn: countries with no UN intermediate region take their subregion.
+      if (level === 'regional' && base.scheme === C.INTERMEDIATE) base.fill = 'subregion';
+      const payloads = await Promise.all(measures.map(m => getJSON('/api/values?' + new URLSearchParams({...base, family: m.metric.family, metric: m.metric.id}))));
+      const byId = payloads.map(p => new Map(p.rows.map(r => [r.id, r])));
+      payloads[0].rows.forEach(first => measures.forEach((m, k) => {
+        const r = byId[k].get(first.id); if (!r) return;
+        rows.push({id: r.id, name: level === 'regional' ? C.groupName?.(r) || r.name : r.name, ...(several ? {measure: m.name} : {}), unit: C.unitLabel(m.spec), ...stats(C.statistics(r.v, m.spec, r.population))});
+      }));
+    }
+    const where = municipal ? text(q('#map-breadcrumb [aria-current]')) || view.country : '';
+    const cols = [['id', municipal ? 'Municipality code' : 'Place code', 'text', 'place_id'], ['name', municipal ? 'Municipality' : level === 'regional' ? 'Region' : 'Country or territory', 'text', 'place'],
+      ...(municipal ? [['area', 'First-level area', 'text', 'admin_1'], ['population', 'Population (people)', 'int', 'population']] : []),
+      ...(several ? [['measure', 'Measure', 'text', 'measure']] : []), ['unit', 'Unit', 'text', 'unit'], ...D.STAT_COLS];
+    return D.make({
+      name: base(key), title: CHARTS[key].title(),
+      eachRow: (municipal ? `One municipality of ${where}` : level === 'regional' ? `One region (${view.scheme})` : 'One country or territory') + (several ? ' and measure' : ''),
+      shown: (view.caption || '') + (municipal ? '. Municipal areas derived from GADM' : ''),
+      units: [...new Set(rows.map(r => r.unit))].join('; '),
+      notes: level === 'regional' && view.scheme === C.WB ? [['Note', C.REGION_NOTE]] : [],
+      cols, rows,
+    }, fmt);
+  }
+  const stats = st => ({mean: st.mean ?? '', p5: st.p5 ?? '', q1: st.q1 ?? '', median: st.median ?? '', q3: st.q3 ?? '', p95: st.p95 ?? ''});
+  // At Municipalities, every output of the country's municipalities, as released (through the download form when it is on).
+  function municipalFile(view) {
+    if (view?.level !== 'municipal' || !view.country) return [];
+    return [{label: 'Every output for these municipalities, as released (CSV)', href: '/api/municipal/download?' + new URLSearchParams({country: view.country}), download: 'municipal'}];
+  }
+
+  // ---------- pictures ----------
+  // The chart drawn once, with the parts left out: {cap, title, caption, bgs}.
+  async function shot(k, o = {}) {
+    const c = CHARTS[k]; if (!c) throw Error('unknown chart');
+    const hide = o.hide || new Set(), parts = (c.parts || []).filter(p => hide.has(p.id) && p.skip).map(p => p.skip);
+    const undo = c.prepare ? await c.prepare(hide) : null;
+    let cap;
+    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange, raster: c.raster}); }
+    finally { if (undo) await undo(); }
+    const bgs = typeof c.bgs === 'function' ? c.bgs() : c.bgs;
+    return {cap, title: c.title(), caption: c.note(hide), bgs: bgs || LIGHT};
   }
 
   // ---------- files ----------
   S.page = {
     title: k => CHARTS[k]?.title() || document.title,
     link: () => location.href,
+    base,
+    shot,
+    parts: k => (CHARTS[k]?.parts || []).map(({id, label}) => ({id, label})),
+    dataFormats: k => CHARTS[k]?.data ? ['csv', 'xlsx'] : [],
+    data: (k, fmt) => CHARTS[k].data(fmt),
+    extra: k => CHARTS[k]?.extra?.() || [],
+    // the quick buttons: the picture as on screen, at twice its size, on the chart's own background
     async file(k, fmt) {
       const c = CHARTS[k]; if (!c) throw Error('unknown chart');
-      const base = 'spot-' + S.slug(c.title()) + '-2020';
-      if (fmt === 'csv') { const data = await c.csv(); return data == null ? null : [base + '.csv', data]; }
-      const undo = c.prepare ? await c.prepare() : null;
-      let svg;
-      try { svg = await S.domSVG(c.el(), {title: c.title(), note: c.note(), skip: c.skip, collapse: c.collapse, fit: c.fit}); }
-      finally { if (undo) await undo(); }
-      return fmt === 'svg' ? [base + '.svg', svg] : [base + '.png', await S.svgToPNG(svg)];
+      if (fmt === 'csv' || fmt === 'xlsx') return c.data(fmt);
+      const s = await shot(k), b = s.bgs[0];
+      const pic = S.compose(s.cap, {title: s.title, caption: s.caption, bg: b.bg, dark: b.dark, scale: fmt === 'svg' ? 1 : 2});
+      return [base(k) + '.' + fmt, await S.render(pic, fmt)];
     },
   };
 
@@ -164,11 +320,11 @@
   function attach() {
     for (const [k, c] of Object.entries(CHARTS)) {
       if (document.querySelector(`.spot-bar [data-share="${k}"]`)) continue;
-      const host = c.host(); if (!host) continue;
-      const bar = S.bar(k, {label: c.label, formats: c.formats || (c.csv ? ['png', 'svg', 'csv'] : ['png', 'svg']), compact: c.compact});
-      if (c.after) host.after(bar);
-      else if (c.compact) host.append(bar);
-      else { const data = q('.chart-data', host); if (data) data.before(bar); else host.append(bar); }
+      const formats = c.formats || (c.data ? ['png', 'svg', 'csv', 'xlsx'] : ['png', 'svg']);
+      const bar = S.bar(k, {label: c.label, formats, compact: c.compact, bottom: c.bottom});
+      if (c.place) { c.place(bar); continue; }
+      const host = c.host?.(); if (!host) continue;
+      const data = q('.chart-data', host); if (data) data.before(bar); else host.append(bar);
     }
   }
   let pending = false;

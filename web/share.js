@@ -3,7 +3,10 @@
 // Data Hub so both sites share one standard.
 //   SPOTShare.page = {title(k), link(k), file(k, fmt)}; file resolves to [filename, data].
 //   [data-share="k"] opens the share menu; [data-ssave="k"][data-fmt] saves through page.file.
-//   SPOTShare.bar(k) builds the standard bar: Save chart PNG SVG CSV, then Share.
+//   SPOTShare.bar(k) builds the standard bar under a chart: Save PNG SVG, Data CSV Excel, More options, then Share.
+//   [data-smore="k"] opens the Save and download panel (savepanel.js): title, sizes, formats and data.
+//   capture(el) draws a block of the page once; compose(cap, o) puts the title, subtitle, note and caption
+//   round it at any size; render(svg, fmt) makes the PNG, JPEG or PDF.
 //   [data-share-row] holds the "Share this page" row: Copy link, each network, More.
 window.SPOTShare = (function () {
   const SITE = 'SPOT Explorer';
@@ -42,19 +45,92 @@ window.SPOTShare = (function () {
   const api = {page: null};
 
   // ---------- files ----------
-  const TYPES = {json: 'application/json', csv: 'text/csv', svg: 'image/svg+xml', png: 'image/png'};
+  const TYPES = {json: 'application/json', csv: 'text/csv', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
   function download(name, data) {
     const ext = name.split('.').pop(), blob = data instanceof Blob ? data : new Blob([data], {type: (TYPES[ext] || 'application/octet-stream') + ';charset=utf-8'});
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000); note(`Saved ${name}`);
   }
-  function svgToPNG(str, scale = 2) {
+  // The biggest picture a phone's browser will draw (iOS Safari stops at 16.7 million pixels).
+  const MAX_SIDE = 8192, MAX_AREA = 16777216;
+  const fitPixels = (w, h) => { const k = Math.min(1, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_AREA / (w * h))); return [Math.max(1, Math.floor(w * k)), Math.max(1, Math.floor(h * k))]; };
+  // An SVG drawn onto a canvas of its own pixel size (its width and height), or scale times it.
+  function svgCanvas(str, scale = 1, bg = null) {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => { const c = document.createElement('canvas'); c.width = img.width * scale; c.height = img.height * scale; const x = c.getContext('2d'); x.scale(scale, scale); x.drawImage(img, 0, 0); c.toBlob(b => b ? resolve(b) : reject(Error('png')), 'image/png'); };
-      img.onerror = reject; img.src = 'data:image/svg+xml;charset=utf-8,' + enc(str);
+      img.onload = () => {
+        const [w, h] = fitPixels(img.width * scale, img.height * scale), c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+        x.drawImage(img, 0, 0, w, h); resolve(c);
+      };
+      img.onerror = () => reject(Error('picture')); img.src = 'data:image/svg+xml;charset=utf-8,' + enc(str);
     });
+  }
+  const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(Error(type)), type, q));
+  function svgToPNG(str, scale = 2) { return svgCanvas(str, scale).then(c => toBlob(c, 'image/png')); }
+  // Dots per inch written into a PNG (a pHYs chunk) or JPEG (its JFIF header), so a word processor places a print-size
+  // picture at its size on the page.
+  async function withDPI(blob, dpi) {
+    if (!dpi || dpi === 96) return blob;
+    const b = new Uint8Array(await blob.arrayBuffer());
+    if (b[0] === 0x89 && b[1] === 0x50) {
+      const ppm = Math.round(dpi / 0.0254), chunk = new Uint8Array(21), v = new DataView(chunk.buffer);
+      v.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); v.setUint32(8, ppm); v.setUint32(12, ppm); chunk[16] = 1;
+      v.setUint32(17, crc32(chunk.subarray(4, 17)));
+      const at = 33; // after the signature (8) and IHDR (25)
+      return new Blob([b.subarray(0, at), chunk, b.subarray(at)], {type: 'image/png'});
+    }
+    if (b[0] === 0xFF && b[1] === 0xD8 && b[6] === 0x4A && b[7] === 0x46 && b[8] === 0x49 && b[9] === 0x46) {
+      b[13] = 1; b[14] = dpi >> 8; b[15] = dpi & 255; b[16] = dpi >> 8; b[17] = dpi & 255;
+      return new Blob([b], {type: 'image/jpeg'});
+    }
+    return blob;
+  }
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+  // A one-page PDF holding the picture at full resolution: lossless (Flate) where the browser can compress, else a
+  // high-quality JPEG. The page is the picture's size at its dots per inch.
+  async function pdf(canvas, o = {}) {
+    const te = new TextEncoder(), w = canvas.width, h = canvas.height, dpi = o.dpi || 96;
+    const pw = +(w * 72 / dpi).toFixed(2), ph = +(h * 72 / dpi).toFixed(2);
+    let data, filter;
+    if (window.CompressionStream) {
+      const px = canvas.getContext('2d').getImageData(0, 0, w, h).data, rgb = new Uint8Array(w * h * 3);
+      for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { const a = px[i + 3] / 255; rgb[j] = px[i] * a + 255 * (1 - a); rgb[j + 1] = px[i + 1] * a + 255 * (1 - a); rgb[j + 2] = px[i + 2] * a + 255 * (1 - a); }
+      data = new Uint8Array(await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); filter = 'FlateDecode';
+    } else {
+      const flat = document.createElement('canvas'); flat.width = w; flat.height = h; const x = flat.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(canvas, 0, 0);
+      data = new Uint8Array(await (await toBlob(flat, 'image/jpeg', .95)).arrayBuffer()); filter = 'DCTDecode';
+    }
+    // Text in the document information as UTF-16, so names such as Côte d'Ivoire survive.
+    const str = t => '<FEFF' + [...String(t || '')].map(ch => { const c = ch.codePointAt(0); if (c < 0x10000) return c.toString(16).padStart(4, '0'); const v = c - 0x10000; return ((v >> 10) + 0xD800).toString(16) + ((v & 1023) + 0xDC00).toString(16); }).join('').toUpperCase() + '>';
+    const draw = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,
+      [`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${filter} /Length ${data.length} >>\nstream\n`, data, '\nendstream'],
+      `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`,
+      `<< /Title ${str(o.title)} /Subject ${str(o.subject)} /Creator (${SITE}) /Producer (${SITE}) >>`,
+    ];
+    const parts = [te.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')], at = []; let off = parts[0].length;
+    objs.forEach((ob, i) => {
+      at.push(off);
+      for (const piece of [`${i + 1} 0 obj\n`, ...(Array.isArray(ob) ? ob : [ob]), '\nendobj\n']) { const b = typeof piece === 'string' ? te.encode(piece) : piece; parts.push(b); off += b.length; }
+    });
+    const xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') +
+      `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${objs.length} 0 R >>\nstartxref\n${off}\n%%EOF\n`;
+    parts.push(te.encode(xref));
+    return new Blob(parts, {type: 'application/pdf'});
+  }
+  // A composed picture (compose) as a file: fmt png, jpg, svg or pdf.
+  async function render(pic, fmt, o = {}) {
+    if (fmt === 'svg') return new Blob([pic.svg], {type: 'image/svg+xml;charset=utf-8'});
+    const c = await svgCanvas(pic.svg, 1, fmt === 'png' ? null : '#ffffff');
+    if (fmt === 'pdf') return pdf(c, {dpi: o.dpi, title: o.title, subject: o.subject});
+    return withDPI(await toBlob(c, fmt === 'jpg' ? 'image/jpeg' : 'image/png', .95), o.dpi);
   }
   const cell = v => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   // A UTF-8 byte-order mark keeps Excel from garbling names such as Côte d'Ivoire.
@@ -73,20 +149,25 @@ window.SPOTShare = (function () {
 
   // ---------- any block of the page as one SVG ----------
   // Boxes, borders, text, inner SVGs, canvases and same-site images are redrawn from their on-screen layout,
-  // so the picture matches the page. Then the title on top, and the caption (what it shows, source, licence) below.
-  async function domSVG(el, o = {}) {
+  // so the picture matches the page (capture). Then the title on top, and the caption (what it shows, source,
+  // licence) below, at the page's size or fitted to another (compose).
+  //   o.skip: what to leave out; o.collapse: what to take out of the layout first; o.fit: trim empty space below;
+  //   o.crop(): the part of el to draw, as a rectangle on the page; o.raster(node): a canvas's picture, for one
+  //   that cannot be read back by itself (the globe's WebGL canvas, drawn again just then); o.arrange(): see below.
+  async function capture(el, o = {}) {
     const skip = o.skip || 'button,input,select,.spot-bar,.save';
     // controls named in o.collapse are taken out of the layout while the picture is made, so no gaps are left
     const hid = o.collapse ? [...el.querySelectorAll(o.collapse)] : [], was = hid.map(e => e.style.display);
     hid.forEach(e => { e.style.display = 'none'; });
-    let body;
-    try { body = draw(); } finally { hid.forEach((e, i) => { e.style.display = was[i]; }); }
-    const css = await fonts();
-    return body.replace('<!--fonts-->', css ? `<defs><style>${css}</style></defs>` : '');
+    // o.arrange() moves things for the picture and returns how to put them back; all in one step, so the page never shows it
+    let cap, undo = null;
+    try { undo = o.arrange?.() || null; cap = draw(); } finally { try { undo?.(); } catch (e) { /* put back as far as it goes */ } hid.forEach((e, i) => { e.style.display = was[i]; }); }
+    cap.fonts = await fonts();
+    return cap;
 
     function draw() {
       let low = 0; // the lowest painted point, so o.fit can trim empty space under the chart
-      const R = el.getBoundingClientRect(), W = Math.ceil(R.width), out = [], pics = out, txt = out, X = v => (v - R.left).toFixed(1), Y = v => (v - R.top).toFixed(1);
+      const R = o.crop?.() || el.getBoundingClientRect(), W = Math.ceil(R.width), out = [], pics = out, txt = out, X = v => (v - R.left).toFixed(1), Y = v => (v - R.top).toFixed(1);
       const col = c => { if (!c) return 'none'; const m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)$/.exec(c); if (m) return `rgba(${Math.round(m[1] * 255)},${Math.round(m[2] * 255)},${Math.round(m[3] * 255)},${m[4] ?? 1})`; return c; };
       const clear = c => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
       // CSS gradients (the map legend's colour ramp, the hatched "unavailable" swatch) become SVG paints
@@ -114,7 +195,9 @@ window.SPOTShare = (function () {
       const raster = (node, r) => {
         let href = null;
         try {
-          if (node.tagName.toLowerCase() === 'canvas') href = node.toDataURL('image/png');
+          href = o.raster?.(node) || null;
+          if (href) { /* drawn by the page */ }
+          else if (node.tagName.toLowerCase() === 'canvas') href = node.toDataURL('image/png');
           else if (node.complete && node.naturalWidth) {
             const u = new URL(node.currentSrc || node.src, location.href);
             if (u.protocol === 'data:') href = u.href;
@@ -190,28 +273,74 @@ window.SPOTShare = (function () {
       };
       walk(el, null);
       // Everything is painted in page order, so an overlay such as the map legend sits on top of the map.
-      // The element paints its own background inside the margin; the margin is the page's white.
-      const cs = getComputedStyle(el), bgc = o.bg || '#ffffff';
-      const mut = col(cs.getPropertyValue(o.mutedVar || '--muted').trim() || '#46566a'), ink = col(cs.getPropertyValue('--ink').trim() || '#16273a');
-      // a margin all round, so the content lines up with the title and caption
-      const P = o.pad ?? 16, OW = W + 2 * P;
-      const tl = o.title ? wrap(o.title, Math.max(30, Math.floor(W / 11))) : [], top = tl.length ? 18 + tl.length * 27 : P;
-      const H = Math.ceil(o.fit && low ? Math.min(R.height, low - R.top + 14) : R.height), cap = wrap(o.note || '', Math.max(60, Math.floor(W / 6.2))), bot = cap.length ? 16 + cap.length * 15 : P, TH = top + H + bot;
-      const FONT = 'Poppins, Segoe UI, Arial, sans-serif';
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${OW}" height="${TH}" viewBox="0 0 ${OW} ${TH}"><!--fonts--><rect width="${OW}" height="${TH}" fill="${bgc}"/>`
-        + tl.map((l, i) => `<text x="${P}" y="${32 + i * 27}" font-family="${FONT}" font-size="21" font-weight="700" fill="${ink}">${esc(l)}</text>`).join('')
-        + `<svg x="${P}" y="${top}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" overflow="hidden">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${out.join('')}</svg>`
-        + cap.map((l, i) => `<text x="${P}" y="${top + H + 14 + i * 15}" font-family="${FONT}" font-size="11" fill="${mut}">${esc(l)}</text>`).join('')
-        + '</svg>';
+      const cs = getComputedStyle(el);
+      const muted = col(cs.getPropertyValue(o.mutedVar || '--muted').trim() || '#46566a'), ink = col(cs.getPropertyValue('--ink').trim() || '#16273a');
+      const H = Math.ceil(o.fit && low ? Math.min(R.height, low - R.top + 14) : R.height);
+      return {W, H, body: (defs.length ? `<defs>${defs.join('')}</defs>` : '') + out.join(''), ink, muted};
     }
   }
 
+  // The captured block with the title (and an optional subtitle) on top and the caption below: o.note (your own
+  // words) then o.caption (what it shows, source, licence). A margin goes all round, so the block lines up with them.
+  //   o.size: {w, h} in pixels (h left out keeps the natural shape): the text keeps its size against the block and the
+  //   block is fitted, centred, into the space between; without it the picture is the page's size times o.scale.
+  //   o.bg: a colour, 'none' (transparent) or {fill, defs} (a gradient); o.dark: light text for a dark background.
+  // Returns {svg, w, h}, w and h in pixels.
+  function compose(cap, o = {}) {
+    const W = cap.W, H = cap.H, P = o.pad ?? 16, DW = W + 2 * P, FONT = 'Poppins, Segoe UI, Arial, sans-serif';
+    const ink = o.dark ? '#ffffff' : cap.ink, muted = o.dark ? '#c3cfdd' : cap.muted;
+    // o.text: the title and caption's size against the chart (bigger for print, where a wide map is shrunk to the page)
+    const t = o.text || 1, f = v => +(v * t).toFixed(2);
+    const tl = o.title ? wrap(o.title, Math.max(30, Math.floor(W / 11 / t))) : [];
+    const sl = o.subtitle ? wrap(o.subtitle, Math.max(40, Math.floor(W / 7.4 / t))) : [];
+    let top = P;
+    const head = [];
+    if (tl.length) { tl.forEach((l, i) => head.push(`<text x="${P}" y="${f(32 + i * 27)}" font-family="${FONT}" font-size="${f(21)}" font-weight="700" fill="${ink}">${esc(l)}</text>`)); top = f(18 + tl.length * 27); }
+    if (sl.length) { const y0 = tl.length ? top + f(12) : f(30); sl.forEach((l, i) => head.push(`<text x="${P}" y="${f(y0 / t + i * 19)}" font-family="${FONT}" font-size="${f(14)}" fill="${muted}">${esc(l)}</text>`)); top = y0 + f((sl.length - 1) * 19 + 12); }
+    const nl = o.note ? String(o.note).split(/\n+/).flatMap(x => wrap(x.trim(), Math.max(50, Math.floor(W / 7 / t)))) : [];
+    const cl = wrap(o.caption || '', Math.max(60, Math.floor(W / 6.2 / t)));
+    const bot = nl.length || cl.length ? f(16 + nl.length * 17 + cl.length * 15) : P;
+    const NH = top + H + bot;
+    // the frame, in the picture's own units (as on screen), and the pixels per unit
+    let k = o.scale || 1, DH = NH, bw = W, bh = H, bx = P, by = top;
+    if (o.size?.w) {
+      k = o.size.w / DW;
+      if (o.size.h) {
+        DH = o.size.h / k;
+        const room = Math.max(10, DH - top - bot), f = Math.min(1, room / H);
+        bw = W * f; bh = H * f; bx = P + (W - bw) / 2; by = top + (room - bh) / 2;
+      }
+    }
+    const cy = DH - bot + f(14);
+    const foot = nl.map((l, i) => `<text x="${P}" y="${(cy + f(i * 17)).toFixed(1)}" font-family="${FONT}" font-size="${f(12.5)}" fill="${ink}">${esc(l)}</text>`)
+      .concat(cl.map((l, i) => `<text x="${P}" y="${(cy + f(nl.length * 17 + i * 15)).toFixed(1)}" font-family="${FONT}" font-size="${f(11)}" fill="${muted}">${esc(l)}</text>`));
+    const bg = o.bg || '#ffffff', paint = typeof bg === 'object' ? bg : {fill: bg};
+    const w = Math.round(DW * k), h = Math.round(DH * k), dw = +DW.toFixed(2), dh = +DH.toFixed(2);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${dw} ${dh}">${cap.fonts ? `<defs><style>${cap.fonts}</style></defs>` : ''}${paint.defs || ''}`
+      + (paint.fill === 'none' ? '' : `<rect width="${dw}" height="${dh}" fill="${paint.fill}"/>`)
+      + head.join('')
+      + `<svg x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" viewBox="0 0 ${W} ${H}" overflow="hidden">${cap.body}</svg>`
+      + foot.join('') + '</svg>';
+    return {svg, w, h};
+  }
+  // The block as one SVG at the page's size, as before: o.note is its caption.
+  async function domSVG(el, o = {}) { return compose(await capture(el, o), {...o, note: '', caption: o.note}).svg; }
+
   // ---------- the standard bar ----------
   function shareButton(k) { return `<button type="button" class="spot-sharebtn" data-share="${esc(k)}" aria-haspopup="dialog" aria-expanded="false">${SHARE_ICON}<span>Share</span></button>`; }
+  const MORE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 4h7M13 4h1M2 12h1M7 12h7"/><circle cx="11" cy="4" r="1.8"/><circle cx="5" cy="12" r="1.8"/></svg>';
+  const LABEL = {png: 'PNG', svg: 'SVG', jpg: 'JPEG', pdf: 'PDF', csv: 'CSV', xlsx: 'Excel'};
+  const TIPS = {png: 'Picture as PNG', svg: 'Picture as SVG, for editing', csv: 'Data as CSV, with column names for code', xlsx: 'Data as Excel, with plain column names'};
+  // The bar under a chart: Save (pictures), Data (files) and More options (savepanel.js), then Share.
+  //   o.formats: the quick buttons; o.more: false for no More options; o.label: the pictures' label.
   function bar(k, o = {}) {
-    const d = document.createElement('div'); d.className = 'spot-bar' + (o.compact ? ' compact' : '');
-    const f = o.formats || ['png', 'svg', 'csv'];
-    d.innerHTML = `<span class="save"><span class="lab">${esc(o.label || 'Save chart')}</span>${f.map(x => `<button type="button" data-ssave="${esc(k)}" data-fmt="${x}">${x.toUpperCase()}</button>`).join('')}</span>${shareButton(k)}`;
+    const d = document.createElement('div'); d.className = 'spot-bar' + (o.compact ? ' compact' : '') + (o.bottom ? ' bottom' : '');
+    const f = o.formats || ['png', 'svg', 'csv'], pics = f.filter(x => !['csv', 'xlsx', 'json'].includes(x)), data = f.filter(x => ['csv', 'xlsx', 'json'].includes(x));
+    const btn = x => `<button type="button" data-ssave="${esc(k)}" data-fmt="${x}" title="${esc(TIPS[x] || '')}">${LABEL[x] || x.toUpperCase()}</button>`;
+    const more = o.more !== false && window.SPOTSave ? `<button type="button" class="spot-morebtn" data-smore="${esc(k)}" aria-haspopup="dialog">${MORE_ICON}<span>More options</span></button>` : '';
+    d.innerHTML = (pics.length ? `<span class="save"><span class="lab">${esc(o.label || 'Save chart')}</span>${pics.map(btn).join('')}</span>` : '')
+      + (data.length ? `<span class="save"><span class="lab">Data</span>${data.map(btn).join('')}</span>` : '')
+      + `<span class="acts">${more}${shareButton(k)}</span>`;
     return d;
   }
 
@@ -299,6 +428,8 @@ window.SPOTShare = (function () {
   document.addEventListener('click', async e => {
     const s = e.target.closest('[data-share]');
     if (s) { e.preventDefault(); open(s, s.dataset.share); if (s.dataset.net === 'Mastodon' && menu && !menu.hidden) menu.querySelector('[data-net="Mastodon"]').click(); return; }
+    const m = e.target.closest('[data-smore]');
+    if (m) { e.preventDefault(); window.SPOTSave?.open(m.dataset.smore, m); return; }
     const b = e.target.closest('[data-ssave]'); if (!b) return;
     const P = api.page; if (!P || !P.file) return;
     b.disabled = true;
@@ -327,5 +458,5 @@ window.SPOTShare = (function () {
   }
   const ready = () => document.querySelectorAll('[data-share-row]').forEach(row);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
-  return Object.assign(api, {download, svgToPNG, domSVG, csv, slug, wrap, bar, shareButton, note, open, row});
+  return Object.assign(api, {download, svgToPNG, svgCanvas, domSVG, capture, compose, render, pdf, withDPI, crc32, fitPixels, csv, slug, wrap, bar, shareButton, note, open, row, esc});
 })();
