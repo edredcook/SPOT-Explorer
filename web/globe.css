@@ -131,8 +131,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .notes h3{font-size:15px;margin:16px 0 4px}
 .notes p,.notes li{font-size:15px}
 .notes ul{padding-left:20px;display:flex;flex-direction:column;gap:6px}
-.foot{background:#fff;border-top:1px solid var(--line);padding-block:16px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 22px}
-.foot a{color:var(--ink)}
 @media(max-width:1380px){.facing{right:max(3vw,16px);bottom:118px}}
 @media(max-width:1180px){.tabs a,.ident a{padding:0 9px}.facing{right:max(3vw,16px);bottom:118px}}
 @media(max-width:899px){
@@ -150,7 +148,6 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 }
 @media(max-width:520px){.seg{flex-wrap:wrap}.seg>span{width:100%;margin:0 0 4px}}
 .art-credit+.art-credit{margin-top:-4px}
-.foot a{color:inherit}
 /* the site menu's link to the trial homepage (as .trial-link in styles.css) */
 .mast>.trial-link{margin-left:auto;display:flex;align-items:center;align-self:stretch;padding:0 12px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;white-space:nowrap}
 .mast>.trial-link:hover{background:#1f3550}
@@ -267,7 +264,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-style .map-style-opt input{accent-color:#fff}
 .gx-style .map-style-opt.is-disabled{color:#7f8ea0}
 .gx-style .map-style-opt.is-disabled:hover{background:none}
-.gx-style .map-style-note,.gx-style .map-style-size{color:var(--mist)}
+.gx-style .map-style-size{color:var(--mist)}
 .gx-style .map-style-size input{accent-color:var(--lblue)}
 /* Layers beside the globe, on white as on the Maps tab, with the fire, smoke and litter settings folded below */
 .gx-layers{width:330px}
@@ -286,10 +283,8 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .gx-style .map-style-tile.is-on{border-color:#fff;box-shadow:0 2px 0 #fff;background:rgba(255,255,255,.1)}
 .gx-style .map-style-tile:has(input:focus-visible){outline-color:var(--lblue)}
 .gx-style .map-style-panel{background:rgba(255,255,255,.04);border-color:#3b4d63}
-.gx-style .map-style-help{color:var(--mist)}
-.gx-style .map-style-help b{color:#fff}
 .gx-style .map-style-field>label{margin:0;color:#fff;font-weight:600}
-.gx-style .map-style-field small{color:var(--mist)}
 .gx-style .map-style-swap{background:transparent;color:#fff;border-color:#9fb2c7}
 .gx-style .map-style-swap:hover{background:rgba(255,255,255,.1)}
 .gx-style .map-style-size{margin:0}
+.app-foot{padding-inline:max(3vw,16px)}

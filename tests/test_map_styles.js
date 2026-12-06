@@ -13,7 +13,7 @@ const data = JSON.parse(fs.readFileSync(path.join(root, 'data/results.json'), 'u
 const municipal = JSON.parse(fs.readFileSync(path.join(root, 'data/municipal/manifest.json'), 'utf8'));
 const released = new Set(data.metrics.filter(m => m.family === 'outputs').map(m => m.id));
 const releasedMunicipal = new Set(municipal.metric_ids);
-const state = extra => ({level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...map.STYLE_DEFAULTS, size: 1, extra: {}, ...extra});
+const state = extra => ({level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...map.STYLE_DEFAULTS, size: map.SYMBOL_SIZE.start, extra: {}, ...extra});
 
 test('pie wedges start at 12 o\'clock, keep the parts in order and close the circle', () => {
   const colours = ['a', 'b', 'c'], w = map.pieWedges([1, 0, 3], colours);
@@ -120,7 +120,7 @@ test('circles draw totals only and keep the output where it has one', () => {
   assert.equal(map.fitStyle(state({level: 'municipal', style: 'bivariate', output: 'co2'}), C), '');
 });
 
-test('the pane shows only the chosen style\'s own choices and help line', () => {
+test('the pane shows only the chosen style\'s own choices, with no help lines', () => {
   const ids = html => [...html.matchAll(/<select id="([^"]+)"/g)].map(m => m[1]);
   const pane = s => map.styleMarkup(s, C);
   assert.deepEqual(ids(pane(state())), ['map-output', 'map-unit']);
@@ -129,10 +129,13 @@ test('the pane shows only the chosen style\'s own choices and help line', () => 
   assert.deepEqual(ids(pane(state({style: 'bivariate'}))), ['map-across', 'map-up']);
   for (const style of Object.keys(map.STYLES)) {
     const html = pane(state({style}));
-    assert.ok(html.includes(map.STYLE_HELP[style]), style);
+    // No line under the styles or under the menus (Ed, 6 Dec 2026): the key and the menus say it.
+    assert.doesNotMatch(html, /map-style-help|map-style-note|<small>/, style);
     assert.equal((html.match(/<label class="map-style-tile/g) || []).length, 4);
     assert.ok(!html.includes(' disabled><svg'), 'no style is greyed out');
     assert.equal(/id="map-symbol-size"/.test(html), style === 'symbols' || style === 'composition', style);
+    // The size slider: the old smallest setting (0.5) is now the middle and the start, with far less room above it.
+    if (style === 'symbols' || style === 'composition') assert.match(html, /id="map-symbol-size" min="0.2" max="0.8" step="0.05" value="0.5"/);
   }
   // Circles offer no shares: share-only outputs and % units are disabled and say why.
   const circles = pane(state({style: 'symbols', output: 'coverage'}));
@@ -145,9 +148,6 @@ test('the pane shows only the chosen style\'s own choices and help line', () => 
   assert.match(two, /id="map-swap"/);
   // Pies of people have one size unit.
   assert.match(pane(state({style: 'composition', split: 'exposed'})), /<select id="map-pie-unit" disabled><option value="people" selected>People<\/option>/);
-  // The globe's note shows with circles and pies only.
-  assert.ok(map.styleMarkup(state({style: 'composition'}), C, '<p>NOTE</p>').includes('NOTE'));
-  assert.ok(!map.styleMarkup(state(), C, '<p>NOTE</p>').includes('NOTE'));
 });
 
 test('extras carry each pie\'s parts and the Across measure, and two measures split each into thirds', () => {
@@ -173,13 +173,22 @@ test('the key names both measures on their own axes, and the pies\' parts', () =
   assert.match(key.body, /↑ Open burned plastic per person, kg\/person\/year/);
   assert.match(key.body, /Waste collected for recycling →<br>% of MSW generated/);
   assert.match(key.body, /≤ 5%/);
-  assert.match(key.body, /High on both/);
+  // No line on how to read it and no corner guide beside the grid (Ed, 6 Dec 2026: it repeats the grid).
+  assert.equal(key.sub, '');
+  assert.doesNotMatch(key.body, /bv-read|High on both|Low on both/);
   const pies = state({style: 'composition', split: 'msw_fate'});
   pies.spec = map.styleSpec(pies, C); pies.symbolMax = 1e8; pies.symbolWidth = 900;
   const pieKey = map.legendParts(pies, C, () => '#000');
   for (const p of map.pieSplit('msw_fate').parts) assert.ok(pieKey.body.includes(p.label), p.label);
   assert.match(pieKey.body, /class="legend-sizes"/);
   assert.match(pieKey.body, /100m t.*10m t.*1m t/);
+  // Nor for circles and pies: no "Mean · pie area shows the total" line, and no note on their size on screen.
+  assert.equal(pieKey.sub, '');
+  const circles = state({style: 'symbols'});
+  circles.spec = map.styleSpec(circles, C); circles.symbolMax = 1e8; circles.symbolWidth = 900;
+  const circleKey = map.legendParts(circles, C, () => '#000');
+  assert.equal(circleKey.sub, '');
+  assert.doesNotMatch(pieKey.body + circleKey.body, /keep their size on screen/);
   assert.equal(map.styleTitle(pies, C), 'Where municipal solid waste goes');
 });
 

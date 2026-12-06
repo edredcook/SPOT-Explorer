@@ -81,7 +81,7 @@
     const year = String(o.meta.release?.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true, water: o.water !== false,
-      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: 1, legendOpen: true, near: new Map(), nearCount: 0};
+      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: M.SYMBOL_SIZE.start, legendOpen: true, near: new Map(), nearCount: 0};
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
     let cmp = null, muni = null, base = null, roads = null, hovered = null, hoverToken = 0, picks = [];
 
@@ -598,7 +598,7 @@
     // ---------- the key ----------
     function legend() {
       const el = $('map-legend'); if (!el) return;
-      const parts = M.legendParts(s, C, ramp, {globe: true});
+      const parts = M.legendParts(s, C, ramp);
       if (!parts) { el.innerHTML = ''; return; }
       const open = s.legendOpen !== false;
       el.classList.toggle('is-folded', !open);
@@ -917,10 +917,9 @@
         s.loading = false; status(error.message, true);
       }
     }
-    // Beside the title only the year, as on the Maps tab: the key's title gives the unit.
+    // Nothing beside the title, as on the Maps tab: the key's title gives the unit and the footer the year.
     function titles() {
       $('map-chart-title').textContent = M.styleTitle(s, C);
-      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
@@ -944,8 +943,7 @@
     // choices. The globe's look and its layers are under Layers, the stacked squares beside the globe.
     function styleControls() {
       const box = $('map-style-box'); if (!box) return;
-      M.renderStyle(box, s, C, {changed() { unpin(); styleControls(); refresh(); }, sized() { api.kick(); legend(); }},
-        '<p class="map-style-note">With circles and pies, the land keeps the globe’s look (Globe look, under Layers).</p>');
+      M.renderStyle(box, s, C, {changed() { unpin(); styleControls(); refresh(); }, sized() { api.kick(); legend(); }});
     }
     function setWater(b) { s.water = !!b; }
     // Place names and the street map are switches under Layers, beside lakes and rivers, fires and litter (as the

@@ -91,7 +91,7 @@ $('o-fstyle').onchange = e => { S.fstyle = e.target.value; api && api.refresh('f
 $('o-smoke').onchange = e => { S.smoke = e.target.value; api && api.refresh('smoke'); };
 $('o-fire').onchange = e => { S.fire = e.target.checked; api && api.refresh('fire'); };
 $('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };
-$('o-litter').onchange = e => { S.litter = e.target.checked; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };
+$('o-litter').onchange = e => { S.litter = e.target.checked; $('gx-litter-credit').hidden = !S.litter; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };
 const fireNote = () => { const m = G.mult(S.fireI), w = fireCountries ? ', in the ' + fireCountries + ' countries burning at least 40,000 t' : ''; $('fire-note').textContent = (m < 0.97 ? 'About one small fire for every ' + (Math.round(75 / m) * 1000).toLocaleString('en-GB') + ' t burned' : m > 1.03 ? 'One fire for every 75,000 t burned, drawn bigger (' + fmtX(m) + ')' : 'One small fire for every 75,000 t burned') + w; };
 [['o-fi', 'fireI'], ['o-li', 'litI']].forEach(([id, k]) => {
   const el = $(id), out = $(id + '-v'), show = () => { out.textContent = fmtX(G.mult(S[k])); };
