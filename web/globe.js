@@ -103,16 +103,34 @@ const BURST = G.burst({canvas: $('burst'), img: LITTER, settings: S});
 // globe looks: images load when first chosen
 const LOOKIMG = {};
 const loadImg = src => LOOKIMG[src] || (LOOKIMG[src] = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(src)); im.src = src; }));
+// each look's strength: Relief strength, or the Colour strength over a picture (the Maps tab's defaults); the slider sets it
+const STRENGTH = {relief: 0.85, satellite: 0.62, night: 0.45};
+let strength = null;
+const lookK = () => strength != null ? strength : STRENGTH[S.look];
 const LOOKS = {
   painted: () => Promise.resolve(null),
-  relief: () => Promise.all([loadImg('/static/assets/globe/looks/relief.jpg'), loadImg('/static/assets/globe/looks/sea.jpg')]).then(([relief, sea]) => ({relief, sea, reliefK: 0.85, seaK: 0.9})),
-  satellite: () => loadImg('/static/assets/globe/looks/satellite.jpg').then(image => ({image, overlay: 0.62, ink: [1, 1, 1, 0.36], glow: [0.42, 0.68, 1.0], ambient: 0.62, sun: 0.55, shine: 16})),
-  night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: 0.45, ink: [0.62, 0.74, 0.98, 0.26], glow: [0.2, 0.34, 0.8], ambient: 1.05, sun: 0, shine: 0}))
+  // land and sea floor in one picture, as the Maps tab's relief (tools/make_globe_relief.py)
+  relief: () => loadImg('/static/assets/globe/looks/relief.webp').then(relief => ({relief, sea: relief, reliefK: lookK(), seaK: lookK()})),
+  satellite: () => loadImg('/static/assets/globe/looks/satellite.jpg').then(image => ({image, overlay: lookK(), ink: [1, 1, 1, 0.36], glow: [0.42, 0.68, 1.0], ambient: 0.62, sun: 0.55, shine: 16})),
+  night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: lookK(), ink: [0.62, 0.74, 0.98, 0.26], glow: [0.2, 0.34, 0.8], ambient: 1.05, sun: 0, shine: 0}))
 };
 let lookSeq = 0;
 function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[k]().then(lk => { if (n === lookSeq) { api.setLook(lk); if (EX) EX.looked(); MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade')); } }).catch(() => {}); }
+// the strength slider, as the Maps tab's: hidden for Painted, named for the look, back to the look's own strength on a change
+const strengthIn = $('g-strength'), strengthBox = strengthIn.closest('.map-look-strength');
+function strengthControl() {
+  const v = lookK() || 1;
+  strengthBox.hidden = S.look === 'painted';
+  $('g-strength-label').textContent = S.look === 'relief' ? 'Relief strength' : 'Colour strength';
+  strengthIn.value = String(v); strengthIn.setAttribute('aria-valuetext', Math.round(v * 100) + '%');
+}
+// the globe's picture is painted again for a new strength: once the slider rests a moment, and when it is let go
+let strengthTimer = 0;
+strengthIn.addEventListener('input', () => { strength = +strengthIn.value; strengthControl(); clearTimeout(strengthTimer); strengthTimer = setTimeout(applyLook, 120); });
+strengthIn.addEventListener('change', () => { clearTimeout(strengthTimer); applyLook(); });
+strengthControl();
 const segHooks = {
-  look: () => applyLook(),
+  look: () => { strength = null; strengthControl(); applyLook(); },
   amount: () => api && api.refresh('amount'),
   mstyle: () => styleMarkers(),
 };
