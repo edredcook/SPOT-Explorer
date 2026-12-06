@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import mimetypes
 import re
 from pathlib import Path
 
@@ -18,6 +19,9 @@ from site_api import register_site
 from downloads import register_downloads
 from world_bank import BASIS, SCHEME as WB_SCHEME, add_world_bank_regions, basis as wb_basis
 from economy import add_gdp
+
+# ES modules (web/vendor/*.mjs, loaded by saved clips) must be served as JavaScript, whatever the host's MIME table says.
+mimetypes.add_type('text/javascript', '.mjs')
 
 BASE = Path(__file__).resolve().parent
 FAMILIES = ('processes', 'coefficients', 'outputs')
