@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import gzip
+import json
 from hashlib import sha256
 import math
 from pathlib import Path
@@ -99,6 +100,28 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         # optional build asset is absent. The full vector data is never returned.
         return geometry.metadata(country)
 
+    # The world range of each output over every country's municipalities
+    # (tools/prepare_municipal_ranges.py), so the maps colour every country on
+    # one key. Left out when the file is missing or was made from another
+    # municipal release; the maps then fall back to the chosen country's range.
+    world_ranges = None
+
+    def world_range(metric):
+        nonlocal world_ranges
+        if world_ranges is None:
+            world_ranges = {}
+            try:
+                path = store.root.parent / 'municipal_ranges.json'
+                ranges = json.loads(path.read_text(encoding='utf8'))
+                manifest = sha256((store.root / 'manifest.json').read_bytes()).hexdigest()
+                if ranges.get('schema') == 'spot-municipal-ranges/v1' and ranges.get('source_manifest_sha256') == manifest:
+                    world_ranges = ranges
+            except (OSError, ValueError):
+                pass
+        if not world_ranges:
+            return None
+        return {'metric': world_ranges['metrics'].get(metric), 'per_person': world_ranges['per_person'].get(metric)}
+
     def matching_release(released):
         expected = bundle['release']
         version = lambda item: item.get('version') or item.get('model_version') or item.get('id')
@@ -122,6 +145,8 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
                   if row['values'][metric]['value'] is not None]
         payload['legend'] = {'minimum': min(values, default=None),
                              'maximum': max(values, default=None), 'scale': 'log1p'}
+        if statistic == 'Mean':
+            payload['world'] = world_range(metric)
         return payload
 
     def numeric(name, low, high, *, integer=False):
