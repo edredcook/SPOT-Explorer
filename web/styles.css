@@ -13,7 +13,7 @@
   --orange-ink:#a35100;--blue-ink:#1f5592;--magenta-ink:#83245f;
   --ink:#16273a;--muted:#46566a;--line:#d0d8e1;--line-strong:#9fadbd;--paper:#e9eef3;--panel:#f4f7fa;--white:#fff;
   --mast:#16273a;--mast-tab:#bfcbd8;--mast-hover:#1f3550;--mast-on:#24405f;
-  --focus:#1f5592;--sans:Poppins,"Segoe UI",Arial,sans-serif;--radius:8px;--shadow:0 8px 28px rgba(22,39,58,.18)
+  --sea:#72a0cf;--focus:#1f5592;--sans:Poppins,"Segoe UI",Arial,sans-serif;--radius:8px;--shadow:0 8px 28px rgba(22,39,58,.18)
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -159,7 +159,7 @@ textarea{width:100%;resize:vertical}
    country levels the map takes the world view's shape (map.js shape()), so no
    empty ocean is left under South America; at the municipal level it fills
    the space, as a country can be tall. */
-.map-stage{position:relative;isolation:isolate;flex:1;min-height:200px;overflow:hidden;background:#c9d9e6;border-radius:6px;border:1px solid #b6c6d4;margin-top:6px;display:flex;flex-direction:column}
+.map-stage{position:relative;isolation:isolate;flex:1;min-height:200px;overflow:hidden;background:var(--sea);border-radius:6px;border:1px solid #b6c6d4;margin-top:6px;display:flex;flex-direction:column}
 .map-stage.is-world-shaped{flex:0 1 auto}
 .world-map-chart{position:relative;flex:1 1 auto;min-height:200px;overflow:hidden}
 .map-stage.is-world-shaped .world-map-chart{flex:0 1 auto;height:var(--world-height,auto)}
@@ -191,7 +191,7 @@ textarea{width:100%;resize:vertical}
    lakes in the sea's colour with a coast-like edge, rivers in a quiet blue,
    then the hovered or chosen outlines so a lake never breaks one. */
 .map-overlay-svg{pointer-events:none;display:block;width:100%;height:100%}
-.map-lakes{fill:#c9d9e6;stroke:#fff;stroke-width:.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.map-lakes{fill:var(--sea);stroke:#fff;stroke-width:.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .map-river{fill:none;stroke:#6c9fcf;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .map-border-national{fill:none;stroke:#26313d;stroke-opacity:.8;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .map-outline{fill:none;stroke:var(--ink);stroke-linejoin:round;vector-effect:non-scaling-stroke}

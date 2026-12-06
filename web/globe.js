@@ -318,7 +318,7 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   const msg = $('globe-msg');
   api = G.mount({
     canvas: $('globe-cv'), stage: $('gstage'), observe: $('atlas'), labels: $('glabels'), geo, rows, settings: S, place, water: waterData || '/static/assets/map_water.json', look: preLook || null, outline: '/static/assets/globe/outline/', atlas: '/static/assets/globe/litter-atlas.png',
-    zoom: {min: 0.7, max: 50, wheel: 'always'}, stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, spriteZoom: 0.5, spriteMax: 6, topLabels: 0, name: nm,
+    zoom: {min: 0.7, max: 50, wheel: 'always'}, stars: {gain: 1.8, twinkle: 1, size: 1.35, more: 4}, sea: {open: '#72a0cf', mid: '#6493c4', pole: '#4d7cad', shore: 'rgba(196,218,240,.45)', lake: '#72a0cf'}, spriteZoom: 0.5, spriteMax: 6, topLabels: 0, name: nm,
     on: {
       fail: t => { msg.textContent = t; msg.hidden = false; $('globe-cv').hidden = true; },
       ready: () => { msg.hidden = true; },

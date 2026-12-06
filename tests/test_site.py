@@ -785,6 +785,29 @@ class HomeTests(unittest.TestCase):
         for dialog in ('cite-dialog', 'methods-dialog'):
             self.assertIn(f'<dialog id="{dialog}"', html)
 
+    def test_maps_and_globe_share_one_sea(self):
+        # Ed (6 Dec 2026): the sea was pale grey-blue on the flat map and deep blue on the globe; he chose one mid blue for both
+        styles = (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8')
+        sea = re.search(r'--sea:(#[0-9a-f]{6})', styles).group(1)
+        self.assertEqual(sea, '#72a0cf')
+        self.assertIn('overflow:hidden;background:var(--sea);', styles)
+        self.assertIn('.map-lakes{fill:var(--sea);', styles)
+        self.assertNotIn('#c9d9e6;stroke:#fff;stroke-width:.6', styles)
+        # the globe paints its sea from the same colour, a little darker towards the poles, and its lakes in it
+        script = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        globe_sea = re.search(r"sea: \{open: '(#[0-9a-f]{6})', mid: '#[0-9a-f]{6}', pole: '#[0-9a-f]{6}', shore: '[^']+', lake: '(#[0-9a-f]{6})'\}", script)
+        self.assertIsNotNone(globe_sea)
+        self.assertEqual(globe_sea.groups(), (sea, sea))
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        self.assertIn("const SEA_PAINT = {open: '#1b66b8', mid: '#1556a1', pole: '#0c3262', shore: 'rgba(70,156,224,.4)', lake: '#1f6cbd'};", core)
+        self.assertIn('seaP = look.seaPaint || SEA_PAINT;', core)
+        self.assertIn('o.sea.lake', core)
+        # the trial homepage globe and the How it works figure keep the deep blue
+        for page in ('home-globe.js', 'methods.js'):
+            path = ROOT / 'web' / page
+            if path.exists():
+                self.assertNotIn('sea: {', path.read_text(encoding='utf-8'))
+
     def test_globe_works_like_the_maps_tab(self):
         # Ed (5 Dec 2026): the globe should select, open cards and compare as the flat map does, with its circles, pies,
         # two-variable map, street base map and place names. It uses the Maps tab's own markup, code and styles.
@@ -850,7 +873,7 @@ class HomeTests(unittest.TestCase):
         # one paint of the globe's picture at the start (lakes and look given as data), no glow or rim once the globe
         # fills the view, and the cheaper Lambert lighting once the sea's shine has faded out (from 3x)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
-        self.assertIn('const paint = paintEarth(o.geo, TEXW, o.fill, null, water, look);', core)
+        self.assertIn('const paint = paintEarth(o.geo, TEXW, o.fill, null, water, seaLook());', core)
         self.assertIn("if (o.water && typeof o.water === 'object') addWater(o.water, true);", core)
         self.assertIn('if (look) setLook(look, true);', core)
         self.assertIn('glow.visible = rim.visible = edge;', core)
