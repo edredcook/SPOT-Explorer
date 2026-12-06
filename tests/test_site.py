@@ -679,26 +679,29 @@ class HomeTests(unittest.TestCase):
         response = client.get('/globe')
         self.assertIn('https://server.arcgisonline.com', response.headers.get('Content-Security-Policy', ''))
 
-    def test_globe_names_places_and_tags_the_highest(self):
-        # Ed (5 Dec 2026): place names everywhere on the globe, as on the Maps tab, with the highest places for the chosen
-        # output in another colour, and when zoomed in he wants to know which countries and cities he is looking at.
+    def test_globe_names_places_without_highlights(self):
+        # Ed (5 Dec 2026): place names everywhere on the globe, as on the Maps tab, and when zoomed in he wants to know
+        # which countries and cities he is looking at.
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         # names are on from the start and after Reset all choices
         self.assertNotIn('labels: false', explore)
         self.assertEqual(explore.count("labels: true"), 2)
         self.assertIn('showNames();', explore)
-        # the top ten on the map's values have their names on a blue tag, and the key says what the tag means
-        self.assertIn("const TOP_N = 10, TOP_FILL = '#1f5fbf';", explore)
+        # Ed (6 Dec 2026): no highlighted names anywhere. The highest places are named like any other place: no blue
+        # tags, no key line for them, and no boxed labels on the biggest emitters when Place names is off.
         css = (ROOT / 'web' / 'globe.css').read_text(encoding='utf-8')
-        self.assertIn('.gx-key .legend-top-tag{flex:none;display:inline-block;background:#1f5fbf;', css)
-        self.assertIn("'The ' + top.ids.length + ' highest ' + top.kind", explore)
+        html = APP.test_client().get('/globe').get_data(as_text=True)
+        for text in ('TOP_FILL', 'topPlaces', 'legend-top', '#1f5fbf', 'blue tag'):
+            self.assertNotIn(text, explore)
+            self.assertNotIn(text, css)
+            self.assertNotIn(text, html)
+        self.assertIn('topLabels: 0, name: nm,', (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
         # zoomed in, countries whose label point is out of view are named on their land in view, from grid points that are
         # not on a smoothed border of the globe's country grid
         self.assertIn('api.inView(13, true)', explore)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         self.assertIn('inView(n, solid) {', core)
         self.assertIn('if (same < 3) continue;', core)
-        html = APP.test_client().get('/globe').get_data(as_text=True)
         self.assertIn('<b>Place names.</b>', html)
 
     def test_globe_starts_light(self):

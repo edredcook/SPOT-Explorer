@@ -16,12 +16,6 @@
   const RAD = Math.PI / 180, TAU = 2 * Math.PI;
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  // A rounded box path (older Safari has no ctx.roundRect).
-  function roundRect(g, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    if (g.roundRect) { g.roundRect(x, y, w, h, r); return; }
-    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-  }
   // Land that shows no value: the Maps tab's pale grey, here under the globe's relief.
   const CLAY = '#dcdfd9';
   // The street map, as on the Maps tab (map.js): Esri Light Gray Canvas under the colours and Esri World Transportation's
@@ -30,13 +24,8 @@
   const ROADS_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/';
   const BASEMAP_SOURCES = 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
   const LABEL_FONTS = {country: '600 11px Poppins, system-ui, sans-serif', capital: '600 13px Poppins, system-ui, sans-serif', city: '400 12px Poppins, system-ui, sans-serif', unit: '400 11px Poppins, system-ui, sans-serif'};
-  // The places ranking highest on the map's values (the top emitters, or whatever the output is) have their names on a blue
-  // tag, so they stand out from the other names (Ed, 5 Dec 2026). Blue keeps clear of the colour scale's yellows to purples
-  // and reads the same on every globe look; globe.css gives the key's sample tag the same colour.
-  const TOP_N = 10, TOP_FILL = '#1f5fbf';
   // Names are drawn for places up to this far (radians, about 74 degrees) from the middle of the view.
   const NAME_RIM = 1.3;
-  const TOP_FONTS = {country: '600 11px Poppins, system-ui, sans-serif', unit: '600 11.5px Poppins, system-ui, sans-serif'};
 
   // ---------- helpers (also used by tests) ----------
   // Where to look for a place: the middle of its main land (its largest pieces, down to 95% of its area, so a far-off island
@@ -75,12 +64,6 @@
   // The flat map's zoom level that matches the globe's scale where you look, in px per radian (for place names): a world
   // 256 px round is level 0.
   const mapZoom = k => Math.log2(Math.max(1, k) * TAU / 256);
-  // The rows with the n highest values (value(row) a positive number), highest first.
-  function topOf(rows, value, n = TOP_N) {
-    const out = [];
-    for (const row of rows || []) { const v = value(row); if (finite(v) && v > 0) out.push([v, row]); }
-    return out.sort((a, b) => b[0] - a[0]).slice(0, n).map(d => d[1]);
-  }
   function ringsOf(features) {
     const out = [];
     for (const f of features || []) {
@@ -488,22 +471,6 @@
         g.fillStyle = '#fff'; g.font = '700 12px Poppins, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(p.n), q.x, q.y + .5);
       }
     }
-    // The places whose names go on a blue tag: the TOP_N highest countries (in the group in focus, if any) at Countries, or
-    // municipalities of the chosen country at Municipalities, on the map's values (plastic emissions per person on the
-    // two-variable map). None at Regions, which have no names on the map.
-    let topMemo = {key: null};
-    function topPlaces() {
-      const key = [s.revision, s.loading, s.level, s.style, s.focus?.id, s.country].join('|');
-      if (topMemo.key === key) return topMemo;
-      const value = row => row.stats?.mean;
-      const rows = s.loading ? [] : s.level === 'national' ? s.rows.filter(r => entities.has(r.id) && (!s.focus || s.focus.members.includes(r.id)))
-        : s.level === 'municipal' && s.municipalRows ? s.municipalRows.values() : [];
-      const ranked = topOf(rows, value);
-      const where = s.level === 'municipal' ? s.municipal?.country?.name || entities.get(s.country)?.name : s.focus?.name;
-      topMemo = {key, kind: s.level === 'municipal' ? 'municipalities' : 'countries', ids: ranked.map(r => r.id), where,
-        what: s.style === 'bivariate' ? M.pairOf(s.pairY).title : null};
-      return topMemo;
-    }
     // The SPOT country a Natural Earth country name stands for: the one under its label point in the Maps tab's outlines,
     // else the one of that name (only that until those outlines load: the globe's own are too coarse for small places).
     let nameIds = null;
@@ -515,7 +482,7 @@
       item.id = countryAt(item.lon, item.lat, named) || named; item.world = world;
       return item.id;
     }
-    function showNames() { atlas.classList.toggle('has-names', s.labels); const t = $('map-labels-toggle'); if (t) t.checked = s.labels; legend(); api.kick(); }
+    function showNames() { atlas.classList.toggle('has-names', s.labels); const t = $('map-labels-toggle'); if (t) t.checked = s.labels; api.kick(); }
     // Place names, as the Maps tab draws them (map.js drawLabels): capitals, then country names, then towns, then the municipal
     // units, each only where it does not overlap a name already drawn, and only on the side of the globe facing you.
     function names(g, W, H) {
@@ -537,7 +504,6 @@
       const placeLabel = item => {
         const p = at(item.lon, item.lat); if (!p || p.x < -40 || p.y < -20 || p.x > W + 40 || p.y > H + 20) return;
         const capital = item.extra === 1, kind = capital ? 'capital' : 'city', r = capital ? 3.2 : 2.4;
-        const twin = tagNames.get(item.name.toLowerCase()); if (twin && Math.hypot(twin[0] - p.x, twin[1] - p.y) < 160) return;
         g.font = LABEL_FONTS[kind];
         const w = textWidth(g, kind, item.name), h = capital ? 17 : 15, dot = {x0: p.x - r - 1, x1: p.x + r + 1, y0: p.y - r - 1, y1: p.y + r + 1};
         if (!free(dot)) return;
@@ -552,42 +518,8 @@
           return;
         }
       };
-      // a name on a blue tag, centred on (x, y), where it fits
-      const tag = (text, x, y, kind) => {
-        g.font = TOP_FONTS[kind]; if (kind === 'country' && 'letterSpacing' in g) g.letterSpacing = '1px';
-        const w = textWidth(g, 'top-' + kind, text), b = {x0: x - w / 2 - 7, x1: x + w / 2 + 7, y0: y - 9.5, y1: y + 9.5};
-        const ok = free(b);
-        if (ok) {
-          boxes2.push(b);
-          g.beginPath(); roundRect(g, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 9.5);
-          g.fillStyle = TOP_FILL; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,.92)'; g.stroke();
-          g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(text, x, y + .5);
-        }
-        if ('letterSpacing' in g) g.letterSpacing = '0px';
-        return ok;
-      };
-      // the highest places first, so their names always find room: countries at their Natural Earth label point (else the
-      // middle of their main land), whatever the zoom; municipalities at their middle
-      const top = topPlaces(), tagged = new Set(top.ids), seen = new Set(), tagNames = new Map(), spot = new Map();
+      const seen = new Set(), spot = new Map();
       for (const item of places.countries) { const id = countryIdOf(item); if (id && !spot.has(id)) spot.set(id, item); }
-      const tagsCountries = s.level === 'national' && top.ids.length > 0;
-      if (tagsCountries) {
-        for (const id of top.ids) {
-          const item = spot.get(id), a = item ? null : anchors.find(x => x.id === id);
-          const lon = item ? item.lon : a?.location[0], lat = item ? item.lat : a?.location[1], name = item ? item.name : entities.get(id)?.name;
-          if (!name || !finite(lon)) continue;
-          const p = at(lon, lat); if (!p) continue;
-          if (tag(name.toUpperCase(), p.x, p.y, 'country')) seen.add(id);
-        }
-      }
-      if (top.ids.length && s.level === 'municipal') {
-        for (const id of top.ids) {
-          const row = s.municipalRows?.get(id), pt = s.anchorsOf?.[id];
-          if (!row?.name || /^n\.a\./i.test(row.name) || !Array.isArray(pt) || !pt.every(finite)) continue;
-          const p = at(pt[0], pt[1]); if (!p) continue;
-          if (tag(row.name, p.x, p.y, 'unit')) { seen.add(id); tagNames.set(row.name.toLowerCase(), [p.x, p.y]); }
-        }
-      }
       const shown = item => item.low <= z + 1;
       for (const item of places.places) { if (!shown(item)) break; if (item.extra === 1) placeLabel(item); }
       const countryName = (text, x, y) => {
@@ -599,7 +531,7 @@
       };
       for (const item of places.countries) {
         if (z < item.low - .5 || z > item.extra + .5) continue;
-        const id = countryIdOf(item); if (tagsCountries && tagged.has(id)) continue;
+        const id = countryIdOf(item);
         const p = at(item.lon, item.lat); if (!p) continue;
         if (countryName(item.name.toUpperCase(), p.x, p.y) && id) seen.add(id);
       }
@@ -614,7 +546,7 @@
           const text = (item ? item.name : entities.get(id).name).toUpperCase();
           const mx = pts.reduce((t, q) => t + q[0], 0) / pts.length, my = pts.reduce((t, q) => t + q[1], 0) / pts.length;
           const near = pts.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my)).slice(0, 5);
-          for (const [x, y] of near) if (tagsCountries && tagged.has(id) ? tag(text, x, y, 'country') : countryName(text, x, y)) { seen.add(id); break; }
+          for (const [x, y] of near) if (countryName(text, x, y)) { seen.add(id); break; }
         }
       }
       for (const item of places.places) { if (!shown(item)) break; if (item.extra !== 1) placeLabel(item); }
@@ -626,7 +558,6 @@
         }
         g.font = LABEL_FONTS.unit;
         for (const item of unitLabels?.items || []) {
-          if (tagged.has(item.id)) continue;
           const p = at(item.lon, item.lat); if (!p || p.x < 0 || p.y < 0 || p.x > W || p.y > H) continue;
           const twin = named.get(item.name.toLowerCase()); if (twin && Math.hypot(twin[0] - p.x, twin[1] - p.y) < 160) continue;
           const w = textWidth(g, 'unit', item.name), b = {x0: p.x - w / 2 - 30, x1: p.x + w / 2 + 30, y0: p.y - 22, y1: p.y + 22};
@@ -675,14 +606,6 @@
         '<button type="button" class="legend-toggle" aria-expanded="' + open + '" aria-controls="map-legend-body" aria-label="' + (open ? 'Hide' : 'Show') + ' the key" title="' + (open ? 'Hide' : 'Show') + ' the key">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>' +
         '<div class="legend-body" id="map-legend-body"' + (open ? '' : ' hidden') + '>' + (parts.sub ? '<p class="legend-sub">' + parts.sub + '</p>' : '') + parts.body + '</div>';
-      const top = s.labels && !s.loading ? topPlaces() : null, body = el.querySelector('.legend-body');
-      if (top?.ids.length && body) {
-        let keys = body.querySelector('.legend-keys');
-        if (!keys) { keys = document.createElement('div'); keys.className = 'legend-keys'; body.querySelector('.legend-note') ? body.insertBefore(keys, body.querySelector('.legend-note')) : body.append(keys); }
-        const item = document.createElement('span'); item.className = 'legend-top';
-        item.innerHTML = '<b class="legend-top-tag">Name</b>' + esc('The ' + top.ids.length + ' highest ' + top.kind + (top.where ? ' in ' + top.where : '') + (top.what ? ' for ' + top.what : ''));
-        keys.append(item);
-      }
     }
 
     // ---------- popups and place cards (map.js popupMarkup) ----------
@@ -1135,7 +1058,7 @@
     };
   }
 
-  const api = {create, viewOf, zoomFor, mapZoom, ringsOf, topOf, TOP_N, TOP_FILL};
+  const api = {create, viewOf, zoomFor, mapZoom, ringsOf};
   if (typeof window !== 'undefined') window.SPOTGlobeExplore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
