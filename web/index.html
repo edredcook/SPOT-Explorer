@@ -150,7 +150,6 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg>
           Definitions and methods
         </button>
-        <button id="map-reset-all" type="button" class="plain-button">Reset all choices</button>
       </div>
     </aside>
 
@@ -167,13 +166,13 @@
         </div>
       </div>
       <div class="map-where-bar">
-        <div id="map-resolution" class="map-detail" role="group" aria-labelledby="map-detail-label" data-value="national">
-          <span id="map-detail-label" class="map-detail-label">Detail</span>
+        <div id="map-resolution" class="map-detail" role="group" aria-label="Detail" data-value="national">
           <button type="button" data-level="regional" aria-pressed="false">Regions</button>
           <button type="button" data-level="national" aria-pressed="true" title="Countries and territories">Countries</button>
           <button type="button" data-level="municipal" aria-pressed="false">Municipalities</button>
         </div>
         <nav id="map-breadcrumb" class="map-breadcrumb" aria-label="Where you are"></nav>
+        <button id="map-reset-all" type="button" class="map-reset-all" title="Reset all choices: the whole world, plastic emissions, by country"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 13.2A7.5 7.5 0 1 0 6.8 6.6L4.5 8.9"/><path d="M4.5 4.4v4.5H9"/></svg>Reset map</button>
       </div>
       <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>
       <div class="map-stage" id="map-stage">
