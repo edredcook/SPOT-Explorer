@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How SPOT works · SPOT Explorer</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="How SPOT builds its plastic pollution inventory from the bottom up, in five steps: Angeliki Savvantoglou's Figure 1 from Cottom, Cook and Velis (2024), Nature, animated.">
+<link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/methods.css">
+<script src="/static/foot.js" defer></script>
+<script src="/static/methods.js" defer></script>
+<link rel="preload" href="/static/assets/methods/fig_base.svg" as="fetch" crossorigin>
+<link rel="preload" href="/static/assets/methods/fig_over.svg" as="fetch" crossorigin>
+</head>
+<body>
+<header class="mast gut">
+  <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
+  <nav class="tabs" aria-label="Views">
+    <a href="/#maps">Maps</a>
+    <a href="/globe">Globe</a>
+    <a href="/#country">Country profile</a>
+    <a href="/#compare">Compare</a>
+    <a href="/#relationships">Relationships</a>
+    <a href="/#data">Data</a>
+    <a href="/methods" aria-current="page">How it works</a>
+  </nav>
+  <a class="trial-link" href="/home-globe" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>
+  <div class="ident"><a href="/credits#cite">Cite</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
+</header>
+
+<main>
+  <section class="band"><div class="wrap head">
+    <div>
+      <h1>How SPOT is built</h1>
+      <p class="lead">SPOT builds its plastic pollution inventory from the bottom up: waste flows and emissions are worked out for every municipality in the world, then added up to countries, regions and the globe.</p>
+    </div>
+    <span class="note">Trial for feedback</span>
+  </div></section>
+
+  <section class="band"><div class="wrap">
+    <div class="card figcard">
+      <div class="stage">
+        <div class="fig pre" id="fig" role="img" aria-label="Animated version of Figure 1 from Cottom, Cook and Velis 2024: a municipality drawn as a block of land with homes, roads, a river, recycling, incineration and disposal sites. Labels mark waste management stages and five emission sources, and the municipality is added up to country, regional and global tiles. The five numbered steps are described below.">
+          <div class="loading" id="loading">Loading the illustration&hellip;</div>
+        </div>
+      </div>
+      <div class="ctrl">
+        <button class="play" id="play" type="button" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z"/></svg><span id="playTxt">Pause</span></button>
+        <div class="steps-nav" id="chips" role="group" aria-label="Steps"></div>
+        <button class="replay" id="replay" type="button">Replay</button>
+        <p class="status" id="status" aria-live="polite"></p>
+        <p class="now" id="now"></p>
+      </div>
+    </div>
+    <p class="art-credit"><span data-art-credit="Illustration"></span>. Figure 1 of Cottom, Cook &amp; Velis (2024), <a href="https://doi.org/10.1038/s41586-024-07758-6" target="_blank" rel="noopener">Nature 633, 101&ndash;108</a>, CC BY 4.0, animated for SPOT.</p>
+
+    <ol class="list" id="list"></ol>
+  </div></section>
+
+  <section class="band"><div class="wrap foot">A trial for feedback: the animation and the step text, drafted from the paper's Methods, are still being worked on.</div></section>
+  <section class="band"><footer class="site-foot" data-updated="2026-12-06"></footer></section>
+</main>
+</body>
+</html>

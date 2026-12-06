@@ -961,6 +961,8 @@ css = rep(css, '.art-credit+.art-credit{margin-top:-4px}\n.foot a{color:inherit}
 css += '.app-foot{padding-inline:max(3vw,16px)}\n'
 html = rep(html, '    <a href="/#data">Data</a>\n    <a href="/globe" aria-current="page">Globe</a>\n', '    <a href="/#data">Data</a>\n')
 html = rep(html, '    <a href="/#maps">Maps</a>\n', '    <a href="/#maps">Maps</a>\n    <a href="/globe" aria-current="page">Globe</a>\n')
+# the animated Methods figure (How it works, a trial page) ends the menu, 6 Dec 2026
+html = rep(html, '    <a href="/#data">Data</a>\n  </nav>', '    <a href="/#data">Data</a>\n    <a href="/methods">How it works</a>\n  </nav>')
 # ---------- 6 Dec 2026: the Save bar at the foot of the globe, with More options ----------
 # Ed: "put the save chart controls at the bottom, along with some options to personalise, different formats and sizes,
 # download a csv or excel". save.js puts the bar under the key (Save PNG SVG, Data CSV Excel, More options, Share);
@@ -988,6 +990,7 @@ css += """/* the Save bar at the foot of the key, on the key's white */
 .gx-key[data-look=light]{background:#f2f5f8;border:1px solid #dbe3ec}
 .gx-key[data-look=clear]{background:transparent;border:1px solid rgba(22,39,58,.25)}
 """
+css += '/* the menu gained How it works (6 Dec 2026): tighten it between 1200 and 1400px so it still fits on one row */\n@media(min-width:1201px) and (max-width:1400px){.mast{gap:16px}.tabs a,.ident a{padding:0 10px}.mast>.trial-link~.ident{margin-left:-10px}}\n@media(min-width:1201px) and (max-width:1280px){.mast{gap:10px}.tabs a,.ident a{padding:0 8px}.mast>.trial-link{padding:0 8px}.mast>.trial-link~.ident{margin-left:-8px}}\n'
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')
