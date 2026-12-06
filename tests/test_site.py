@@ -320,7 +320,7 @@ class HomeTests(unittest.TestCase):
         for url in ('World_Light_Gray_Base/MapServer/tile/', 'World_Imagery/MapServer/tile/'):
             self.assertIn(url, script)
 
-    def test_map_key_has_no_unavailable_swatch(self):
+    def test_map_key_has_no_unavailable_swatch_and_the_title_no_unit(self):
         # Ed (6 Dec 2026): "get rid of the 'unavailable' tile in the legend, I think it will be obvious".
         # The key is shared by the Maps tab and the globe (map.js legendParts).
         script = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
@@ -328,6 +328,15 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Unavailable', key)
         self.assertNotIn('legend-missing', key)
         self.assertIn('Circle area shows the value', key)
+        # and "remove the t/year from the top as it is already shown in the legend": only the year beside the
+        # title on both pages; the key's title (unitLabel) and a saved map's caption still name the unit
+        globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        for js in (script, globe):
+            self.assertIn("$('map-edition').textContent = year;", js)
+            self.assertNotIn('spec.suffix) + (spec.calculated', js)
+        self.assertIn('return out(esc(C.unitLabel(spec))', key)
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn("caption('Means: ' + lower(text(q('#map-unit')?.selectedOptions[0]))", save)
 
     def test_map_sources_are_on_the_credits_page_with_only_esri_under_the_map(self):
         # Ed (6 Dec 2026): the credit lines under the maps cluttered them; move them to the

@@ -1011,10 +1011,10 @@
         s.loading = false; status(error.message, true);
       }
     }
+    // Beside the title only the year, as on the Maps tab: the key's title gives the unit.
     function titles() {
-      const spec = s.spec, out = C.output(s.output), bivariate = s.style === 'bivariate';
-      $('map-chart-title').textContent = bivariate ? 'Collection coverage and plastic emissions per person' : out.label;
-      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + year;
+      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------

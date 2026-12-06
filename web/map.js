@@ -1549,11 +1549,11 @@
       // Neighbours take the chosen country's colours (tileColour uses its scale and thirds).
       for (const [id, n] of s.near) tiles.setNeighbourPalette(id, nearShown(id) ? palette(n.tileset.ids, [...n.rows.values()]) : null);
     }
+    // Beside the title only the year: the key's title already gives the unit (Ed, 6 Dec 2026: "remove the
+    // duplication").
     function titles() {
-      const spec = s.spec, out = C.output(s.output);
-      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : out.label;
-      const bivariate = s.style === 'bivariate';
-      $('map-edition').textContent = (spec && !bivariate ? (spec.kind === 'pct' ? spec.label : spec.suffix) + (spec.calculated ? ' (calculated)' : '') + ' · ' : '') + year;
+      $('map-chart-title').textContent = s.style === 'bivariate' ? 'Collection coverage and plastic emissions per person' : C.output(s.output).label;
+      $('map-edition').textContent = year;
     }
 
     // ---------- controls ----------
