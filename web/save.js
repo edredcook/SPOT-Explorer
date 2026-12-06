@@ -20,10 +20,28 @@
   const place = () => text(q('#profile-name')) || 'Country profile';
   const viewTitle = k => `${place()}: ${text(q(`#pv-${k} .view-heading h2`))}`;
   const viewNote = k => caption(text(q(`#pv-${k} .view-heading > span`)), text(q(`#pv-${k} .view-note`)));
-  const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff'}, {id: 'none', label: 'Transparent', bg: 'none'}];
+  // look: how a map's key is drawn on that background (keyLook)
+  const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff', look: 'light'}, {id: 'none', label: 'Transparent', bg: 'none', look: 'clear'}];
   // The globe's own dark sky (globe.css .atlas), and white or clear for slides.
   const SPACE = {fill: 'url(#ssv-space)', defs: '<defs><radialGradient id="ssv-space" cx="60%" cy="45%" r="75%"><stop offset="0" stop-color="#0c1c38"/><stop offset=".52" stop-color="#050b18"/><stop offset="1" stop-color="#010206"/></radialGradient></defs>'};
-  const GLOBE_BGS = [{id: 'space', label: 'Space', bg: SPACE, dark: true}, ...LIGHT];
+  const GLOBE_BGS = [{id: 'space', label: 'Space', bg: SPACE, dark: true, look: 'dark'}, ...LIGHT];
+
+  // A saved map always has its key open, drawn to suit the picture's background (Ed, 6 Dec 2026: "commensurate with the
+  // chosen design"): light text on a dark glass panel on Space, a pale panel on white, an outline only when transparent
+  // (site.css [data-look]). Set just while the picture is made; returns how to put it back.
+  function keyLook(look) {
+    const legend = q('#map-legend'), card = legend?.closest('.gx-key') || null;
+    if (!legend) return null;
+    const body = legend.querySelector('.legend-body'), folded = legend.classList.contains('is-folded'), hidden = !!body?.hidden;
+    const toggle = legend.querySelector('.legend-toggle'), shown = toggle?.style.display; // not drawn, so it takes no room
+    legend.classList.remove('is-folded'); if (body) body.hidden = false; if (toggle) toggle.style.display = 'none';
+    for (const e of [legend, card]) if (e && look) e.dataset.look = look;
+    return () => {
+      legend.classList.toggle('is-folded', folded); if (body) body.hidden = hidden; if (toggle) toggle.style.display = shown;
+      for (const e of [legend, card]) if (e) delete e.dataset.look;
+    };
+  }
+  const both = (...undos) => () => { for (const u of undos.reverse()) u?.(); };
 
   // The map's caption: what the Map style draws, notes on the grouping, and the sources of what is in the picture.
   //   hide: the parts left out (names, key)
@@ -48,14 +66,38 @@
   // On a tall screen the globe floats well above its key: for the picture the key moves up under the globe (globeArrange)
   // and the picture starts just above the globe (globeCrop), so there is no band of empty sky.
   const disc = () => window.SPOTGlobeExplore?.active?.disc?.() || null;
-  function globeArrange() {
-    const d = disc(), key = q('#gx-key');
-    if (!d || !key || !key.offsetParent || getComputedStyle(key).position !== 'absolute') return null;
-    const below = d.y + d.r + 18;
-    if (key.getBoundingClientRect().top - below < 24) return null;
-    const was = [key.style.top, key.style.bottom];
-    key.style.top = (below - key.offsetParent.getBoundingClientRect().top) + 'px'; key.style.bottom = 'auto';
-    return () => { key.style.top = was[0]; key.style.bottom = was[1]; };
+  // The key opens for the picture (keyLook) and so can grow over the globe: it goes just under the globe whenever the whole
+  // globe is in view. Zoomed in, the key stays over the map, as on screen.
+  function globeArrange(look) {
+    const undoLook = keyLook(look), d = disc(), key = q('#gx-key'), st = q('#gstage')?.getBoundingClientRect();
+    if (!d || !key || !st || !key.offsetParent || getComputedStyle(key).position !== 'absolute') return undoLook;
+    const props = ['top', 'bottom', 'left', 'right', 'width', 'maxWidth'], was = props.map(p => key.style[p]), par = key.offsetParent.getBoundingClientRect();
+    // the card as wide as what it holds (a two-measure grid needs much less than the screen's key), centred under the globe
+    const span = key.getBoundingClientRect();
+    for (let i = 0; i < 3; i++) {
+      const now = key.getBoundingClientRect(), w = Math.ceil(inkRight(q('#map-legend')) - now.left + 24);
+      if (!(w > 0) || w > now.width - 24) break;
+      key.style.right = 'auto'; key.style.maxWidth = 'none'; key.style.width = w + 'px';
+    }
+    const w = key.getBoundingClientRect().width;
+    key.style.left = (Math.max(span.left, Math.min(span.right - w, d.x - w / 2)) - par.left) + 'px';
+    if (d.y - d.r >= st.top && d.y + d.r <= st.bottom) { key.style.top = (d.y + d.r + 18 - par.top) + 'px'; key.style.bottom = 'auto'; }
+    return both(undoLook, () => props.forEach((p, i) => { key.style[p] = was[i]; }));
+  }
+  // the right edge of what an element shows: its text and its swatches, ramps and pictures
+  function inkRight(el) {
+    if (!el) return 0;
+    let right = 0;
+    // the key's title on one line, as it would be with room for it
+    const name = el.querySelector('.legend-name'), ws = name?.style.whiteSpace;
+    if (name) { name.style.whiteSpace = 'nowrap'; const r = document.createRange(); r.selectNodeContents(name); right = r.getBoundingClientRect().right; name.style.whiteSpace = ws; }
+    const range = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.textContent.trim() || t.parentElement.closest('button,[hidden]')) continue;
+      range.selectNodeContents(t); const r = range.getBoundingClientRect(); if (r.width) right = Math.max(right, r.right);
+    }
+    for (const e of el.querySelectorAll('.bv-cell,.legend-gradient,.legend-keys i,svg')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('button')) right = Math.max(right, r.right); }
+    return right;
   }
   function globeCrop() {
     const r = el => el && !el.hidden && el.offsetParent && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
@@ -78,7 +120,7 @@
     // At the bottom of the Maps tab's map, under its key (Ed, 6 Dec 2026: "put the save chart controls at the bottom").
     map: {
       place: bar => { const stage = q('#map-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true, label: 'Save map',
-      el: () => q('#map-stage'),
+      el: () => q('#map-stage'), arrange: keyLook,
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       // The Map style says what the colours, circles or pies show (map.js styleCaption).
       // caption(window.SPOTMap?.view?.saved().caption || '', ...) in mapNote, with the grouping notes and sources.
@@ -285,15 +327,17 @@
 
   // ---------- pictures ----------
   // The chart drawn once, with the parts left out: {cap, title, caption, bgs}.
+  const backgrounds = k => { const b = CHARTS[k]?.bgs; return (typeof b === 'function' ? b() : b) || LIGHT; };
   async function shot(k, o = {}) {
     const c = CHARTS[k]; if (!c) throw Error('unknown chart');
     const hide = o.hide || new Set(), parts = (c.parts || []).filter(p => hide.has(p.id) && p.skip).map(p => p.skip);
     const undo = c.prepare ? await c.prepare(hide) : null;
+    // the key is drawn for the background it will be saved on: the first one unless o.look says
+    const bgs = backgrounds(k), look = o.look || bgs[0].look;
     let cap;
-    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange, raster: c.raster}); }
+    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange ? () => c.arrange(look) : null, raster: c.raster}); }
     finally { if (undo) await undo(); }
-    const bgs = typeof c.bgs === 'function' ? c.bgs() : c.bgs;
-    return {cap, title: c.title(), caption: c.note(hide), bgs: bgs || LIGHT};
+    return {cap, title: c.title(), caption: c.note(hide), bgs, look};
   }
 
   // ---------- files ----------
@@ -301,7 +345,7 @@
     title: k => CHARTS[k]?.title() || document.title,
     link: () => location.href,
     base,
-    shot,
+    shot, bgs: backgrounds,
     parts: k => (CHARTS[k]?.parts || []).map(({id, label}) => ({id, label})),
     dataFormats: k => CHARTS[k]?.data ? ['csv', 'xlsx'] : [],
     data: (k, fmt) => CHARTS[k].data(fmt),
