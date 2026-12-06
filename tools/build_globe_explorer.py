@@ -165,8 +165,8 @@ body = body.replace(notes, '''<section class="notes gut" aria-label="About this 
   </div>
 </section>''')
 foot = cut(body, '<footer class="foot gut">', '</footer>')
-# The map's sources are credited under the key, for what is shown at the time (globe-explore.js
-# attribution()), so the footer only gives the release and the way to the full list.
+# The map's sources are on the credits page (only Esri's street map is credited under the key while
+# it shows, globe-explore.js attribution()), so the footer only gives the release and the way to the full list.
 body = body.replace(foot, '''<footer class="foot gut">
   <span>SPOT MFA V1.4.1-G-0426, results for 2020, CC BY 4.0</span>
   <a href="/credits">Credits and sources</a>
