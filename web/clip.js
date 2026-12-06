@@ -152,5 +152,22 @@ window.SPOTClip = (function () {
     return stop;
   }
 
-  return {make, play, canMP4};
+  // The biggest MP4 frame this browser's H.264 encoder takes, for the panel's Resolution: {w, h} of 4K, 1440p or 1080p (High, Main
+  // or Baseline profile at the level that size needs, as Mediabunny asks for it), or null with none.
+  let big = null;
+  function mp4Max() {
+    if (big) return big;
+    big = (async () => {
+      if (typeof VideoEncoder === 'undefined') return null;
+      for (const [w, h, level] of [[3840, 2160, '33'], [2560, 1440, '32'], [1920, 1080, '28']]) {
+        for (const profile of ['6400', '4d00', '4200']) {
+          try { if ((await VideoEncoder.isConfigSupported({codec: `avc1.${profile}${level}`, width: w, height: h, bitrate: 2e7, framerate: 30})).supported) return {w, h}; } catch { /* try the next */ }
+        }
+      }
+      return null;
+    })();
+    return big;
+  }
+
+  return {make, play, canMP4, mp4Max};
 })();

@@ -1055,7 +1055,10 @@
     const saving = {
       saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: M.styleCaption(s, C), measures: M.styleMeasures(s, C),
         labels: s.labels, water: s.water, look: o.look?.() || null, layers: {fire: !!$('o-fire')?.checked, litter: !!$('o-litter')?.checked, street: !!s.basemap}}),
-      snapshot() { try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },
+      // ratio: pixels a page pixel (Save and download's Resolution); the globe's own still() draws at least 2
+      snapshot(ratio) { if (api.still) return api.still(ratio); try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },
+      // the place names, circles and pies, drawn at ratio pixels a page pixel and read back
+      marks(ratio) { if (!marksCv || !ratio) return null; markRatio = Math.max(1, Math.min(4, ratio)); try { frame(); return marksCv.toDataURL('image/png'); } catch { return null; } finally { markRatio = null; frame(); } },
       // the globe's disc on the page (client px): its centre and radius
       disc() { const c = api.project({x: 0, y: 0, z: 0}, 1), rc = api.renderer.domElement.getBoundingClientRect(); return {x: rc.left + c.x, y: rc.top + c.y, r: api.radius}; },
       withoutNames() { const was = s.labels; s.labels = false; frame(); return async () => { s.labels = was; frame(); }; },
@@ -1099,7 +1102,7 @@
         }
         const t0 = performance.now();
         return {
-          begin() { markRatio = f.dpr ? Math.max(1, Math.min(3, f.dpr)) : null; F.begin({dpr: f.dpr}); },
+          begin() { markRatio = f.dpr ? Math.max(1, Math.min(4, f.dpr)) : null; F.begin({dpr: f.dpr}); },
           frame(u, dt) { const v = at(u); F.shoot({q: v.q, zoom: v.zoom, t: t0 + u * sec * 1000, dt}); },
           loading: () => F.loading(),
           paint(g, put, i) { put(g, i); },

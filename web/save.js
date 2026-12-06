@@ -137,12 +137,14 @@
       // credit line goes too: the caption names the sources of what is saved.
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief,.map-attribution',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names', skip: '.map-labels'}],
+      // the place names (a canvas) drawn again as sharp as the picture needs (ratio: pixels a page pixel, from the size and Resolution)
+      raster: (node, ratio) => node.closest?.('.map-labels') ? window.SPOTMap?.view?.labels?.(ratio) : null,
       prepare: async () => { const chart = q('#world-map-chart'), had = chart?.classList.contains('has-basemap'); chart?.classList.remove('has-basemap'); return async () => { if (had) chart.classList.add('has-basemap'); }; },
       data: fmt => mapData(fmt, window.SPOTMap?.view?.saved(), 'map'),
       // a clip: places fill in from the lowest value to the highest as the key's colours build up (Coloured areas, countries or
       // regions; municipalities are drawn in tiles, which are not redrawn for each frame)
       clip: () => { const st = window.SPOTMap?.view?.state?.(); return st && st.style === 'choropleth' && st.level !== 'municipal' && st.scale
-        ? {holes: 'svg.world-map-svg,#map-legend .legend-gradient', moves: [{id: 'fill', label: 'Fill in by value'}], film: (id, f) => mapFilm(f)} : null; },
+        ? {holes: 'svg.world-map-svg,#map-legend .legend-gradient', rate: {mp4: .4, gif: .015}, moves: [{id: 'fill', label: 'Fill in by value'}], film: (id, f) => mapFilm(f)} : null; },
       extra: () => municipalFile(window.SPOTMap?.view?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
     },
@@ -155,13 +157,15 @@
       note: hide => mapNote(hide, true),
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names'}],
-      // The WebGL globe is drawn again just as it is read, so the picture has it; place names leave the marks canvas
-      // while the picture is made, when they are left out.
-      raster: node => node.id === 'globe-cv' ? window.SPOTGlobeExplore?.active?.snapshot() : null,
+      // The WebGL globe is drawn again just as it is read, so the picture has it, and with its names and circles, as sharp as the
+      // picture needs (ratio: pixels a page pixel, from the size and Resolution); place names leave the marks canvas while the
+      // picture is made, when they are left out.
+      raster: (node, ratio) => { const G = window.SPOTGlobeExplore?.active; return node.id === 'globe-cv' ? G?.snapshot(ratio) : node.id === 'gx-marks' ? G?.marks?.(ratio) : null; },
       prepare: async hide => { const g = window.SPOTGlobeExplore?.active; return g && hide.has('names') ? g.withoutNames() : null; },
       bgs: GLOBE_BGS,
       // MP4 and GIF clips (savepanel.js, clip.js): the globe and its names and circles move, the rest is still
-      clip: () => { const G = window.SPOTGlobeExplore?.active; return G?.film ? {holes: '#globe-cv,#gx-marks', dither: .45, moves: G.moves(), film: (id, f) => G.film(id, f)} : null; },
+      // rate: what its clips come to against the panel's estimate (savepanel.js clipBytes): the globe changes nearly every pixel
+      clip: () => { const G = window.SPOTGlobeExplore?.active; return G?.film ? {holes: '#globe-cv,#gx-marks', dither: .45, rate: {mp4: 1, gif: .26}, moves: G.moves(), film: (id, f) => G.film(id, f)} : null; },
       data: fmt => mapData(fmt, window.SPOTGlobeExplore?.active?.saved(), 'globe'),
       extra: () => municipalFile(window.SPOTGlobeExplore?.active?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
@@ -194,10 +198,10 @@
     },
     flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('flows', fmt), prepare: wholeFlow,
       // a clip: the flow runs stage by stage, from Generated to Destination, as Play does on the page
-      clip: {holes: '#pv-flows .sk-display', moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => flowFilm(f)}},
+      clip: {holes: '#pv-flows .sk-display', rate: {mp4: .18, gif: .006}, moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => flowFilm(f)}},
     mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', data: fmt => tableData('mfa', fmt), prepare: wholeMFA,
       // a clip: the bands grow column by column, from Generated to Destination
-      clip: {holes: '#profile-mfa-fig', moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => mfaFilm(f)}},
+      clip: {holes: '#profile-mfa-fig', rate: {mp4: .18, gif: .006}, moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => mfaFilm(f)}},
     sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('sources', fmt)},
     compare: {
       // under the chart, as on every other chart
@@ -254,7 +258,7 @@
     return {p: n, fade: smooth((u - c) / (1 - c))};
   }
   function stageFilm(k, f, o) {
-    const c = CHARTS[k], skip = c.skip || 'button,input,select,.spot-bar,.save', scale = Math.max(1, Math.min(3, f.dpr || Math.min(2, devicePixelRatio || 1)));
+    const c = CHARTS[k], skip = c.skip || 'button,input,select,.spot-bar,.save', scale = Math.max(1, Math.min(4, f.dpr || Math.min(2, devicePixelRatio || 1)));
     let node = null, first = null, full = null, now = null, fade = 0, hid = [], was = [], n = 1, last = -1;
     const snap = async () => {
       const cap = await S.capture(node, {skip});
@@ -308,7 +312,7 @@
   function mapFilm(f) {
     const st = window.SPOTMap?.view?.state?.(), svg = q('svg.world-map-svg'), grad = q('#map-legend .legend-gradient');
     if (!st || !svg || !window.d3) return null;
-    const BLANK = '#e6e8e4', sec = f.seconds || 15, scale = Math.max(1, Math.min(3, f.dpr || Math.min(2, devicePixelRatio || 1)));
+    const BLANK = '#e6e8e4', sec = f.seconds || 15, scale = Math.max(1, Math.min(4, f.dpr || Math.min(2, devicePixelRatio || 1)));
     const items = [];
     svg.querySelectorAll('path.map-country').forEach(el => {
       const fill = TRUE_FILL.get(el) || el.getAttribute('fill'), id = el.__data__?.properties?.spot_id;
@@ -461,7 +465,8 @@
     let cap;
     // o.clip: for an MP4 or GIF, the moving parts are left as holes (clip.js draws them for each frame)
     const holes = o.clip ? S.page.clip(k)?.holes || null : null;
-    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange ? () => c.arrange(look) : null, raster: holes ? null : c.raster, holes}); }
+    // o.ratio: how sharp the page draws its own pictures (the globe) for this one, pixels a page pixel
+    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange ? () => c.arrange(look) : null, raster: c.raster, holes, ratio: o.ratio}); }
     finally { if (undo) await undo(); }
     return {cap, title: c.title(), caption: c.note(hide), bgs, look};
   }
