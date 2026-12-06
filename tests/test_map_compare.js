@@ -121,3 +121,19 @@ test('the context panel reads people and dollars as words', () => {
   assert.equal(compare.usd(252.7), 'US$253');
   assert.equal(compare.usd(null), 'Unavailable');
 });
+
+test('a municipality card gives its area and keeps its shape clear of the number, the button and its country', () => {
+  assert.equal(compare.km2(285_000.4), '285,000 km²');
+  assert.equal(compare.km2(48.27), '48.3 km²');
+  assert.equal(compare.km2(0.1234), '0.123 km²');
+  assert.equal(compare.km2(null), 'Unavailable');
+  for (const [w, h] of [[442, 160], [157, 84], [354, 160]]) {
+    const {main, locator} = compare.unitLayout(w, h);
+    assert.ok(main.x >= 24, 'clear of the number');
+    assert.ok(main.x + main.w <= locator.x, 'beside its country');
+    assert.ok(locator.y >= h * .3, 'clear of the remove button');
+    assert.equal(locator.x + locator.w, w);
+    assert.equal(locator.y + locator.h, h);
+    assert.ok(main.w >= 16 && main.h >= 16);
+  }
+});

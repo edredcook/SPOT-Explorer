@@ -57,6 +57,17 @@
     return nf(v, 0);
   }
   function people(v) { return finite(v) ? count(v) + ' people' : ''; }
+  // An area to three figures: "285,000 km²", "48.3 km²".
+  function km2(v) { return finite(v) && v > 0 ? nf(Number(v.toPrecision(3)), 3) + ' km²' : 'Unavailable'; }
+  // "Plastic emissions" → "plastic emissions"; "MSW generated" stays.
+  const lowerFirst = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+  // A municipality's card: its own shape on the left, its country small at
+  // the bottom right with a dot where it is (clear of the number top left
+  // and the remove button top right).
+  function unitLayout(w, h) {
+    const L = Math.round(Math.min(h * .62, w * .3)), left = 26, gap = 10;
+    return {main: {x: left, y: 2, w: Math.max(16, w - L - gap - left), h: Math.max(16, h - 4)}, locator: {x: w - L, y: h - L, w: L, h: L}};
+  }
   // US dollars in words, to three figures: "US$2.72 trillion", "US$40,800".
   function usd(v) {
     if (!finite(v)) return 'Unavailable';
@@ -244,6 +255,35 @@
       const f = ctx.fill(p.id);
       return !f || String(f).startsWith('url(') ? C.MISSING : f;
     }
+    // ---------- what the cards' colours show ----------
+    // Each card's shape takes the map's colour for its value of the chosen
+    // output, whatever the map style (Ed, 6 Dec 2026), and the card says
+    // which output that is. With Collection and emissions, countries and
+    // regions take the map's two-variable colour instead. A municipality's
+    // value comes from its own figures, so a neighbouring country's
+    // municipality gets its colour on the same key as the map.
+    const twoVariable = () => s.style === 'bivariate' && s.level !== 'municipal';
+    function shown(p) {
+      const spec = s.spec; if (!spec) return null;
+      if (p.kind === 'municipality') {
+        const d = st.data.get(p.id), raw = d?.raw?.[C.source(spec).id];
+        return raw ? C.statistics(C.municipalStats(raw), spec, d.population).mean ?? null : null;
+      }
+      return ctx.row(p.id)?.stats?.mean ?? null;
+    }
+    function cardFill(p) {
+      if (twoVariable() && p.kind !== 'municipality') return fillOf(p);
+      const v = shown(p), c = finite(v) && ctx.tint ? ctx.tint(v) : null;
+      return c || C.MISSING;
+    }
+    function keyHTML(p) {
+      const swatch = `<i class="cmp-swatch" style="background:${esc(cardFill(p))}" aria-hidden="true"></i>`;
+      if (twoVariable() && p.kind !== 'municipality') return `<p class="cmp-key">${swatch}<span class="cmp-key-what">Colour: collection coverage and plastic emissions per person, ${esc(ctx.year)}, as on the map</span></p>`;
+      // The value carries its unit (t, kg/person/year); a percentage says of what.
+      const spec = s.spec; if (!spec) return '';
+      const what = lowerFirst(C.output(s.output).label) + (spec.kind === 'pct' ? ` (${spec.label})` : '');
+      return `<p class="cmp-key">${swatch}<span class="cmp-key-what">Colour: ${esc(what)}, ${esc(ctx.year)} mean</span> <b class="cmp-key-value">${esc(C.withUnit(shown(p), spec))}</b></p>`;
+    }
 
     // ---------- on the map ----------
     function layers() {
@@ -390,11 +430,14 @@
     async function load(picks) {
       const out = new Map();
       if (picks[0]?.kind === 'municipality') {
-        const rows = await Promise.all(picks.map(p => ctx.json('/api/municipal/unit?' + new URLSearchParams({id: p.id}))
-          .then(d => d.row, error => { throw Error(p.name + ': ' + (error.message || 'its figures could not be loaded')); })));
+        const [rows, areas] = await Promise.all([
+          Promise.all(picks.map(p => ctx.json('/api/municipal/unit?' + new URLSearchParams({id: p.id}))
+            .then(d => d.row, error => { throw Error(p.name + ': ' + (error.message || 'its figures could not be loaded')); }))),
+          // Its area is a fact on the card; a card shows without it.
+          Promise.all(picks.map(p => ctx.json('/api/municipal/area?' + new URLSearchParams({id: p.id})).then(d => d.area_km2, () => null)))]);
         picks.forEach((p, i) => {
           const r = rows[i] || {};
-          out.set(p.id, {population: r.population, rural_share: r.rural_share, name: r.name, area: r.admin_names?.[0], calculated: false,
+          out.set(p.id, {population: r.population, rural_share: r.rural_share, name: r.name, area: r.admin_names?.[0], calculated: false, km2: areas[i], raw: r.values || {},
             values: Object.fromEntries(STATS.map(stat => { const v = r.values?.[stat.id]; return [stat.id, v ? {mean: v.mean ?? null, p5: v.low ?? null, p95: v.high ?? null} : null]; }))});
         });
         return out;
@@ -432,7 +475,8 @@
         {label: 'Urban population', column: 'Urban population (%)', value: urban, text: finite(urban) ? nf(urban, 1) + '%' : 'Unavailable'}];
       if (p.kind === 'municipality') {
         const c = ctx.entities.get(p.country);
-        out.push({label: 'National GDP per person', column: 'National GDP per person (current US$)', value: c?.gdp_per_cap, text: usd(c?.gdp_per_cap)});
+        out.push({label: 'Area', column: 'Area (km²)', value: d.km2, text: km2(d.km2)},
+          {label: 'National GDP per person', column: 'National GDP per person (current US$)', value: c?.gdp_per_cap, text: usd(c?.gdp_per_cap)});
       } else {
         out.push({label: 'GDP', column: 'GDP (current US$)', value: place?.gdp, text: usd(place?.gdp)},
           {label: 'GDP per person', column: 'GDP per person (current US$)', value: place?.gdp_per_cap, text: usd(place?.gdp_per_cap)});
@@ -443,8 +487,10 @@
     }
     function factsHTML(p) {
       const c = context(p);
+      // Where the GDP is from sits on each card, as there is no line above them.
+      const note = [c.note, 'GDP from the World Bank, in current US$'].filter(Boolean).join('. ') + '.';
       return `<dl class="cmp-facts">${c.items.map(f => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.text)}</dd></div>`).join('')}</dl>` +
-        (c.note ? `<p class="cmp-facts-note">${esc(c.note)}</p>` : '');
+        `<p class="cmp-facts-note">${esc(note)}</p>`;
     }
     function cardHTML(p, i, max) {
       const d = st.data.get(p.id) || {values: {}};
@@ -454,15 +500,15 @@
         return `<div class="cmp-row" data-stat="${stat.id}" style="--c:${stat.colour}"><dt>${esc(stat.label)}</dt><dd class="cmp-value">${esc(formatStat(stat, mean))}</dd>` +
           `<dd class="cmp-viz"><span class="cmp-bar" aria-hidden="true"><i style="width:${finite(w) && w > 0 ? Math.max(1.5, Math.min(100, w)).toFixed(1) : 0}%"></i></span>${range ? `<span class="cmp-range">${esc(range)}</span>` : ''}</dd></div>`;
       }).join('');
-      return `<article class="cmp-card" data-id="${esc(p.id)}" aria-label="${esc(i + 1 + '. ' + p.name)}"><div class="cmp-sil"><svg aria-hidden="true" focusable="false"></svg><span class="cmp-num" aria-hidden="true">${i + 1}</span></div>` +
+      return `<article class="cmp-card" data-id="${esc(p.id)}" aria-label="${esc(i + 1 + '. ' + p.name)}"><div class="cmp-sil"><svg aria-hidden="true" focusable="false"></svg><span class="cmp-num" aria-hidden="true">${i + 1}</span></div>${keyHTML(p)}` +
         `<button type="button" class="cmp-remove" data-cmp-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove">×</button>` +
         `<div class="cmp-card-body"><h3>${esc(p.name)}</h3><p class="cmp-sub">${esc(subline(p, d))}</p>${factsHTML(p)}<dl class="cmp-rows">${rows}</dl></div></article>`;
     }
     function renderGrid() {
       const n = st.picks.length, max = {};
       for (const stat of STATS) max[stat.id] = Math.max(0, ...st.picks.map(p => st.data.get(p.id)?.values[stat.id]?.mean).filter(finite));
+      // Only the heading: what each card needs to say is on the card (Ed, 6 Dec 2026).
       $('map-compare-title').textContent = `Comparing ${n} ${noun()}`;
-      $('map-compare-sub').textContent = 'Means for ' + ctx.year + '. Bars compare the places shown: percentages against 100%, other figures against the largest place. Shapes are not to scale. GDP is from the World Bank, in current US$.';
       $('map-compare-tab').hidden = st.key === 'municipal';
       cards.innerHTML = st.picks.map((p, i) => cardHTML(p, i, max)).join('');
       layout();
@@ -471,17 +517,38 @@
     function room() { const cs = getComputedStyle(grid); return grid.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0); }
     function layout() { cards.style.setProperty('--cols', columns(st.picks.length, room() || 800)); }
     // Each card's outline: the country itself, or the region's countries in
-    // colour among their neighbours, or a municipality's country with a dot.
-    function silhouette(p, w, h) {
-      const pad = 6, box = [[pad, pad], [w - pad, h - pad]];
+    // colour among their neighbours, or a municipality's country small, with
+    // a dot where it is, beside its own shape (whole, if that shape has not
+    // come: `whole`).
+    function silhouette(p, w, h, whole) {
+      const pad = 6;
+      let box = [[pad, pad], [w - pad, h - pad]];
       if (p.kind === 'group') {
         const shape = collection(p), view = regionView(shape.features, d3, w, h, pad);
         return {P: view.P, shape, world: true, zoomed: view.zoomed, centre: view.centre};
       }
       const shape = land(p.kind === 'country' ? p.id : p.country);
       if (!shape) return null;
+      if (p.kind === 'municipality' && !whole) { const b = unitLayout(w, h).locator; box = [[b.x + 3, b.y + 3], [b.x + b.w - 3, b.y + b.h - 3]]; }
       const centre = d3.geoCentroid(shape);
-      return {P: d3.geoMercator().rotate([-centre[0], 0]).fitExtent(box, shape), shape, centre, dot: p.kind === 'municipality' ? p.location : null};
+      return {P: d3.geoMercator().rotate([-centre[0], 0]).fitExtent(box, shape), shape, centre, dot: p.kind === 'municipality' ? p.location : null, small: p.kind === 'municipality' && !whole};
+    }
+    // A municipality's own shape, drawn by the server in its card's colour
+    // (a picture, like the map tiles: no municipal outline is sent), kept as
+    // a data URL so saved pictures keep it. null where it cannot be drawn.
+    const shapes = new Map();
+    function shapeURL(p, w, h) {
+      const ratio = Math.min(2, window.devicePixelRatio || 1), hex = d3.color(cardFill(p))?.formatHex()?.slice(1) || 'cdd0cc';
+      return '/api/municipal/shape.png?' + new URLSearchParams({id: p.id, width: Math.max(16, Math.min(1200, Math.round(w * ratio))), height: Math.max(16, Math.min(800, Math.round(h * ratio))), fill: hex});
+    }
+    function shapeOf(url) {
+      if (!shapes.has(url)) {
+        if (shapes.size > 40) shapes.clear();
+        shapes.set(url, fetch(url).then(r => r.ok ? r.blob() : null).then(blob => !blob ? null : new Promise(resolve => {
+          const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(null); reader.readAsDataURL(blob);
+        })).catch(() => null).then(href => { shapes.set(url, href); return href; }));
+      }
+      return shapes.get(url);
     }
     let worldFeatures = null;
     // A country's lakes and larger rivers (water.js), in the map's colours,
@@ -504,23 +571,34 @@
         const svg = cards.querySelector(`.cmp-card[data-id="${CSS.escape(p.id)}"] .cmp-sil svg`); if (!svg) return;
         const r = svg.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
         if (!w || !h) return;
-        const sil = silhouette(p, w, h); if (!sil) { svg.innerHTML = ''; return; }
+        // A municipality's own shape goes in beside its country once it has
+        // come; until then the country is drawn small, and if it cannot come
+        // the country fills the frame, as before.
+        let unit = '', whole = false;
+        if (p.kind === 'municipality') {
+          const box = unitLayout(w, h).main, url = shapeURL(p, box.w, box.h), got = shapes.get(url);
+          svg.dataset.shape = url;
+          if (typeof got === 'string') unit = `<image class="cmp-unit" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid meet" href="${got}"/>`;
+          else if (got === null) whole = true;
+          else shapeOf(url).then(() => { if (svg.isConnected && svg.dataset.shape === url) drawSilhouettes(); });
+        }
+        const sil = silhouette(p, w, h, whole); if (!sil) { svg.innerHTML = unit; return; }
         // Cut at the frame, so a zoomed-in region's neighbours stay light in saved files.
         sil.P.clipExtent([[-2, -2], [w + 2, h + 2]]);
         const path = thinPath(d3, sil.P, sil.world ? .9 : .5), parts = [], d = path(sil.shape) || '', clip = 'cmp-clip-' + index;
         svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         if (sil.world) parts.push(`<path class="cmp-world" d="${path(worldFeatures) || ''}"/>`);
-        parts.push(`<path class="cmp-shape${p.kind === 'municipality' ? ' cmp-host' : ''}"${p.kind === 'municipality' ? '' : ` fill="${esc(fillOf(p))}"`} d="${d}"/>`);
+        parts.push(`<path class="cmp-shape${p.kind === 'municipality' ? ' cmp-host' : ''}"${p.kind === 'municipality' ? '' : ` fill="${esc(cardFill(p))}"`} d="${d}"/>`);
         // Lakes and rivers sit inside the outline, which is drawn again over them.
-        const wet = waterHTML(sil, path, clip);
+        const wet = sil.small ? '' : waterHTML(sil, path, clip);
         if (wet) parts.push(`<defs><clipPath id="${clip}"><path d="${d}"/></clipPath></defs>`, wet, `<path class="cmp-edge" d="${d}"/>`);
         if (sil.zoomed) {
           const dots = isles(sil.shape.features, d3, sil.P, w, h);
-          if (dots.length) parts.push(`<g class="cmp-isles" fill="${esc(fillOf(p))}">${dots.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5"/>`).join('')}</g>`);
+          if (dots.length) parts.push(`<g class="cmp-isles" fill="${esc(cardFill(p))}">${dots.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5"/>`).join('')}</g>`);
         }
         const dot = sil.dot && sil.P(sil.dot);
-        if (dot && dot.every(finite)) parts.push(`<circle class="cmp-dot" cx="${dot[0].toFixed(1)}" cy="${dot[1].toFixed(1)}" r="5"/>`);
-        svg.innerHTML = parts.join('');
+        if (dot && dot.every(finite)) parts.push(`<circle class="cmp-dot" cx="${dot[0].toFixed(1)}" cy="${dot[1].toFixed(1)}" r="${sil.small ? 3.5 : 5}"/>`);
+        svg.innerHTML = unit + parts.join('');
       });
     }
 
@@ -538,14 +616,16 @@
       st.picks.forEach((p, i) => {
         const svg = cards.querySelector(`.cmp-card[data-id="${CSS.escape(p.id)}"] .cmp-sil svg`); if (!svg) return;
         const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return;
-        const sil = silhouette(p, Math.round(r.width), Math.round(r.height)); if (!sil) return;
+        const w = Math.round(r.width), h = Math.round(r.height);
+        const whole = p.kind === 'municipality' && shapes.get(shapeURL(p, unitLayout(w, h).main.w, unitLayout(w, h).main.h)) === null;
+        const sil = silhouette(p, w, h, whole); if (!sil) return;
         let d, c = sil.centre;
         if (p.kind === 'municipality') {
           if (!p.location) return;
           const q = sil.P(p.location); if (!q || !q.every(finite)) return;
           c = p.location; d = `M${q[0] - 6},${q[1]}a6,6 0 1,0 12,0a6,6 0 1,0 -12,0`;
         } else d = thinPath(d3, sil.P, .6)(sil.shape);
-        if (d) list.push({i, p, sil, c, d, fill: p.kind === 'municipality' ? 'var(--ink)' : fillOf(p), card: [r.left, r.top, 1]});
+        if (d) list.push({i, p, sil, c, d, fill: p.kind === 'municipality' ? 'var(--ink)' : cardFill(p), card: [r.left, r.top, 1]});
       });
       return list;
     }
@@ -664,7 +744,7 @@
     function caption() {
       const parts = ['Means. Bars compare the places shown: percentages against 100%, other figures against the largest place'];
       if (st.picks.some(p => st.data.get(p.id)?.calculated)) parts.push(C.REGION_NOTE);
-      parts.push('Shapes are not to scale. Boundaries: Natural Earth');
+      parts.push('Shapes are not to scale. Boundaries: Natural Earth' + (st.key === 'municipal' ? '; municipal areas derived from GADM' : ''));
       parts.push((st.key === 'municipal' ? 'National GDP per person' : 'GDP') + ': World Bank, World Development Indicators, current US$');
       return parts;
     }
@@ -699,7 +779,8 @@
         note('A comparison stays at one level, so the chosen places were cleared.');
       }
       draw(); renderTray();
-      if (st.view === 'grid') drawSilhouettes();
+      // A new output or style recolours the cards and says so.
+      if (st.view === 'grid') { renderGrid(); drawSilhouettes(); }
       ready();
     }
 
@@ -738,7 +819,7 @@
     return instance;
   }
 
-  const api = {create, columns, mass, formatStat, people, count, usd, parseList, mainland, focus, regionView, isles, thinPath, STATS, MAX, active: null};
+  const api = {create, columns, mass, formatStat, people, count, usd, km2, unitLayout, parseList, mainland, focus, regionView, isles, thinPath, STATS, MAX, active: null};
   if (typeof window !== 'undefined') window.SPOTMapCompare = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
