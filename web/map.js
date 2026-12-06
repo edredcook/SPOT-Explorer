@@ -18,6 +18,26 @@
   const STYLES = {choropleth: 'Coloured areas', symbols: 'Proportional circles', composition: 'Released as debris or open burned (pies)', bivariate: 'Collection and emissions'};
   const BIVARIATE = [['#ece7f2', '#c9b1d5', '#a275b8'], ['#f7d9a8', '#d9a3a3', '#a0628f'], ['#f8941c', '#c86b3c', '#7a3155']];
   const DEBRIS = '#698DBF', BURNED = '#F8941C';
+  // Map style, in the left pane of the Maps tab and the globe (Ed, 6 Dec 2026: how the values are drawn on the left,
+  // the map's look and layers under Layers on the map). Each style has a small picture of what it draws. Circles and
+  // pies need values that add up (not shares), and pies split plastic emissions, so they apply to that output only.
+  const STYLE_PICS = {
+    choropleth: '<path d="M7 4h9l2 6-3 6H3V8a4 4 0 0 1 4-4Z" fill="#fbd98a"/><path d="M16 4h7a4 4 0 0 1 4 4v8h-12l3-6Z" fill="#f08a3c"/><path d="M3 16h12l-2 10H7a4 4 0 0 1-4-4Z" fill="#d6573a"/><path d="M15 16h12v6a4 4 0 0 1-4 4H13Z" fill="#6b2358"/><path d="M16 4l2 6-3 6-2 10M3 16h24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>',
+    symbols: '<rect x="3" y="4" width="24" height="22" rx="4" fill="#e9edf1"/><circle cx="11" cy="17.5" r="6" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/><circle cx="20.5" cy="10.5" r="4" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/><circle cx="22" cy="20.5" r="2.4" fill="#f08a3c" fill-opacity=".9" stroke="#fff" stroke-width="1.2"/>',
+    composition: '<circle cx="15" cy="15" r="11" fill="' + DEBRIS + '"/><path d="M15 15V4a11 11 0 0 1 9.53 16.5Z" fill="' + BURNED + '"/><path d="M15 4v11l9.53 5.5" fill="none" stroke="#fff" stroke-width="1.4"/>',
+    bivariate: BIVARIATE.map((row, r) => row.map((c, k) => `<rect x="${3.5 + k * 8}" y="${19.5 - r * 8}" width="7" height="7" rx="1.2" fill="${c}"/>`).join('')).join('')
+  };
+  function stylesAllowed(spec, output) {
+    const sums = !!spec && spec.kind !== 'pct';
+    return {choropleth: true, symbols: sums, composition: sums && output === 'plas_em', bivariate: true};
+  }
+  // The pane's Map style choices for state s (its style already one that is allowed), then any note for the page.
+  function styleMarkup(s, allowed, note = '') {
+    return '<div class="map-style-list" role="radiogroup" aria-labelledby="map-style-heading">' + Object.entries(STYLES).map(([key, label]) =>
+      `<label class="map-style-opt${allowed[key] ? '' : ' is-disabled'}"><input type="radio" name="map-style" value="${key}"${s.style === key ? ' checked' : ''}${allowed[key] ? '' : ' disabled'}><svg class="map-style-ic" viewBox="0 0 30 30" aria-hidden="true">${STYLE_PICS[key]}</svg><span>${esc(label)}</span></label>`).join('') + '</div>' +
+      (s.output !== 'plas_em' ? '<p class="map-style-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') + note +
+      (s.style === 'symbols' || s.style === 'composition' ? `<label class="map-style-size" for="map-symbol-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
+  }
   // Base looks, as on the globe (Ed, 5 Dec 2026). None needs a key. Street and
   // Satellite are Esri raster tiles under the colours, which let them show
   // through (colour is the default Colour strength; under is the base's usual
@@ -1592,7 +1612,7 @@
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
-      layersPanel(); lookControls(); askForCountry();
+      styleControls(); lookControls(); askForCountry();
       // Going into or out of the municipal level changes the frame's shape.
       if (shape() && svg) applySize();
     }
@@ -1601,26 +1621,18 @@
       $('map-zoom-in').disabled = transform.k >= maxZoom() * .99;
       $('map-zoom-out').disabled = transform.k <= .81;
     }
-    // The Layers panel on the map: how the values are drawn. The map's look and the
-    // place names and water switches sit in the left pane (as on the globe), and move
-    // into this panel on phones, where the pane sits above the map.
-    function layersPanel() {
-      const panel = $('map-layers-panel'); if (!panel) return;
-      let box = panel.querySelector('.map-style-box');
-      if (!box) { box = document.createElement('div'); box.className = 'map-style-box'; panel.prepend(box); }
-      const spec = specNow(), plastic = s.output === 'plas_em';
-      const allowed = {choropleth: true, symbols: spec && spec.kind !== 'pct', composition: plastic && spec && spec.kind !== 'pct', bivariate: true};
+    // Map style, in the left pane: how the values are drawn (on phones the pane sits above the map).
+    function styleControls() {
+      const box = $('map-style-box'); if (!box) return;
+      const allowed = stylesAllowed(specNow(), s.output);
       if (!allowed[s.style]) s.style = 'choropleth';
-      box.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(STYLES).map(([key, label]) =>
-        `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
-        (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
-        '</fieldset>' +
-        (s.style === 'symbols' || s.style === 'composition' ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
+      box.innerHTML = styleMarkup(s, allowed);
       box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
       box.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); drawSymbols(); });
     }
-    // The map's look (Plain, Relief, Street, Satellite), its strength, and the place
-    // names and water switches, wired once; lookControls() shows the state.
+    // Layers, the stacked squares on the map: its look (Plain, Relief, Street, Satellite),
+    // the look's strength, and the place names and water switches, wired once;
+    // lookControls() shows the state.
     function wireLook() {
       const box = $('map-look-controls'); if (!box) return;
       box.querySelectorAll('[data-look]').forEach(button => button.addEventListener('click', () => {
@@ -1630,9 +1642,6 @@
       $('map-colour').addEventListener('input', e => { s.colour = Number(e.target.value); lookControls(); tones.clear(); drawBasemap(); });
       $('map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
       $('map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
-      const narrow = window.matchMedia('(max-width:600px)'), pane = box.parentNode;
-      const place = () => { if (narrow.matches) $('map-layers-panel')?.append(box); else if (box.parentNode !== pane) pane.insertBefore(box, $('map-profile-link')); };
-      narrow.addEventListener?.('change', place); place();
     }
     function lookControls() {
       const box = $('map-look-controls'); if (!box) return;
@@ -1702,8 +1711,8 @@
       // A new grouping keeps a country place; a group of the old grouping is gone.
       $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
       $('map-place').addEventListener('change', () => { const id = $('map-place').value; if (id) goToCountry(id, 'menu'); else goWorld(); });
-      $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); layersPanel(); refresh(); });
-      $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); layersPanel(); refresh(); });
+      $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); styleControls(); refresh(); });
+      $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); styleControls(); refresh(); });
       $('map-reset-all').addEventListener('click', resetAll);
       $('map-profile-link').addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
       $('map-zoom-in').addEventListener('click', () => zoomBy(2));
@@ -1974,7 +1983,7 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
-  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+  const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote, STYLES, STYLE_PICS, stylesAllowed, styleMarkup, BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

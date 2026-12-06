@@ -116,7 +116,7 @@ const segHooks = {
   amount: () => api && api.refresh('amount'),
   mstyle: () => styleMarkers(),
 };
-document.querySelectorAll('.seg').forEach(g => {
+document.querySelectorAll('.seg, .map-look-seg[data-k]').forEach(g => {
   const k = g.dataset.k, bs = [...g.querySelectorAll('button')];
   const mark = () => bs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S[k])));
   bs.forEach(b => { b.onclick = () => { S[k] = b.dataset.v; mark(); segHooks[k](); }; });

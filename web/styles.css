@@ -212,15 +212,24 @@ textarea{width:100%;resize:vertical}
 .map-search-results strong{font-size:13px;font-weight:600}
 .map-search-results span{font-size:11px;color:var(--muted)}
 .search-empty{font-size:12px;color:var(--muted);padding:6px 8px}
-.map-layers-panel fieldset{border:0;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}
-.map-layers-panel legend{font-size:12px;font-weight:600;margin-bottom:4px;padding:0}
-.map-layers-panel label{display:flex;align-items:center;gap:8px;font-size:13px}
-.map-layers-panel input[type=radio],.map-layers-panel input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--ink)}
-.map-layers-panel .is-disabled{color:#9aa1a8}
-.layers-note{font-size:11px;color:var(--muted)}
-.layers-size{flex-direction:column;align-items:stretch!important;font-size:12px!important}
-/* The map's look and layers in the left pane, laid out as on the globe: a row of looks, then switches */
-.map-look-controls{display:contents}
+/* Map style, in the left pane (the globe's too): how the values are drawn, each with a small picture */
+.map-style-list{display:flex;flex-direction:column;gap:1px}
+.map-style-opt{display:grid;grid-template-columns:16px 26px minmax(0,1fr);gap:9px;align-items:center;padding:5px 6px;margin-inline:-6px;border-radius:7px;font-size:13.5px;font-weight:500;line-height:1.25;color:var(--ink);cursor:pointer}
+.map-style-opt:hover{background:#eef2f6}
+.map-style-opt input{width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--ink)}
+.map-style-ic{width:26px;height:26px;display:block}
+.map-style-opt.is-disabled{color:#9aa1a8;cursor:not-allowed}
+.map-style-opt.is-disabled:hover{background:none}
+.map-style-opt.is-disabled .map-style-ic{opacity:.35}
+.map-style-note{font-size:11.5px;line-height:1.4;color:var(--muted);margin-top:6px}
+.map-style-size{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted);margin-top:8px}
+.map-style-size input{min-height:0;padding:0;border:0;accent-color:var(--ink)}
+/* Layers, the stacked squares on the map: the map's look, then switches for what else is drawn */
+.map-layers-panel{width:310px}
+.map-look-controls{display:flex;flex-direction:column;gap:12px}
+.map-look-group{display:flex;flex-direction:column;gap:8px}
+.map-look-group+.map-look-group{padding-top:12px;border-top:1px solid var(--line)}
+.map-look-heading{font-size:12.5px;font-weight:600;color:var(--ink)}
 .map-look-seg{display:flex;border:1px solid #a9b6c4;border-radius:8px;overflow:hidden;background:#fff}
 .map-look-seg button{flex:1 1 auto;border:0;border-left:1px solid var(--line);background:#fff;min-height:36px;padding:4px 6px;font-size:13px;font-weight:500;color:var(--ink)}
 .map-look-seg button:first-child{border-left:0}
@@ -240,11 +249,6 @@ textarea{width:100%;resize:vertical}
 .map-layer input:checked~.map-switch{background:var(--c,var(--ink))}
 .map-layer input:checked~.map-switch:after{transform:translateX(16px)}
 .map-layer input:focus-visible~.map-switch{outline:3px solid #7fb6ec;outline-offset:2px}
-.map-layers-panel .map-look-controls{display:flex;flex-direction:column;gap:12px;padding-top:10px;border-top:1px solid var(--line)}
-.map-layers-panel .map-look-controls .control-heading{font-size:12px;font-weight:600;border-bottom:0;padding-bottom:0}
-.map-layers-panel .map-layer{display:grid;gap:10px;font-size:inherit}
-.map-layers-panel .map-look-strength{align-items:stretch}
-.layers-size input{min-height:0;padding:0;border:0;accent-color:var(--ink)}
 .map-popup{position:absolute;z-index:8;width:280px;max-width:calc(100% - 16px);pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:11px 13px;font-size:12px}
 .map-popup.pinned{pointer-events:auto;max-height:calc(100% - 16px);overflow:auto;width:300px}
 .popup-close{position:absolute;top:4px;right:4px;width:28px;height:28px;border:0;background:none;font-size:20px;line-height:1;border-radius:6px}

@@ -1050,29 +1050,26 @@
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
       if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
-      layersPanel(); askForCountry();
+      styleControls(); askForCountry();
     }
     function updateButtons() {
       $('map-back').disabled = !s.history.length;
       $('map-zoom-in').disabled = api.zoom >= 49.5;
       $('map-zoom-out').disabled = api.zoom <= .71;
     }
-    function layersPanel() {
-      const panel = $('map-layers-panel'); if (!panel) return;
-      const spec = specNow(), plastic = s.output === 'plas_em';
-      const allowed = {choropleth: true, symbols: spec && spec.kind !== 'pct', composition: plastic && spec && spec.kind !== 'pct', bivariate: true};
+    // Map style, in the side panel as on the Maps tab (Ed, 6 Dec 2026): how the values are drawn. The globe's look and
+    // its layers are under Layers, the stacked squares beside the globe.
+    function styleControls() {
+      const box = $('map-style-box'); if (!box) return;
+      const allowed = M.stylesAllowed(specNow(), s.output);
       if (!allowed[s.style]) s.style = 'choropleth';
-      panel.innerHTML = '<fieldset><legend>Map style</legend>' + Object.entries(M.STYLES).map(([key, label]) =>
-        `<label class="${allowed[key] ? '' : 'is-disabled'}"><input type="radio" name="map-style" value="${key}" ${s.style === key ? 'checked' : ''} ${allowed[key] ? '' : 'disabled'}> ${esc(label)}</label>`).join('') +
-        (!plastic ? '<p class="layers-note">Pies split plastic emissions into released as debris and open burned, so they apply to plastic emissions only.</p>' : '') +
-        '<p class="layers-note">With circles and pies, the land keeps the globe’s look (Globe look in the panel).</p></fieldset>' +
-        (symbolStyle() ? `<label class="layers-size">Circle size <input type="range" id="map-symbol-size" min=".5" max="2" step=".1" value="${s.size}"></label>` : '');
-      panel.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
-      panel.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); api.kick(); });
+      box.innerHTML = M.styleMarkup(s, allowed, '<p class="map-style-note">With circles and pies, the land keeps the globe’s look (Globe look, under Layers).</p>');
+      box.querySelectorAll('input[name="map-style"]').forEach(input => input.addEventListener('change', () => { s.style = input.value; syncControls(); refresh(); }));
+      box.querySelector('#map-symbol-size')?.addEventListener('input', e => { s.size = Number(e.target.value); api.kick(); });
     }
     function setWater(b) { s.water = !!b; }
-    // Place names and the street map are switches in the side panel, beside lakes and rivers (as the Maps tab has
-    // them in its pane); the Layers panel keeps only how the values are drawn.
+    // Place names and the street map are switches under Layers, beside lakes and rivers, fires and litter (as the
+    // Maps tab has its place names and lakes and rivers there); the side panel has how the values are drawn.
     function wireSwitches() {
       $('map-labels-toggle')?.addEventListener('change', e => { s.labels = e.target.checked; showNames(); });
       $('map-basemap-toggle')?.addEventListener('change', e => { s.basemap = e.target.checked; basemap(); });
@@ -1125,8 +1122,8 @@
     $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
     $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
     $('map-place').addEventListener('change', () => { const id = $('map-place').value; if (id) goToCountry(id, 'menu'); else goWorld(); });
-    $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); layersPanel(); refresh(); });
-    $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); layersPanel(); refresh(); });
+    $('map-output').addEventListener('change', () => { s.output = $('map-output').value; unpin(); populateUnits(); styleControls(); refresh(); });
+    $('map-unit').addEventListener('change', () => { s.unit = $('map-unit').value; unpin(); styleControls(); refresh(); });
     $('map-reset-all').addEventListener('click', resetAll);
     $('map-profile-link').addEventListener('click', e => goProfile(e.currentTarget.dataset.profile));
     $('map-zoom-in').addEventListener('click', () => api.zoomBy(2));
