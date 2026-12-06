@@ -21,6 +21,8 @@
   function showTab(name, focus) {
     if (name !== 'home' && !TABS.includes(name)) name = 'home';
     state.tab = name;
+    // The map in full screen gives way to another tab.
+    if (name !== 'maps') window.SPOTMap?.leaveFull?.();
     document.querySelectorAll('[data-app-tab]').forEach((b, i) => { const on = b.dataset.appTab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (name === 'home' && i === 0) ? 0 : -1; if (on && focus) b.focus(); });
     ['home', ...TABS].forEach(tab => { $('tab-' + tab).hidden = tab !== name; });
     if (name === 'home') state.views.home?.show(); else state.views.home?.hide();

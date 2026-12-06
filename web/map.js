@@ -313,14 +313,20 @@
   const sides = p => typeof p === 'number' ? {top: p, right: p, bottom: p, left: p} : {top: 0, right: 0, bottom: 0, left: 0, ...p};
   // The camera that fits bounds in the frame; cx, cy is where their centre
   // lands. align 'top' puts them against the top of the frame when the frame
-  // is taller than they are, rather than centring them.
+  // is taller than they are, rather than centring them; 'equator' (the world in
+  // full screen) moves the equator as near the middle of the frame as keeps
+  // them in it (and clear of what floats over the map), so a tall frame shows
+  // as much Arctic as Southern Ocean and the map's edges at 85° north and south
+  // sit evenly above and below.
   function fitBounds(bounds, width, height, padding = 24, align = 'middle') {
     const pad = sides(padding), w = width - pad.left - pad.right, h = height - pad.top - pad.bottom;
     if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(finite) || !(w > 0) || !(h > 0)) return null;
     const [west, south, rawEast, north] = bounds, east = rawEast < west ? rawEast + 360 : rawEast;
     const x0 = west * RAD, x1 = east * RAD, y0 = mercatorY(north), y1 = mercatorY(south);
     if (!(x1 > x0) || !(y1 > y0)) return null;
-    const scale = Math.min(w / (x1 - x0), h / (y1 - y0)), cx = pad.left + w / 2, cy = pad.top + (align === 'top' ? scale * (y1 - y0) : h) / 2;
+    const scale = Math.min(w / (x1 - x0), h / (y1 - y0)), cx = pad.left + w / 2;
+    let cy = pad.top + (align === 'top' ? scale * (y1 - y0) : h) / 2;
+    if (align === 'equator') cy = Math.min(Math.max(height / 2, pad.top - scale * y0), pad.top + h - scale * y1) + scale * (y0 + y1) / 2;
     return {scale, tx: cx - scale * (x0 + x1) / 2, ty: cy - scale * (y0 + y1) / 2, cx, cy};
   }
   // Fit bounds clear of the boxes that float over the map (the legend, the
@@ -339,6 +345,13 @@
     const fits = options.map(pad => ({pad, cam: fitBounds(bounds, width, height, pad, align)})).filter(f => f.cam);
     let best = null;
     for (const f of fits) if (!best || f.cam.scale > best.cam.scale) best = f;
+    // The world in full screen: the largest view with the equator in the middle of the frame, where there is one
+    // (on a tall screen, beside the tools rather than under them), so no flat strip of sea is left at the top alone.
+    if (best && align === 'equator') {
+      let even = null;
+      for (const f of fits) if (Math.abs(f.cam.ty - height / 2) < .5 && (!even || f.cam.scale > even.cam.scale)) even = f;
+      if (even) best = even;
+    }
     // A view held to the top of the frame (the world) keeps its top edge there
     // when that costs at most 15% of its size, rather than dropping below the
     // tools and showing the Arctic it was cut to leave out.
@@ -761,10 +774,12 @@
     // At the world and country levels the frame takes the world view's shape,
     // so no empty ocean is left under South America; any spare height goes
     // below the key. At the municipal level it fills the space, as a country
-    // can be tall. Returns whether the frame changed.
+    // can be tall. Full screen fills the screen at every level. Returns whether
+    // the frame changed.
+    const fullBox = stage?.closest('.map-main'), isFull = () => !!fullBox?.classList.contains('is-full');
     function shape() {
       if (!stage) return false;
-      const fit = s.level !== 'municipal' || !s.country, was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
+      const fit = !isFull() && (s.level !== 'municipal' || !s.country), was = stage.classList.contains('is-world-shaped'), last = stage.style.getPropertyValue('--world-height');
       stage.classList.toggle('is-world-shaped', fit);
       const h = fit && chart.clientWidth ? worldHeight(chart.clientWidth, overlays(false)) : null;
       if (h) stage.style.setProperty('--world-height', h + 'px');
@@ -809,7 +824,9 @@
     }
     // The world sits at the top of the frame, so any spare height goes to the
     // empty ocean in the south (where the legend is), not back to the Arctic.
-    const worldView = () => viewFor(WORLD, 8, 'top');
+    // Full screen has room all round, so there the equator goes to the middle
+    // as far as the world view allows (fitBounds 'equator').
+    const worldView = () => viewFor(WORLD, 8, isFull() ? 'equator' : 'top');
     function maxZoom() { return Math.max(1, 6e7 / base.scale); }
     function flyTo(t, instant) {
       if (!svg) return;
@@ -1900,6 +1917,8 @@
       $('map-back').addEventListener('click', back);
       $('map-fit').addEventListener('click', fit);
       $('map-reset').addEventListener('click', goWorld);
+      // Full screen: the frame changes size at once, so the map follows at once (the world view moves to the middle).
+      fullView({button: $('map-full'), box: fullBox, onChange: on => { if (fitted?.bounds === WORLD) fitted.align = on ? 'equator' : 'top'; applySize(true); }});
       $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
       $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
       $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
@@ -1909,8 +1928,8 @@
       // then the place is fitted again, clear of the legend at its new size.
       const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applySize, 100); };
       if (window.ResizeObserver) { const watch = new ResizeObserver(onResize); watch.observe(chart); if ($('map-legend')) watch.observe($('map-legend')); } else window.addEventListener('resize', onResize);
-      // On phones the tools run along the top of the map.
-      const narrow = window.matchMedia?.('(max-width: 600px)'), orient = () => stage?.querySelector('.map-tools')?.setAttribute('aria-orientation', narrow?.matches ? 'horizontal' : 'vertical');
+      // On phones, and screens with little height, the tools run along the top of the map.
+      const narrow = window.matchMedia?.('(max-width: 600px), (max-height: 560px)'), orient = () => stage?.querySelector('.map-tools')?.setAttribute('aria-orientation', narrow?.matches ? 'horizontal' : 'vertical');
       orient(); narrow?.addEventListener?.('change', orient);
       $('map-legend')?.addEventListener('click', event => {
         if (!event.target.closest('.legend-toggle')) return;
@@ -1959,10 +1978,12 @@
     refresh();
 
     // A new size keeps the camera, unless the view is still a fitted place.
-    function applySize() {
+    function applySize(keepMiddle) {
       if (!chart.clientWidth || !chart.clientHeight) return;
-      const before = camera();
+      const before = camera(), w0 = width, h0 = height;
       if (measure()) {
+        // Full screen on or off keeps what was in the middle of the map there.
+        if (keepMiddle === true) { before.tx += (width - w0) / 2; before.ty += (height - h0) / 2; }
         zoom?.scaleExtent([minK, maxZoom()]); const t = transformFor(base, before); transform = d3.zoomIdentity.translate(t.x, t.y).scale(t.k); svg?.call(zoom.transform, transform); drawCountries(); drawBasemap(); tiles?.update();
         // The last fitted view was relative to the old frame, so compare the
         // new fit with where the camera is now.
@@ -2208,11 +2229,69 @@
       (charts && place.outputs ? charts.wasteFates(o) : '');
   }
 
+  // ---------- full screen (the Maps tab and the globe, globe-explore.js) ----------
+  // Full screen (Ed, 6 Dec 2026: the four-corners button never made the map full screen; it was Zoom to the selected
+  // place, which now has a target for its icon). The map's column (title, Detail, the map, its key and Save bar) covers
+  // the window, over the menu, the left pane and the footer. Where the browser has its own full screen (desktops, iPads)
+  // the page asks for it too, so the browser's bars go as well; Safari on an iPhone gives that only to videos, so there
+  // the column fills the window under Safari's bars. The button turns into Exit full screen; the browser's own way out,
+  // Escape and leaving the tab end it too.
+  const FULL_ICONS = {enter: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', exit: '<path d="M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4"/>'};
+  let fullNow = null;
+  function fullView({button, box, onChange}) {
+    if (!button || !box || typeof document === 'undefined') return null;
+    const root = document.documentElement;
+    const browserFull = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    const ask = root.requestFullscreen || root.webkitRequestFullscreen, leave = document.exitFullscreen || document.webkitExitFullscreen;
+    const canAsk = () => !!ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled) === true;
+    let on = false, asked = false;
+    function show() {
+      const label = on ? 'Exit full screen' : 'Full screen';
+      button.setAttribute('aria-label', label); button.title = label;
+      const icon = button.querySelector('svg'); if (icon) icon.innerHTML = on ? FULL_ICONS.exit : FULL_ICONS.enter;
+    }
+    function set(next) {
+      if (next === on) return;
+      on = next; fullNow = on ? control : fullNow === control ? null : fullNow;
+      box.classList.toggle('is-full', on); root.classList.toggle('has-full-map', on);
+      show(); onChange?.(on);
+    }
+    function enter() {
+      set(true);
+      // A refusal (or a browser that only says yes to videos) leaves the column filling the window.
+      if (canAsk() && !browserFull()) { asked = true; try { ask.call(root)?.catch?.(() => { asked = false; }); } catch (error) { asked = false; } }
+    }
+    function exit() {
+      set(false);
+      if (asked && browserFull() && leave) { try { leave.call(document)?.catch?.(() => {}); } catch (error) {} }
+      asked = false;
+    }
+    const control = {enter, exit, toggle: () => (on ? exit() : enter()), get on() { return on; }};
+    button.addEventListener('click', control.toggle);
+    // The browser's own way out (its Escape, its X, a swipe) ends ours too. Safari on an iPad leaves its full screen
+    // when you type (it guards against fake pages); typing in Search keeps the column filling the window.
+    const typing = () => { const el = document.activeElement; return !!el && box.contains?.(el) && !!el.matches?.('input, select, textarea'); };
+    const changed = () => { if (on && asked && !browserFull()) { asked = false; if (!typing()) exit(); } };
+    document.addEventListener('fullscreenchange', changed); document.addEventListener('webkitfullscreenchange', changed);
+    // Escape, where the browser's own full screen has not taken it: only once nothing else on the map is open, as
+    // Escape closes those first. (Captured before their own handlers close them.)
+    document.addEventListener('keydown', event => {
+      if (!on || event.key !== 'Escape' || browserFull()) return;
+      if (event.target.closest?.('input, select, textarea') || document.querySelector('dialog[open], .spot-share:not([hidden])')) return;
+      if (box.querySelector('.map-popover:not([hidden]), .cmp-tray:not([hidden])') || box.classList.contains('is-comparing')) return;
+      exit();
+    }, true);
+    show();
+    return control;
+  }
+  // Leaving the map (another tab) ends full screen.
+  function leaveFull() { fullNow?.exit(); }
+
   const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote,
     STYLES, SYMBOL_SIZE, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
     styleMeasures, styleCaption,
     styleExtraMetrics, styleExtra, styleBounds, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
-    BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT};
+    BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT, fullView, leaveFull};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

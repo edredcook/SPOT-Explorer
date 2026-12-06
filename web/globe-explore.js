@@ -1000,6 +1000,8 @@
     $('map-back').addEventListener('click', back);
     $('map-fit').addEventListener('click', fit);
     $('map-reset').addEventListener('click', goWorld);
+    // Full screen, as on the Maps tab (map.js fullView): the globe takes the room at once.
+    M.fullView({button: $('map-full'), box: atlas, onChange: () => relayout()});
     $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
     $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
     $('map-search-input').addEventListener('input', e => search(e.target.value.trim()));
