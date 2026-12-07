@@ -657,8 +657,8 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .cmp-layout [hidden]{display:none}
 .cmp-frame{border:1px solid #b6c6d4;border-radius:6px;background:#fff;margin-top:6px;overflow:hidden}
 .cmp-frame .compare-chart{padding:10px 12px 4px}
-.cmp-key{margin:0;padding:8px 14px;border-top:1px solid #dbe3ea;background:#fbfcfd}
-.cmp-key[hidden]{display:none}
+.cmp-frame-key{margin:0;padding:8px 14px;border-top:1px solid #dbe3ea;background:#fbfcfd}
+.cmp-frame-key[hidden]{display:none}
 .bar-key{list-style:none;display:flex;flex-wrap:wrap;gap:4px 6px;font-size:13px}
 .bar-key button{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:3px 9px 3px 6px;border:1px solid transparent;border-radius:6px;background:none;color:var(--ink);font-size:13px;line-height:1.2;text-align:left}
 .bar-key button:hover{border-color:#c5cfda;background:#fff}

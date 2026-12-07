@@ -71,13 +71,13 @@
         <div id="cmp-status" class="compare-status" role="status" aria-live="polite"></div>
         <div class="cmp-frame">
           <div id="cmp-chart" class="compare-chart" aria-busy="true"></div>
-          <ul id="cmp-ranges-key" class="interval-legend cmp-key" aria-label="How to read the chart">
+          <ul id="cmp-ranges-key" class="interval-legend cmp-frame-key" aria-label="How to read the chart">
             <li><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" class="mk-mean"/></svg>Mean</li>
             <li><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" class="mk-median"/></svg>Median</li>
             <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" class="mk-quartile"/></svg>Lower and upper quartiles</li>
             <li><svg viewBox="0 0 28 16" aria-hidden="true"><path d="M2 8h24M2 4v8M26 4v8" class="mk-range"/></svg>5th to 95th percentile</li>
           </ul>
-          <ul id="cmp-bar-key" class="bar-key cmp-key" aria-label="Key" hidden></ul>
+          <ul id="cmp-bar-key" class="bar-key cmp-frame-key" aria-label="Key" hidden></ul>
         </div>
         <details class="chart-data"><summary>Data <a id="cmp-download" class="download-link" href="#" data-download="compare">Download CSV ↓</a></summary>
           <div class="table-scroll"><table><caption id="cmp-caption" class="sr-only"></caption><thead id="cmp-thead"></thead><tbody id="cmp-table"></tbody></table></div></details>
