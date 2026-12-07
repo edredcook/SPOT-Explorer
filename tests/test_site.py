@@ -308,6 +308,54 @@ class HomeTests(unittest.TestCase):
         # deck.gl is served from the site itself, so scripts stay same-origin only.
         self.assertIn("script-src 'self';", response.headers['Content-Security-Policy'])
 
+    def test_clips_load_their_video_code_only_when_saving(self):
+        # Ed (6 Dec 2026): Save and download makes MP4 videos and animated GIFs. Mediabunny (MPL-2.0)
+        # writes the MP4s and the site's own gif.js the GIFs; both load from the site itself (scripts
+        # stay same-origin), and only once a clip is saved, so pages load no faster or slower.
+        client = APP.test_client()
+        clip = (ROOT / 'web' / 'clip.js').read_text(encoding='utf-8')
+        version = re.search(r"mediabunny-([0-9.]+)\.min\.mjs", clip)
+        self.assertIsNotNone(version, 'clip.js names the vendored Mediabunny module')
+        module = client.get(f'/static/vendor/mediabunny-{version.group(1)}.min.mjs')
+        self.assertEqual(module.status_code, 200)
+        self.assertTrue(module.headers['Content-Type'].startswith('text/javascript'), 'a module must be served as JavaScript')
+        self.assertIn(f"mediabunny-{version.group(1)}.worker.js'", clip)
+        self.assertEqual(client.get(f'/static/vendor/mediabunny-{version.group(1)}.worker.js').status_code, 200)
+        self.assertIn("new Worker('/static/gif.js')", clip)
+        self.assertEqual(client.get('/static/gif.js').status_code, 200)
+        self.assertIn("'/static/clip.js'", (ROOT / 'web' / 'savepanel.js').read_text(encoding='utf-8'))
+        for page in ('/', '/globe'):
+            html = client.get(page).get_data(as_text=True)
+            self.assertIn('/static/savepanel.js', html, page)
+            for lazy in ('/static/clip.js', '/static/gif.js', 'mediabunny'):
+                self.assertNotIn(lazy, html, page)
+        # its licence travels with it, and the credits page names it
+        self.assertEqual(client.get('/static/vendor/MEDIABUNNY_LICENSE.txt').status_code, 200)
+        credits = client.get('/credits').get_data(as_text=True)
+        for text in ('id="src-mediabunny"', 'Mediabunny', f'version {version.group(1)}', 'Mozilla Public License 2.0', '/static/vendor/MEDIABUNNY_LICENSE.txt'):
+            self.assertIn(text, credits)
+
+    def test_save_panel_resolution_sharpens_pictures_and_clips(self):
+        # Ed (6 Dec 2026): "an option to turn the resolution up and down - to make some of these a bit sharper", for
+        # MP4 and GIF too, minding file sizes. Resolution multiplies the size's pixels with the layout kept; what the page
+        # draws itself (the globe, its names and circles, the Maps tab's names) is drawn again that sharp; clips say
+        # about how big their file will be, and a big GIF says what the MP4 would be.
+        web = ROOT / 'web'
+        panel = (web / 'savepanel.js').read_text(encoding='utf-8')
+        for text in ("<legend>Resolution</legend>", "[[.5, '½×'], [1, '1×'], [2, '2×'], [3, '3×']]", "prefs.fmt === 'svg' || sizeNow().id === 'custom'",
+                     'function clipBytes', 'GIF_MAX = 1920 * 1080', 'mp4Max()', 'class="ssv-warn"', 'shot.cap.sharp', "ratio: wantRatio", 'resTag()'):
+            self.assertIn(text, panel)
+        self.assertIn('o.raster?.(node, o.ratio)', (web / 'share.js').read_text(encoding='utf-8'))
+        self.assertIn('still(d) {', (web / 'globe-core.js').read_text(encoding='utf-8'))
+        explore = (web / 'globe-explore.js').read_text(encoding='utf-8')
+        self.assertIn('snapshot(ratio) {', explore)
+        self.assertIn('marks(ratio) {', explore)
+        self.assertIn('labels(ratio) {', (web / 'map.js').read_text(encoding='utf-8'))
+        save = (web / 'save.js').read_text(encoding='utf-8')
+        self.assertEqual(save.count('rate: {mp4: '), 4, 'every clip says how big its files come out')
+        self.assertIn('mp4Max', (web / 'clip.js').read_text(encoding='utf-8'))
+        self.assertIn('.ssv-warn{', (web / 'site.css').read_text(encoding='utf-8'))
+
     def test_map_base_looks_are_allowed_and_credited(self):
         # The Maps tab's Street and Satellite looks are Esri tiles (images); its
         # Relief look fetches Terrain Tiles on AWS and shades them on the page.

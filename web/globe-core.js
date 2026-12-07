@@ -18,6 +18,8 @@
    lonLatAt (what is under a point), toScreen, outline (highlight lines: hover, chosen place, places to compare), getView and
    setView (Back), radius, and tile layers that can sit under others (def.order) and darken what is under them (def.blend 'multiply',
    for the street base map).
+   6 Dec 2026 (night), for saved clips (clip.js): film.begin/shoot/end draws chosen frames on demand (orientation, zoom, time)
+   while the page's own loop waits, sharper if asked (film.begin({dpr})), and says when map squares are still loading.
    Editing rule: one thread edits this file at a time; message the other globe thread first and re-read the file just before writing. */
 (function () {
 'use strict';
@@ -1044,6 +1046,8 @@ function mount(o) {
   const OMEGA = 4.5 * Math.PI / 180;
   let theta = o.theta != null ? o.theta : -Math.PI / 2 - 12 * Math.PI / 180, W = 0, H = 0, rPx = 1, plR = 1, zoom = 1, labMin = 40, labMax = 1e9, paused = o.paused != null ? o.paused : reduce, pinned = null, drag = null, raf = 0, last = 0, inView = true, frames = 0, riseAt = 0, hold = false;
   const gaps = [];
+  // pixels a page pixel for a saved picture or clip: 1 to 4, and no more than about 16 million pixels in all (as phones draw)
+  const sharpest = d => Math.max(1, Math.min(4, d, Math.sqrt(16e6 / Math.max(1, (stage.clientWidth || 1) * (stage.clientHeight || 1)))));
   function resize() {
     W = stage.clientWidth; H = stage.clientHeight; if (!W || !H) return;
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
@@ -1247,13 +1251,21 @@ function mount(o) {
   // kick() from inside a frame (place() on a zoom step or a resolution step-down) must not start a second loop:
   // a second loop doubled the drawing and, with negative time steps, ran animations backwards
   let inFrame = false;
+  // A clip being saved (clip.js): the page's own loop waits, and film.shoot draws each frame at the clip's orientation, zoom and time
+  let film = null;
   function frame(t) {
-    raf = 0; inFrame = true;
+    raf = 0;
+    if (film && !film.now) return;
+    inFrame = true;
     const raw = t - last, dt = Math.max(0, Math.min(0.05, raw / 1000)); last = t; frames++;
     if (frames === 2) riseAt = t + 600;
-    const live = !paused && frames > 2 && t > riseAt;
+    const live = film ? true : !paused && frames > 2 && t > riseAt;
     const run = !paused && !drag && !pinned && !hold;
-    if (back) {
+    if (film) {
+      const f = film.now; Q.fromArray(f.q);
+      if (f.zoom != null && f.zoom !== zoom) { zoom = Math.max(ZMIN, Math.min(ZMAX, f.zoom)); place(); if (on.zoom) on.zoom(zoom); }
+    }
+    else if (back) {
       back.u = Math.min(1, back.u + dt / 1.3); const e = ease(back.u);
       Q.copy(back.q0).slerp(back.q1, e);
       if (back.z1 !== back.z0) { zoom = Math.max(ZMIN, Math.min(ZMAX, back.z0 + (back.z1 - back.z0) * e)); place(); if (on.zoom) on.zoom(zoom); }
@@ -1261,13 +1273,13 @@ function mount(o) {
     }
     else if (mode === 'natural') { if (run) theta -= cruise() * dt; natural(theta, Q); }
     else if (free && !drag) { turnUp(free.vx * dt, free.vy * dt); const k = Math.exp(-dt / 0.32); free.vx *= k; free.vy *= k; if (Math.hypot(free.vx, free.vy) < 6) free = null; }
-    if (zGoal != null && !back) { const r = zGoal / zoom; if (Math.abs(r - 1) < 0.002) { setZoom(zGoal); zGoal = null; } else setZoom(zoom * Math.pow(r, 1 - Math.exp(-dt / 0.09))); }
+    if (zGoal != null && !back && !film) { const r = zGoal / zoom; if (Math.abs(r - 1) < 0.002) { setZoom(zGoal); zGoal = null; } else setZoom(zoom * Math.pow(r, 1 - Math.exp(-dt / 0.09))); }
     spin.quaternion.copy(Q);
     if (frames === 3) cols.forEach(c => { const f = facing(c); c.wait = f > 0.22 ? 0.2 + (1 - f) * 1.6 : 0; });
     updateCols(dt, live || reduce);
     if (live) stepParticles(dt);
     flush(); updFlames(dt);
-    starMat.uniforms.uT.value = t / 1000; if (!paused) flameMat.uniforms.uT.value = t / 1000;
+    starMat.uniforms.uT.value = t / 1000; if (!paused || film) flameMat.uniforms.uT.value = t / 1000;
     scene.updateMatrixWorld();
     tilesTick(t); outlineTick(t);
     sortUpright();
@@ -1278,10 +1290,10 @@ function mount(o) {
     readout(t);
     if (on.frame) on.frame(t);
     // keep frames smooth: step the resolution down if draws are slow
-    if (live && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 24 && dpr > 1.5) { dpr = 1.5; resize(); } } }
+    if (live && !film && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 24 && dpr > 1.5) { dpr = 1.5; resize(); } } }
     if (need > 0) need--;
     inFrame = false;
-    if (!raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
+    if (!film && !raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
   }
   function project(v, lift) {
     v3.copy(v).multiplyScalar(lift || 1.012).applyMatrix4(spin.matrixWorld);
@@ -1297,7 +1309,7 @@ function mount(o) {
     }
     if (el._vis !== vis) { el._vis = vis; el.style.opacity = vis ? 1 : 0; }
   }
-  function kick() { if (!raf && !inFrame && inView && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  function kick() { if (!film && !raf && !inFrame && inView && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   new IntersectionObserver(es => { inView = es[0].isIntersecting; kick(); }, {threshold: 0.02}).observe(o.observe || stage);
   document.addEventListener('visibilitychange', kick);
   const ro = new ResizeObserver(resize); ro.observe(stage);
@@ -1328,6 +1340,46 @@ function mount(o) {
     setLook,
     markerTexture, addMarkers, highlight, pickMarker, project,
     addTiles, pickTiles, outline, getView, setView,
+    // Saved clips (clip.js): begin({dpr}) stops the page's loop (and draws sharper, for a big clip); shoot({q, zoom, t, dt}) draws one
+    // frame at orientation q (getView's), zoom, time t (ms) and step dt (s), with its marks (on.frame); loading() says map squares are
+    // still on their way (shoot the frame again once they land); end() puts the view back and starts the loop again.
+    film: {
+      begin(f) {
+        if (film) return;
+        film = {now: null, view: {q: Q.toArray(), zoom}, dpr, t: last};
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        const d = f && f.dpr ? sharpest(f.dpr) : dpr;
+        if (d !== dpr) { dpr = d; resize(); }
+      },
+      shoot(f) {
+        if (!film) return null;
+        film.now = f; tAt = -1e9; outAt = -1e9; last = f.t - (f.dt || 1 / 30) * 1000;
+        try { frame(f.t); } finally { film.now = null; inFrame = false; }
+        return cv;
+      },
+      loading: () => tJobs > 0 || outJobs > 0 || (outIndex instanceof Promise),
+      end() {
+        if (!film) return;
+        const v = film.view, d = film.dpr; film = null;
+        Q.fromArray(v.q); spin.quaternion.copy(Q);
+        if (zoom !== v.zoom) { zoom = v.zoom; if (on.zoom) on.zoom(zoom); }
+        if (d !== dpr) { dpr = d; resize(); } else place();
+        tAt = -1e9; tDirty = true; need = 2; kick();
+      },
+      get on() { return !!film; },
+    },
+    // A still picture of the globe as it is now, read back at once (a WebGL canvas cannot be read later), drawn at d pixels a page
+    // pixel: Save and download's Resolution (savepanel.js), at least 2 so a picture is sharp even when the page has stepped its own
+    // sharpness down to keep turning smooth. The page's own sharpness comes back straight after.
+    still(d) {
+      const old = dpr, k = sharpest(d || Math.max(2, old));
+      try {
+        if (k !== dpr) { dpr = k; resize(); }
+        scene.updateMatrixWorld(); renderer.render(scene, camera);
+        return cv.toDataURL('image/png');
+      } catch (e) { return null; }
+      finally { if (dpr !== old) { dpr = old; resize(); } need = 2; kick(); }
+    },
     get radius() { return rPx; },
     get scale() { return spanAt(1e-4, zoom) / 1e-4; }, spanAt,
     // what is under client point (x, y): {lon, lat} (lonLatAt), and the country there by the 0.25 degree grid (countryAt: {id, lon, lat}), or null off the globe

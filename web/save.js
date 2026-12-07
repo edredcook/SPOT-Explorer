@@ -137,8 +137,14 @@
       // credit line goes too: the caption names the sources of what is saved.
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief,.map-attribution',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names', skip: '.map-labels'}],
+      // the place names (a canvas) drawn again as sharp as the picture needs (ratio: pixels a page pixel, from the size and Resolution)
+      raster: (node, ratio) => node.closest?.('.map-labels') ? window.SPOTMap?.view?.labels?.(ratio) : null,
       prepare: async () => { const chart = q('#world-map-chart'), had = chart?.classList.contains('has-basemap'); chart?.classList.remove('has-basemap'); return async () => { if (had) chart.classList.add('has-basemap'); }; },
       data: fmt => mapData(fmt, window.SPOTMap?.view?.saved(), 'map'),
+      // a clip: places fill in from the lowest value to the highest as the key's colours build up (Coloured areas, countries or
+      // regions; municipalities are drawn in tiles, which are not redrawn for each frame)
+      clip: () => { const st = window.SPOTMap?.view?.state?.(); return st && st.style === 'choropleth' && st.level !== 'municipal' && st.scale
+        ? {holes: 'svg.world-map-svg,#map-legend .legend-gradient', rate: {mp4: .4, gif: .015}, moves: [{id: 'fill', label: 'Fill in by value'}], film: (id, f) => mapFilm(f)} : null; },
       extra: () => municipalFile(window.SPOTMap?.view?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
     },
@@ -151,11 +157,15 @@
       note: hide => mapNote(hide, true),
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names'}],
-      // The WebGL globe is drawn again just as it is read, so the picture has it; place names leave the marks canvas
-      // while the picture is made, when they are left out.
-      raster: node => node.id === 'globe-cv' ? window.SPOTGlobeExplore?.active?.snapshot() : null,
+      // The WebGL globe is drawn again just as it is read, so the picture has it, and with its names and circles, as sharp as the
+      // picture needs (ratio: pixels a page pixel, from the size and Resolution); place names leave the marks canvas while the
+      // picture is made, when they are left out.
+      raster: (node, ratio) => { const G = window.SPOTGlobeExplore?.active; return node.id === 'globe-cv' ? G?.snapshot(ratio) : node.id === 'gx-marks' ? G?.marks?.(ratio) : null; },
       prepare: async hide => { const g = window.SPOTGlobeExplore?.active; return g && hide.has('names') ? g.withoutNames() : null; },
       bgs: GLOBE_BGS,
+      // MP4 and GIF clips (savepanel.js, clip.js): the globe and its names and circles move, the rest is still
+      // rate: what its clips come to against the panel's estimate (savepanel.js clipBytes): the globe changes nearly every pixel
+      clip: () => { const G = window.SPOTGlobeExplore?.active; return G?.film ? {holes: '#globe-cv,#gx-marks', dither: .45, rate: {mp4: 1, gif: .26}, moves: G.moves(), film: (id, f) => G.film(id, f)} : null; },
       data: fmt => mapData(fmt, window.SPOTGlobeExplore?.active?.saved(), 'globe'),
       extra: () => municipalFile(window.SPOTGlobeExplore?.active?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
@@ -186,8 +196,12 @@
       note: () => caption(text(q('#profile-context')), 'Means, with the 5th to 95th percentile range where shown'),
       formats: ['png', 'svg'],
     },
-    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('flows', fmt), prepare: wholeFlow},
-    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', data: fmt => tableData('mfa', fmt), prepare: wholeMFA},
+    flows: {host: () => q('#pv-flows'), el: () => q('#pv-flows'), title: () => viewTitle('flows'), note: () => viewNote('flows'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('flows', fmt), prepare: wholeFlow,
+      // a clip: the flow runs stage by stage, from Generated to Destination, as Play does on the page
+      clip: {holes: '#pv-flows .sk-display', rate: {mp4: .18, gif: .006}, moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => flowFilm(f)}},
+    mfa: {host: () => q('#pv-mfa'), el: () => q('#pv-mfa'), title: () => viewTitle('mfa'), note: () => viewNote('mfa'), collapse: '.view-heading,.mfa-controls,.view-note,.chart-data,.spot-bar,.mfa-tip', data: fmt => tableData('mfa', fmt), prepare: wholeMFA,
+      // a clip: the bands grow column by column, from Generated to Destination
+      clip: {holes: '#profile-mfa-fig', rate: {mp4: .18, gif: .006}, moves: [{id: 'stages', label: 'Stage by stage'}], film: (id, f) => mfaFilm(f)}},
     sources: {host: () => q('#pv-sources'), el: () => q('#pv-sources'), title: () => viewTitle('sources'), note: () => viewNote('sources'), collapse: '.view-heading,.view-note,.chart-data,.spot-bar', data: fmt => tableData('sources', fmt)},
     compare: {
       // under the chart, as on every other chart
@@ -228,6 +242,113 @@
     const r = q('.mfa-reveal', fig); if (r) r.setAttribute('width', '100000');
     q('svg', fig)?.classList.remove('hov'); fig.querySelectorAll('.on').forEach(el => el.classList.remove('on'));
     return null;
+  }
+
+  // ---------- clips of the flow charts ----------
+  // A chart redrawn for each frame of a clip (clip.js): its hole (o.node()) is captured as on screen and drawn at the clip's scale.
+  //   o.at(p) puts the chart at stage p, from 0 to o.stages - 1; o.begin() and o.end() set it up for the clip and put it back.
+  //   The clip: a moment at the start, the stages one by one (each moves, then pauses), the whole chart held, and, looping, a fade
+  //   back to the start, so it ends where it began. Played once, it holds the whole chart to the end.
+  const smooth = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  function stages(u, n, loop) {
+    const a = .07, b = loop ? .68 : .74, c = .9;
+    if (u < a) return {p: 0, fade: 0};
+    if (u < b) { const x = (u - a) / (b - a) * n, i = Math.min(n - 1, Math.floor(x)), r = x - i; return {p: Math.min(n, i + (r < .62 ? smooth(r / .62) : 1)), fade: 0}; }
+    if (!loop || u < c) return {p: n, fade: 0};
+    return {p: n, fade: smooth((u - c) / (1 - c))};
+  }
+  function stageFilm(k, f, o) {
+    const c = CHARTS[k], skip = c.skip || 'button,input,select,.spot-bar,.save', scale = Math.max(1, Math.min(4, f.dpr || Math.min(2, devicePixelRatio || 1)));
+    let node = null, first = null, full = null, now = null, fade = 0, hid = [], was = [], n = 1, last = -1;
+    const snap = async () => {
+      const cap = await S.capture(node, {skip});
+      return S.svgCanvas(`<svg xmlns="http://www.w3.org/2000/svg" width="${cap.W}" height="${cap.H}" viewBox="0 0 ${cap.W} ${cap.H}">${cap.fonts ? `<defs><style>${cap.fonts}</style></defs>` : ''}${cap.body}</svg>`, scale);
+    };
+    return {
+      async begin() {
+        // as in the picture: the parts it leaves out are taken out of the layout
+        hid = c.collapse ? [...c.el().querySelectorAll(c.collapse)] : []; was = hid.map(e => e.style.display); hid.forEach(e => { e.style.display = 'none'; });
+        await o.begin?.(); await frames();
+        node = o.node(); n = o.stages - 1;
+        o.at(0); first = await snap(); o.at(n); full = await snap();
+      },
+      async frame(u) {
+        const t = stages(u, n, f.loop);
+        fade = t.fade;
+        if (t.p === 0) now = first; else if (t.p === n) now = full;
+        else if (t.p !== last) { o.at(t.p); now = await snap(); }
+        last = t.p;
+      },
+      paint(g, put, i) {
+        if (i) return;
+        if (!fade) { put(g, 0, now); return; }
+        put(g, 0, first); g.globalAlpha = 1 - fade; put(g, 0, full); g.globalAlpha = 1;
+      },
+      async end() { await o.end?.(); hid.forEach((e, i) => { e.style.display = was[i]; }); },
+    };
+  }
+  // "Where the waste goes": its own slider sets the stage, with its player and options left out, as in a picture (wholeFlow)
+  function flowFilm(f) {
+    const widget = q('#pv-flows .spot-sankey'), slider = q('.sk-range input', widget);
+    if (!widget || !slider) return null;
+    const set = p => { slider.value = p; slider.dispatchEvent(new Event('input')); };
+    return stageFilm('flows', f, {stages: +slider.max + 1, node: () => q('.sk-display', widget),
+      begin() { widget.classList.add('sk-saving'); }, at: set, end() { set(slider.max); widget.classList.remove('sk-saving'); }});
+  }
+  // "Material flows": the bands are revealed up to where each column ends (mfa.js fig.spotStages), with no band highlighted
+  function mfaFilm(f) {
+    const fig = q('#profile-mfa-fig'), info = fig?.spotStages;
+    if (!info || !q('.mfa-reveal', fig)) return null;
+    const ends = [...info.ends.slice(0, -1), info.W];
+    const at = p => { const i = Math.floor(p), r = p - i, x = i >= ends.length - 1 ? info.W : ends[i] + (ends[i + 1] - ends[i]) * r; q('.mfa-reveal', fig).setAttribute('width', x); };
+    return stageFilm('mfa', f, {stages: ends.length, node: () => fig, begin: wholeMFA, at, end() { at(ends.length - 1); q('.mfa-reveal', fig)?.setAttribute('width', '100000'); }});
+  }
+
+  // The Maps tab's places filling in by value, lowest first, each fading in from the blank land colour, while the key's colour bar
+  // fills to the value reached; looping, they fade back to blank at the end. Each frame redraws the map's places (a hole).
+  // A place's real colour while a film has it part filled in, so a second film (the preview, then the save) never takes
+  // a part-way colour for the real one.
+  const TRUE_FILL = new WeakMap();
+  function mapFilm(f) {
+    const st = window.SPOTMap?.view?.state?.(), svg = q('svg.world-map-svg'), grad = q('#map-legend .legend-gradient');
+    if (!st || !svg || !window.d3) return null;
+    const BLANK = '#e6e8e4', sec = f.seconds || 15, scale = Math.max(1, Math.min(4, f.dpr || Math.min(2, devicePixelRatio || 1)));
+    const items = [];
+    svg.querySelectorAll('path.map-country').forEach(el => {
+      const fill = TRUE_FILL.get(el) || el.getAttribute('fill'), id = el.__data__?.properties?.spot_id;
+      const row = !id ? null : st.level === 'regional' ? st.byId?.get(st.memberOf?.get(id)) : st.byId?.get(id), v = row?.stats?.mean;
+      if (fill && !fill.startsWith('url(') && fill !== BLANK && Number.isFinite(v)) items.push({el, fill, v, mix: window.d3.interpolateRgb(BLANK, fill), now: el.getAttribute('fill')});
+    });
+    if (!items.length) return null;
+    // places with the same value (the countries of one region) fill in together
+    const values = [...new Set(items.map(x => x.v))].sort((a, b) => a - b), rank = new Map(values.map((v, i) => [v, values.length > 1 ? i / (values.length - 1) : 0]));
+    const fade = Math.min(.12, .7 / sec), a = .07, b = f.loop ? .66 : .74, c = .9;
+    const starts = x => a + (b - a - fade) * rank.get(x.v);
+    const keyAt = v => Math.max(0, Math.min(1, st.scale.fraction(v)));
+    const snap = async el => { const cap = await S.capture(el, {}); return S.svgCanvas(`<svg xmlns="http://www.w3.org/2000/svg" width="${cap.W}" height="${cap.H}" viewBox="0 0 ${cap.W} ${cap.H}">${cap.fonts ? `<defs><style>${cap.fonts}</style></defs>` : ''}${cap.body}</svg>`, scale); };
+    let pic = null, bar = null, reach = 0, gone = 0, dirty = true;
+    return {
+      // the map's own fill fade (styles.css) is held off, or each snapshot would catch it part way
+      async begin() { svg.classList.add('is-filming'); for (const x of items) TRUE_FILL.set(x.el, x.fill); bar = grad ? await snap(grad) : null; },
+      async frame(u) {
+        gone = f.loop && u > c ? smooth((u - c) / (1 - c)) : 0;
+        let top = -Infinity;
+        for (const x of items) {
+          const t = Math.max(0, Math.min(1, (u - starts(x)) / fade)) * (1 - gone), col = t >= 1 ? x.fill : t <= 0 ? BLANK : window.d3.color(x.mix(t)).formatHex();
+          if (t > 0) top = Math.max(top, x.v);
+          if (col !== x.now) { x.el.setAttribute('fill', col); x.now = col; dirty = true; }
+        }
+        reach = top === -Infinity ? 0 : keyAt(top) * (1 - gone);
+        if (dirty || !pic) { pic = await snap(svg); dirty = false; }
+      },
+      paint(g, put, i, box) {
+        if (i === 0) { put(g, 0, pic); return; }
+        const r = box(i); if (!r || !bar) return;
+        g.fillStyle = BLANK; g.fillRect(r.x, r.y, r.w, r.h);
+        g.save(); g.beginPath(); g.rect(r.x, r.y, r.w * reach, r.h); g.clip(); put(g, i, bar); g.restore();
+      },
+      end() { for (const x of items) { x.el.setAttribute('fill', x.fill); x.now = x.fill; TRUE_FILL.delete(x.el); } svg.classList.remove('is-filming'); },
+    };
   }
 
   // ---------- data ----------
@@ -342,7 +463,10 @@
     // the key is drawn for the background it will be saved on: the first one unless o.look says
     const bgs = backgrounds(k), look = o.look || bgs[0].look;
     let cap;
-    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange ? () => c.arrange(look) : null, raster: c.raster}); }
+    // o.clip: for an MP4 or GIF, the moving parts are left as holes (clip.js draws them for each frame)
+    const holes = o.clip ? S.page.clip(k)?.holes || null : null;
+    // o.ratio: how sharp the page draws its own pictures (the globe) for this one, pixels a page pixel
+    try { cap = await S.capture(c.el(), {skip: [c.skip || 'button,input,select,.spot-bar,.save', ...parts].join(','), collapse: c.collapse, fit: c.fit, crop: c.crop, arrange: c.arrange ? () => c.arrange(look) : null, raster: c.raster, holes, ratio: o.ratio}); }
     finally { if (undo) await undo(); }
     return {cap, title: c.title(), caption: c.note(hide), bgs, look};
   }
@@ -357,6 +481,8 @@
     dataFormats: k => CHARTS[k]?.data ? ['csv', 'xlsx'] : [],
     data: (k, fmt) => CHARTS[k].data(fmt),
     extra: k => CHARTS[k]?.extra?.() || [],
+    // what can be saved as a clip: {moves: [{id, label}], dither, film(id, {seconds, loop, dpr})}, or null
+    clip: k => { const c = CHARTS[k]?.clip; return (typeof c === 'function' ? c() : c) || null; },
     // the quick buttons: the picture as on screen, at twice its size, on the chart's own background
     async file(k, fmt) {
       const c = CHARTS[k]; if (!c) throw Error('unknown chart');

@@ -413,6 +413,8 @@
     s += '</g></svg>';
     fig.innerHTML = s;
     fig.dataset.look = look; fig.dataset.bg = look === 'poster' ? (opts.bg in THEMES ? opts.bg : 'white') : 'white';
+    // where each column of bands ends (chart units) and the chart's width, for a saved clip that grows the bands column by column (save.js)
+    fig.spotStages = {W, ends: Lay.cols.map(col => { const n = col.find(m => !m.virtual); return n ? n.x + n.w : 0; })};
     if (opts.animate) reveal(fig, W);
     if (!inNode) wire(fig, Lay);
     if (look === 'cards') loadIcons([...new Set(Lay.nodes.map(n => n.icon).filter(Boolean))]).then(() => fig.querySelectorAll('image[data-icon]').forEach(im => im.setAttribute('href', iconHref(im.dataset.icon))));

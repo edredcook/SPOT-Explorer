@@ -406,9 +406,11 @@
       }).catch(() => { placesLoading = null; });
     }
     function textWidth(g, kind, text) { const k = kind + '|' + text; if (!labelWidths.has(k)) labelWidths.set(k, g.measureText(text).width); return labelWidths.get(k); }
+    // a clip being saved draws the names and circles as sharp as its globe (saving.film)
+    let markRatio = null;
     function frame() {
       if (!marksCv) return;
-      const W = stage.clientWidth, H = stage.clientHeight, ratio = Math.min(2, window.devicePixelRatio || 1), cw = Math.round(W * ratio), ch = Math.round(H * ratio);
+      const W = stage.clientWidth, H = stage.clientHeight, ratio = markRatio || Math.min(2, window.devicePixelRatio || 1), cw = Math.round(W * ratio), ch = Math.round(H * ratio);
       if (marksCv.width !== cw || marksCv.height !== ch) { marksCv.width = cw; marksCv.height = ch; }
       const g = marksCv.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -1057,10 +1059,60 @@
     const saving = {
       saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: M.styleCaption(s, C), measures: M.styleMeasures(s, C),
         labels: s.labels, water: s.water, look: o.look?.() || null, layers: {fire: !!$('o-fire')?.checked, litter: !!$('o-litter')?.checked, street: !!s.basemap}}),
-      snapshot() { try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },
+      // ratio: pixels a page pixel (Save and download's Resolution); the globe's own still() draws at least 2
+      snapshot(ratio) { if (api.still) return api.still(ratio); try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },
+      // the place names, circles and pies, drawn at ratio pixels a page pixel and read back
+      marks(ratio) { if (!marksCv || !ratio) return null; markRatio = Math.max(1, Math.min(4, ratio)); try { frame(); return marksCv.toDataURL('image/png'); } catch { return null; } finally { markRatio = null; frame(); } },
       // the globe's disc on the page (client px): its centre and radius
       disc() { const c = api.project({x: 0, y: 0, z: 0}, 1), rc = api.renderer.domElement.getBoundingClientRect(); return {x: rc.left + c.x, y: rc.top + c.y, r: api.radius}; },
       withoutNames() { const was = s.labels; s.labels = false; frame(); return async () => { s.labels = was; frame(); }; },
+      // A clip (clip.js, save.js): the globe and its names and circles (the holes '#globe-cv,#gx-marks'), drawn for each frame.
+      //   f: {seconds, loop, dpr (sharper for a big clip)}. Looping, a clip ends where it started; played once, it starts and stops
+      //   gently and holds still for a moment at each end.
+      //   'turn': once round its poles from the way it faces now, at its zoom.
+      //   'tour': to each continent in turn, pausing on each (three stops in a 5 second clip, six in longer ones).
+      //   'zoom': from the whole globe in to the chosen place, a pause there, and out again (looping) or staying (played once).
+      moves() {
+        const v = placeView(), name = s.selected?.name || (s.country && entities.get(s.country)?.name) || s.focus?.name || '';
+        return [{id: 'turn', label: 'Turn once'}, {id: 'tour', label: 'Tour the continents'}, ...(v ? [{id: 'zoom', label: name ? `Zoom to ${name}` : 'Zoom to the place'}] : [])];
+      },
+      film(kind, f) {
+        const T = api.T, F = api.film, v0 = api.getView(), q0 = new T.Quaternion().fromArray(v0.q), q = new T.Quaternion(), qa = new T.Quaternion();
+        const AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0);
+        const sec = f.seconds || 15, hold = f.loop ? 0 : Math.min(1, sec / 8) / sec;
+        const smooth = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, clamp = x => Math.max(0, Math.min(1, x));
+        const once = u => f.loop ? u : smooth(clamp((u - hold) / (1 - 2 * hold)));
+        // the globe facing (lon, lat), as flyTo turns it
+        const facing = (lon, lat) => new T.Quaternion().setFromAxisAngle(AX, lat * Math.PI / 180).multiply(new T.Quaternion().setFromAxisAngle(AY, Math.PI / 2 - (lon + 180) * Math.PI / 180));
+        let at;
+        if (kind === 'tour') {
+          const all = [[20, 4], [14, 48], [95, 28], [138, -24], [-60, -16], [-98, 40]], stops = (sec < 8 ? [all[0], all[2], all[4]] : all).map(([lon, lat]) => facing(lon, lat));
+          const zs = Math.max(1, Math.min(1.5, v0.zoom)) * 1.25, n = stops.length;
+          at = u => {
+            // each stop: a pause, then the move to the next (looping back to the first), lifting away from the globe as it goes
+            const x = (f.loop ? u : clamp(u * n / (n - 0.45))) * n, i = Math.min(n - 1, Math.floor(x)), r = x - i, move = clamp((r - .45) / .55);
+            const a = stops[i], b = stops[(i + 1) % n], e = f.loop || i < n - 1 ? smooth(move) : 0;
+            return {q: q.copy(a).slerp(b, e).toArray(), zoom: zs * (1 - .22 * Math.sin(Math.PI * e))};
+          };
+        } else if (kind === 'zoom') {
+          const v = placeView() || {lon: 0, lat: 0, zoom: 2}, z1 = Math.max(1.2, v.zoom), qa1 = facing(v.lon, v.lat), qw = facing(v.lon, v.lat * .5);
+          at = u => {
+            // looping: in, a pause, out; played once: in and stay
+            const e = f.loop ? (u < .12 ? 0 : u < .45 ? smooth((u - .12) / .33) : u < .78 ? 1 : 1 - smooth((u - .78) / .22)) : smooth(clamp((u - .1) / .5));
+            return {q: q.copy(qw).slerp(qa1, smooth(clamp(e * 1.4))).toArray(), zoom: Math.exp(Math.log(1) + (Math.log(z1) - Math.log(1)) * e)};
+          };
+        } else {
+          at = u => ({q: q.copy(q0).multiply(qa.setFromAxisAngle(AY, -2 * Math.PI * once(u))).toArray(), zoom: v0.zoom});
+        }
+        const t0 = performance.now();
+        return {
+          begin() { markRatio = f.dpr ? Math.max(1, Math.min(4, f.dpr)) : null; F.begin({dpr: f.dpr}); },
+          frame(u, dt) { const v = at(u); F.shoot({q: v.q, zoom: v.zoom, t: t0 + u * sec * 1000, dt}); },
+          loading: () => F.loading(),
+          paint(g, put, i) { put(g, i); },
+          end() { markRatio = null; F.end(); frame(); },
+        };
+      },
     };
     if (typeof window !== 'undefined' && window.SPOTGlobeExplore) window.SPOTGlobeExplore.active = saving;
     return {
