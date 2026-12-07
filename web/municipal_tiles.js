@@ -111,14 +111,67 @@
     });
     return palette;
   }
-  // Borders are white with antialiased coverage, drawn only over coloured units.
-  // info, if given, gets any: whether any pixel is coloured.
-  function colourPixels(output,index,border,palette,info) {
+  // National borders, drawn by the municipal squares themselves so they lie
+  // exactly on the units' edges (the countries' outlines are another map's,
+  // and drift off them close in; Ed, 7 Dec 2026). In the world's squares,
+  // where a unit meets another country's (countryOf: each unit's country); in a
+  // country's own, where its units meet a unit in another country's square of
+  // the same place (others: their unit tiles). Two countries' shapes are
+  // simplified apart, so they can be a few texels apart (or overlap): a unit
+  // meeting the other country across a gap of up to NATION_GAP texels counts
+  // too, and in a country's own squares the gap's texels nearest it are inked,
+  // so the line has no hole. A coast (no other country beyond it) gets none.
+  // Returns a mask, or null: 2 on the line (over a unit or in a gap), 1 for
+  // the unit's next texel in, drawn lighter, so the line reads at any size.
+  const NATION_INK=[38,48,61],NATION_ALPHA=.8,NATION_GAP=5,NATION_FILL=2;
+  function nations(index,countryOf,others) {
+    if(!countryOf&&!(others&&others.length))return null;
+    const out=new Uint8Array(TILE*TILE),land=j=>{for(const o of others)if(o[j])return true;return false;},DX=[-1,1,0,0],DY=[0,0,-1,1],last=TILE-1;
     let any=false;
+    for(let y=0,i=0;y<TILE;y++)for(let x=0;x<TILE;x++,i++){
+      const u=index[i];if(!u)continue;
+      // most texels are inside their unit: nothing to look for
+      if(x>0&&x<last&&y>0&&y<last&&index[i-1]===u&&index[i+1]===u&&index[i-TILE]===u&&index[i+TILE]===u)continue;
+      const cu=countryOf?countryOf[u]:0;
+      for(let d=0;d<4;d++){
+        const dx=DX[d],dy=DY[d],step=dy*TILE+dx;
+        for(let k=1,X=x+dx,Y=y+dy,j=i+step;k<=NATION_GAP;k++,X+=dx,Y+=dy,j+=step){
+          if(X<0||Y<0||X>=TILE||Y>=TILE)break;
+          const v=index[j];
+          if(countryOf?v&&countryOf[v]===cu:v)break; // the same country again: no border this way
+          if(countryOf?!v:!land(j))continue; // a gap: look further
+          out[i]=2;any=true;
+          if(!countryOf)for(let g=1;g<Math.min(k,NATION_FILL+1);g++)out[i+step*g]=2;
+          const X0=x-dx,Y0=y-dy,i0=i-step;
+          if(X0>=0&&Y0>=0&&X0<TILE&&Y0<TILE&&index[i0]&&(!countryOf||countryOf[index[i0]]===cu)&&!out[i0])out[i0]=1;
+          break;
+        }
+      }
+    }
+    return any?out:null;
+  }
+  // Each unit's country in a tile set holding several (the world's: its
+  // countries list of [country, first position - 1, count]), or null.
+  function countriesOf(tileset) {
+    if(!Array.isArray(tileset?.countries)||!Array.isArray(tileset.ids))return null;
+    const out=new Uint16Array(tileset.ids.length+1);
+    tileset.countries.forEach(([,first,count],k)=>out.fill(k+1,first+1,first+1+count));
+    return out;
+  }
+
+  // Borders are white with antialiased coverage, drawn only over coloured units.
+  // info, if given, gets any: whether any pixel is coloured. nation (nations())
+  // inks national borders over the colours, and in the gaps beside them unless
+  // bare is false (the world's squares, where uncoloured units are drawn by
+  // their country's own squares).
+  function colourPixels(output,index,border,palette,info,nation,bare=true) {
+    let any=false;
+    const ink=pack(NATION_INK[0],NATION_INK[1],NATION_INK[2],NATION_ALPHA*255|0);
     for(let i=0;i<index.length;i++){
-      const colour=palette[index[i]];
-      if(!colour){output[i]=0;continue;}
+      const colour=palette[index[i]],n=nation?nation[i]:0;
+      if(!colour){output[i]=n===2&&bare?ink:0;if(output[i])any=true;continue;}
       any=true;
+      if(n){const k=NATION_ALPHA*n/2;output[i]=pack((colour&255)*(1-k)+NATION_INK[0]*k|0,((colour>>>8)&255)*(1-k)+NATION_INK[1]*k|0,((colour>>>16)&255)*(1-k)+NATION_INK[2]*k|0);continue;}
       const a=border?border[i]:0;
       if(!a){output[i]=colour;continue;}
       const r=colour&255,g=(colour>>>8)&255,b=(colour>>>16)&255;
@@ -157,7 +210,7 @@
     const layer=key=>({key,tileset:null,covers:null,palette:null,paletteVersion:0,selected:0,tiles:new Map(),outlines:new Map(),fetchZoom:null,zoomTimer:null});
     const main=layer(''),others=new Map(),world=layer('WLD');
     // The world's palette as given, and the countries left out of it (their own squares are drawn).
-    let worldBase=null,worldMasked='';
+    let worldBase=null,worldMasked='',worldCountries=null;
     let frame=null,inFlight=0,destroyed=false,idle=false,clock=0;
     // Drawn in this order, so the chosen country is on top; picked the other way round.
     const layers=()=>[world,...others.values(),main];
@@ -184,7 +237,8 @@
           if(!units){entry.state='empty';return;}
           const [index,border]=await Promise.all([decoded(units,16),borders?decoded(borders,8):null]);
           if(controller.signal.aborted)throw new DOMException('Superseded map tile','AbortError');
-          entry.index=decodeIndex(index,tileset.ids.length);entry.border=border;entry.coloured=-1;entry.state='ready';
+          entry.index=decodeIndex(index,tileset.ids.length);entry.border=border;entry.coloured=-1;entry.nation=undefined;entry.state='ready';
+          if(L!==world)renation(L,tileKey(entry.z,entry.wx,entry.y));
         });
       loading.catch(error=>{if(controller.signal.aborted||error.name==='AbortError'){entry.state='aborted';return;}entry.state='error';entry.retry=Date.now()+4000;if(L===main)options.onError?.(error);})
         .finally(()=>{inFlight--;if(entry.controller===controller)entry.controller=null;if(!destroyed){invalidate();pump();}});
@@ -215,12 +269,25 @@
       const keep=new Set(current.list.map(t=>tileKey(t.z,t.wx,t.y)));
       for(const map of [L.tiles,L.outlines])for(const [key,entry]of map){const tile=entry.unit?key.slice(key.indexOf(':')+1):key;if(entry.state==='loading'&&(!keep.has(tile)||entry.z!==L.fetchZoom||(entry.unit&&entry.unit!==L.selected)))entry.controller?.abort();}
     }
+    // A square's national borders (nations()): the world's from its own units,
+    // a country's from the other countries' squares of the same place, worked
+    // out again when one of those arrives or its country goes.
+    function nationOf(L,entry){
+      if(options.nations===false)return null;
+      if(entry.nation===undefined){
+        const key=tileKey(entry.z,entry.wx,entry.y);
+        entry.nation=L===world?nations(entry.index,worldCountries,null)
+          :nations(entry.index,null,[main,...others.values()].filter(M=>M!==L&&M.tileset).map(M=>M.tiles.get(key)).filter(e=>e?.state==='ready').map(e=>e.index));
+      }
+      return entry.nation;
+    }
+    function renation(except,key){for(const L of [main,...others.values()]){if(L===except)continue;for(const [k,entry]of L.tiles)if((key===undefined||k===key)&&entry.nation!==undefined){entry.nation=undefined;entry.coloured=-1;}}}
     function colour(L,entry){
       if(entry.coloured===L.paletteVersion)return;
       if(!entry.canvas){entry.canvas=doc.createElement('canvas');entry.canvas.width=entry.canvas.height=TILE;}
       const target=entry.canvas.getContext('2d'),image=target.createImageData(TILE,TILE);
       // A square with nothing coloured (the world's, where every country has its own squares) is not drawn.
-      const info={};colourPixels(new Uint32Array(image.data.buffer),entry.index,entry.border,L.palette,info);entry.blank=!info.any;
+      const info={};colourPixels(new Uint32Array(image.data.buffer),entry.index,entry.border,L.palette,info,nationOf(L,entry),L!==world);entry.blank=!info.any;
       target.putImageData(image,0,0);entry.coloured=L.paletteVersion;
     }
     function blit(source,sx,sy,size,rect,ratio){
@@ -327,9 +394,9 @@
       return 0;
     }
     return {
-      setTileset(next){if(main.tileset?.token===next?.token&&main.tileset?.country===next?.country)return;setLayerTileset(main,next);update();},
+      setTileset(next){if(main.tileset?.token===next?.token&&main.tileset?.country===next?.country)return;setLayerTileset(main,next);renation(main);update();},
       // Every country's municipalities in one tile set (/api/municipal/tileset?country=WLD), or null.
-      setWorld(next){if(world.tileset?.token===next?.token&&world.tileset?.country===next?.country)return;setLayerTileset(world,next);worldBase=null;worldMasked='';world.palette=null;update();},
+      setWorld(next){if(world.tileset?.token===next?.token&&world.tileset?.country===next?.country)return;setLayerTileset(world,next);worldCountries=countriesOf(world.tileset);worldBase=null;worldMasked='';world.palette=null;update();},
       setWorldPalette(next){worldBase=next;worldMasked='';world.palette=next;world.paletteVersion++;idle=false;invalidate();},
       world(){return world.tileset?{tileset:world.tileset,drawn:Boolean(world.palette)}:null;},
       // Every change is reported as finished once drawn (the page dims and
@@ -340,7 +407,9 @@
       // unchanged keeps its loaded squares; one left out is dropped.
       setNeighbours(list){
         const want=new Map((list||[]).filter(n=>n?.tileset?.available).map(n=>[n.key,n.tileset]));
-        for(const [key,L]of others)if(!want.has(key)||want.get(key).token!==L.tileset.token){reset(L);others.delete(key);}
+        let gone=false;
+        for(const [key,L]of others)if(!want.has(key)||want.get(key).token!==L.tileset.token){reset(L);others.delete(key);gone=true;}
+        if(gone)renation(null);
         for(const [key,tileset]of want)if(!others.has(key)){const L=layer(key);L.tileset=tileset;L.covers=coverOf(tileset);others.set(key,L);}
         update();
       },
@@ -372,7 +441,7 @@
       destroy(){destroyed=true;for(const L of layers())reset(L);others.clear();if(frame!==null)cancelAnimationFrame(frame);frame=null;canvas.remove();},
     };
   }
-  const api={create,tileZoom,tileRect,visibleTiles,projectedBounds,coverOf,decodePNG,decodeIndex,unitPalette,unitColour,colourPixels,TILE};
+  const api={create,tileZoom,tileRect,visibleTiles,projectedBounds,coverOf,decodePNG,decodeIndex,unitPalette,unitColour,colourPixels,nations,countriesOf,TILE};
   if(typeof window!=='undefined')window.SPOTMunicipalTiles=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })();

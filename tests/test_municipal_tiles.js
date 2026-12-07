@@ -118,3 +118,32 @@ test('coverage maps say which squares a tile set has anything in',()=>{
   assert.equal(covers(3,4,0),true,'finer squares use their ancestor');assert.equal(covers(3,0,0),false);
   assert.equal(tiles.coverOf({}),null);
 });
+
+test('national borders: where one country\'s units meet another\'s, across a small gap, never on a coast',()=>{
+  const T=tiles.TILE,N=T*T,row=(mask,y,x0,x1)=>[...mask.slice(y*T+x0,y*T+x1)].join('');
+  // country A on the left (x < 200), country B from x 203: a gap of three texels; a coast below y 400 (nothing there)
+  const a=new Uint16Array(N),b=new Uint16Array(N);
+  for(let y=0;y<400;y++)for(let x=0;x<T;x++){if(x<200)a[y*T+x]=1;if(x>=203)b[y*T+x]=1;}
+  const m=tiles.nations(a,null,[b]);
+  assert.equal(row(m,100,197,204),'0122200','A\'s edge, a lighter texel in from it, and the two gap texels nearest it');
+  assert.equal(m[399*T+100],0,'a coast (no other country beyond it) gets no line');
+  assert.equal(tiles.nations(a,null,[]),null,'no other country\'s squares: no national borders');
+  const far=new Uint16Array(N);for(let y=0;y<T;y++)for(let x=206;x<T;x++)far[y*T+x]=1;
+  assert.equal(tiles.nations(a,null,[far]),null,'more than five texels away is not a border');
+  // the world's squares: units of two countries side by side (units 1, 2 in country 1, unit 3 in country 2)
+  const w=new Uint16Array(N);for(let y=0;y<T;y++)for(let x=0;x<T;x++)w[y*T+x]=x<100?1:x<200?2:3;
+  const countryOf=tiles.countriesOf({ids:['P.1','P.2','Q.1'],countries:[['P',0,2],['Q',2,1]]});
+  assert.deepEqual([...countryOf],[0,1,1,2]);
+  const wm=tiles.nations(w,countryOf,null);
+  assert.equal(row(wm,5,97,103),'000000','no national line between two units of one country');
+  assert.equal(row(wm,5,197,203),'012210','one texel each side between countries, a lighter one further in');
+  assert.equal(tiles.countriesOf({ids:['A']}),null,'a country\'s own tile set has no countries list');
+  // inked over the colours; in the gap too, except in the world's squares (bare false), where an uncoloured unit is another layer's
+  const palette=new Uint32Array([0,((255<<24)|(200<<16)|(200<<8)|200)>>>0]),rgba=v=>[v&255,(v>>>8)&255,(v>>>16)&255,v>>>24];
+  const out=tiles.colourPixels(new Uint32Array(4),new Uint16Array([1,1,0,0]),null,palette,null,new Uint8Array([0,2,2,1]));
+  assert.deepEqual(rgba(out[0]),[200,200,200,255]);
+  assert.deepEqual(rgba(out[1]),[200*.2+38*.8|0,200*.2+48*.8|0,200*.2+61*.8|0,255]);
+  assert.deepEqual(rgba(out[2]),[38,48,61,204],'the gap is inked');
+  assert.equal(out[3],0,'a lighter texel needs a unit under it');
+  assert.equal(tiles.colourPixels(new Uint32Array(1),new Uint16Array([0]),null,palette,null,new Uint8Array([2]),false)[0],0);
+});

@@ -140,3 +140,33 @@ test('the world\'s layer: a palette of its own, under the countries, leaving out
   C.recolour(null, only);
   assert.equal(g.redraws.at(-1), only, 'repaints only the squares the filter picks');
 });
+
+test('national borders: two countries\' squares of the same place ink where they meet, and stop when one goes', async () => {
+  // TSU's units start two texels below TST's (y 386 on; TST's end at 383): a gap its line bridges
+  const OTHER = {...TILESET, country: 'TSU', path: '/api/municipal/tiles/abc/TSU', ids: ['TSU.1_1']};
+  const SOUTH = png(16, (x, y) => y >= 386 ? 1 : 0);
+  const base = serve([]);
+  global.fetch = async url => {
+    if (url.startsWith('/api/municipal/tileset?country=TSU')) return new Response(JSON.stringify(OTHER), {status: 200});
+    if (url === OTHER.path + '/units/5/16/15.png') return new Response(SOUTH, {status: 200});
+    return base(url);
+  };
+  const g = fakeGlobe(), colour = () => [200, 200, 200];
+  const A = muni.layer(g, {country: 'TST', colour, nations: true, tiles}), B = muni.layer(g, {country: 'TSU', colour, nations: true, tiles});
+  await A.ready; await B.ready;
+  const da = g.defs.find(d => d.id === 'muni:TST'), db = g.defs.find(d => d.id === 'muni:TSU');
+  const a = await da.load(5, 16, 15, new AbortController().signal);
+  assert.ok(at(da.paint(a), 100, 383)[0] > 200, 'alone, its edge is only the white unit border (a coast)');
+  const b = await db.load(5, 16, 15, new AbortController().signal);
+  const again = g.redraws.at(-1);
+  assert.equal(again(a), true, 'the other country\'s square arriving repaints this one\'s square of the same place');
+  assert.equal(again(b), false);
+  const img = da.paint(a);
+  assert.deepEqual(at(img, 100, 383), [200 * 0.2 + 38 * 0.8 | 0, 200 * 0.2 + 48 * 0.8 | 0, 200 * 0.2 + 61 * 0.8 | 0, 255], 'its edge is inked');
+  assert.deepEqual(at(img, 100, 384), [38, 48, 61, 204], 'and the gap beside it');
+  assert.deepEqual(at(img, 100, 300), [200, 200, 200, 255], 'inside, the unit\'s own colour');
+  assert.deepEqual(at(db.paint(b), 100, 386).slice(0, 3), [200 * 0.2 + 38 * 0.8 | 0, 200 * 0.2 + 48 * 0.8 | 0, 200 * 0.2 + 61 * 0.8 | 0], 'the other country inks its own edge');
+  db.unload(b);
+  assert.equal(g.redraws.at(-1)(a), true, 'the other square let go: this one is repainted');
+  assert.ok(at(da.paint(a), 100, 383)[0] > 200, 'and its edge is a coast again');
+});
