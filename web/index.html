@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="SPOT results for 2020 at municipal, national and regional scales: maps, country profiles, comparisons, relationships and data.">
+<meta name="description" content="SPOT results for 2020 at municipal, national and regional scales: maps, country profiles, charts, comparisons and data.">
 <title>SPOT Explorer</title>
 <meta property="og:site_name" content="SPOT Explorer">
 <meta property="og:title" content="SPOT Explorer: plastic pollution from municipal waste, 2020">
@@ -51,8 +51,8 @@
   <nav id="app-tabs" class="app-tabs" role="tablist" aria-label="Views">
     <button id="nav-maps" role="tab" aria-controls="tab-maps" aria-selected="true" data-app-tab="maps">Maps</button>
     <button id="nav-country" role="tab" aria-controls="tab-country" aria-selected="false" tabindex="-1" data-app-tab="country">Country profile</button>
-    <button id="nav-compare" role="tab" aria-controls="tab-compare" aria-selected="false" tabindex="-1" data-app-tab="compare">Compare</button>
-    <button id="nav-relationships" role="tab" aria-controls="tab-relationships" aria-selected="false" tabindex="-1" data-app-tab="relationships">Relationships</button>
+    <button id="nav-compare" role="tab" aria-controls="tab-compare" aria-selected="false" tabindex="-1" data-app-tab="compare">Charts</button>
+    <button id="nav-relationships" role="tab" aria-controls="tab-relationships" aria-selected="false" tabindex="-1" data-app-tab="relationships">Compare</button>
     <button id="nav-data" role="tab" aria-controls="tab-data" aria-selected="false" tabindex="-1" data-app-tab="data">Data</button>
   </nav>
   <a class="app-tablink" href="/globe">Globe</a>
@@ -95,8 +95,8 @@
     <div class="home-cards">
       <a class="home-card" style="--card:var(--orange)" href="#maps">Maps</a>
       <a class="home-card" style="--card:var(--green)" href="#country">Country profile</a>
-      <a class="home-card" style="--card:var(--light-blue)" href="#compare">Compare</a>
-      <a class="home-card" style="--card:var(--blue)" href="#relationships">Relationships</a>
+      <a class="home-card" style="--card:var(--light-blue)" href="#charts">Charts</a>
+      <a class="home-card" style="--card:var(--blue)" href="#compare">Compare</a>
       <a class="home-card" style="--card:var(--magenta)" href="#data">Data</a>
       <a class="home-card" style="--card:var(--yellow)" href="/globe">Globe</a>
     </div>
@@ -223,7 +223,7 @@
           <div class="cmp-grid-intro"><h2 id="map-compare-title" tabindex="-1">Comparing places</h2></div>
           <div class="cmp-grid-actions">
             <button type="button" class="button" data-cmp-back>← Back to map</button>
-            <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Compare tab</button>
+            <button type="button" id="map-compare-tab" class="plain-button" data-cmp-tab>Open in the Charts tab</button>
           </div>
         </div>
         <div id="map-compare-cards" class="cmp-cards"></div>
@@ -245,8 +245,8 @@
 </section>
 
 <!-- Relationships -->
-<section id="tab-relationships" class="app-tab-panel scroll-panel" role="tabpanel" aria-labelledby="nav-relationships" hidden>
-  <div id="relationships-panel" class="relationships-workspace"></div>
+<section id="tab-relationships" class="app-tab-panel" role="tabpanel" aria-labelledby="nav-relationships" hidden>
+  <div id="relationships-panel" class="analysis-card rel-workspace"></div>
 </section>
 
 <!-- Data -->
@@ -395,8 +395,8 @@
     <p>All maps use one Web Mercator projection, so you can zoom from the world to a municipality. Areas far from the equator look larger than they are. Regional, national and municipal maps each show the release’s own values for that level; nothing is summed from the level below, except the World Bank regions described above. Each map keeps one colour key however you zoom or move, so a colour means the same value everywhere: regions and countries are coloured across all of them, on a log scale for masses and counts, and municipalities share one key built from every municipality in the world, in steps of ten for masses, rates and counts. A zero takes the lightest colour of the scale; grey marks only places with no released value.</p>
     <p>Municipal areas are the model’s native units, which are districts or counties in some countries. The 126 areas with no modelled population have no outputs. Boundaries are for display only and are not included in downloads; the underlying GADM-derived boundaries have <a href="https://gadm.org/license.html" target="_blank" rel="noopener">their own terms</a>. Map look, under Layers (the stacked squares on the map), offers four base maps. The map opens on Relief, with place names; Plain shows the colours alone. Relief shades mountains and the sea floor over the colours, from Terrain Tiles on AWS (Mapzen; USGS, NOAA, Copernicus and other elevation data). Street is Esri Light Gray Canvas with Esri World Transportation’s roads drawn over the colours, so they show at any colour strength (sources: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community) and Satellite is Esri World Imagery (source: Esri, Vantor, Earthstar Geographics, and the GIS User Community), both powered by Esri; with either, Colour strength sets how much of the base map shows through the colours. Place names, which you can switch off under On the map, come from Natural Earth’s public-domain country label points and populated places, with municipal names from the release on municipal maps.</p>
     <p>Lakes and rivers come from Natural Earth’s public-domain 1:50m and 1:10m lakes and rivers: the largest show on the world view and more appear as you zoom in. Switch them off under On the map.</p>
-    <h3>Relationships</h3>
-    <p>Relationships compare countries in one modelled year. They show patterns, not trends over time or causes. Income categories and UN regions are the labels supplied with the release; World Bank regions are added by the site.</p>
+    <h3>Compare</h3>
+    <p>Compare plots countries against each other in one modelled year. It shows patterns, not trends over time or causes. Income categories and UN regions are the labels supplied with the release; World Bank regions are added by the site.</p>
     <h3>Scope</h3>
     <p>2020 is the modelled year; the release was published in 2026. The site serves the published results and does not rerun the model. It does not simulate how plastic moves through rivers and oceans.</p>
     <h3>Source</h3>

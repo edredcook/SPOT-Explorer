@@ -90,8 +90,8 @@ body = body.replace(mast_mock, '''<header class="mast gut">
     <a href="/#maps">Maps</a>
     <a href="/globe">Globe</a>
     <a href="/#country">Country profile</a>
+    <a href="/#charts">Charts</a>
     <a href="/#compare">Compare</a>
-    <a href="/#relationships">Relationships</a>
     <a href="/#data">Data</a>
     <a href="/methods" aria-current="page">How it works</a>
   </nav>

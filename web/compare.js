@@ -1,5 +1,5 @@
 'use strict';
-// Compare: chosen places side by side, or every country ranked. Each row
+// Charts (the tab was called Compare until 7 Dec 2026): chosen places side by side, or every country ranked. Each row
 // shows the released mean (dot), 5th–95th percentile range (line),
 // quartiles (crosses) and median (hollow square).
 (function () {
@@ -25,7 +25,7 @@
 
     root.innerHTML = `
       <aside class="analysis-controls" aria-label="Comparison choices">
-        <h1 class="sr-only">Compare</h1>
+        <h1 class="sr-only">Charts</h1>
         <section class="control-group"><h2 class="control-heading">What</h2>
           <div class="control"><label for="cmp-output">Output</label><select id="cmp-output"></select></div>
           <div class="control"><label for="cmp-unit">Unit</label><select id="cmp-unit"></select></div>

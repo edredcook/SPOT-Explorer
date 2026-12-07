@@ -1202,7 +1202,7 @@
       values: id => load(s.level, {family: 'outputs', id}),
       async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
       json, status, unpin, resize: relayout, goTo,
-      onCompareTab: ids => { location.href = '/?' + new URLSearchParams({places: ids.join(',')}) + '#compare'; },
+      onCompareTab: ids => { location.href = '/?' + new URLSearchParams({places: ids.join(',')}) + '#charts'; },
       repaintTiles() {},
       linked: () => true,
       mark(state) { picks = state.picks.map(p => ({...p, anchor: state.anchor(p)})); outlines(); api.kick(); },
