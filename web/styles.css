@@ -382,6 +382,10 @@ html.has-full-map .cmp-fly,html.has-full-map #burst{z-index:61}
 .legend-keys{display:flex;gap:12px;flex-wrap:wrap;margin-top:3px}
 .legend-keys span{display:flex;align-items:center;gap:5px}
 .legend-keys i{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid #c9ced3}
+/* Income groups: each group's colour, name and value (map.js incomeSwatches) */
+.legend-income{font-size:12px;gap:6px 16px}
+.legend-income b{font-weight:600;font-variant-numeric:tabular-nums}
+.legend-income i{border-color:transparent}
 .legend-missing{background:repeating-linear-gradient(135deg,#c2c7c0 0 1px,#eceeea 1px 4px)}
 .legend-circle{border-radius:50%!important;background:rgba(184,76,151,.62)}
 .legend-note{font-size:10px;line-height:1.35;color:var(--muted);margin-top:4px}

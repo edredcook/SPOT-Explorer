@@ -66,3 +66,47 @@ test('the map code no longer falls back to another tab\'s country or to India', 
   assert.ok(!source.includes('getEntity'), 'municipal detail must not borrow the country chosen on another tab');
   assert.ok(!/'IND'/.test(source), 'no default country for municipal detail');
 });
+
+// Income groups have their own Detail tab beside Regions, as they are not regions (Ed, 6 Dec 2026).
+const C = require(path.join(root, 'web/catalog.js'));
+const html = name => fs.readFileSync(path.join(root, 'web', name), 'utf8');
+
+test('Detail has an Income groups tab beside Regions, and Grouping no longer lists income', () => {
+  for (const page of ['index.html', 'globe.html']) {
+    const detail = html(page).match(/<div id="map-resolution"[\s\S]*?<\/div>/)[0];
+    assert.deepEqual([...detail.matchAll(/data-level="([a-z]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]),
+      [['regional', 'Regions'], ['income', 'Income groups'], ['national', 'Countries'], ['municipal', 'Municipalities']], page);
+    const grouping = html(page).match(/<select id="map-grouping">[\s\S]*?<\/select>/)[0];
+    assert.ok(!grouping.includes('Income category'), page);
+  }
+});
+
+test('the Income groups tab is the regional level with the income grouping', () => {
+  assert.equal(map.detailOf({level: 'regional', scheme: 'Income category'}), 'income');
+  assert.equal(map.detailOf({level: 'regional', scheme: 'UN Subregion'}), 'regional');
+  assert.equal(map.detailOf({level: 'national', scheme: 'Income category'}), 'national');
+  assert.deepEqual(map.detailMove({level: 'national', scheme: 'UN Region'}, 'income'), {level: 'regional', scheme: 'Income category'});
+  // Regions goes back to the last regional grouping, or UN regions.
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'Income category', regionScheme: 'OECD region'}, 'regional'), {level: 'regional', scheme: 'OECD region'});
+  assert.deepEqual(map.detailMove({level: 'national', scheme: 'Income category'}, 'regional'), {level: 'regional', scheme: 'UN Region'});
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'UN Subregion'}, 'regional'), {level: 'regional', scheme: 'UN Subregion'});
+  // Countries and Municipalities keep the grouping, for the trail.
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'Income category'}, 'national'), {level: 'national', scheme: 'Income category'});
+});
+
+test('income groups take the Nature paper\'s colours on their own tab only', () => {
+  assert.deepEqual(C.INCOME_COLOURS, {LIC: '#92D33F', LMC: '#677DC7', UMC: '#AE7DC5', HIC: '#F36181'});
+  const row = {id: 'income-category:lmc', name: 'Lower middle income', scheme: 'Income category', stats: {mean: 3e7}};
+  assert.equal(C.incomeCode(row), 'LMC');
+  assert.equal(C.incomeCode({id: 'income-category:hic', name: 'HIC', scheme: 'Income category'}), 'HIC');
+  assert.equal(C.incomeCode({id: 'un-region:africa', name: 'Africa', scheme: 'UN Region'}), null);
+  assert.equal(map.incomeColour({level: 'regional', scheme: 'Income category'}, C, row), '#677DC7');
+  assert.equal(map.incomeColour({level: 'national', scheme: 'Income category'}, C, row), null);
+  assert.equal(map.symbolColour({level: 'regional', scheme: 'Income category'}, C, row), '#677DC7');
+  assert.equal(map.symbolColour({level: 'regional', scheme: 'UN Region'}, C, {id: 'x', scheme: 'UN Region'}), C.BRAND.magenta);
+  // The key lists the groups low to high, each with its colour, name and value.
+  const rows = ['hic', 'lic', 'umc', 'lmc'].map((code, i) => ({id: 'income-category:' + code, name: C.INCOME[code.toUpperCase()], scheme: 'Income category', stats: {mean: (i + 1) * 1e6}}));
+  const key = map.incomeSwatches({rows}, C, {kind: 'mass'});
+  assert.deepEqual([...key.matchAll(/background:(#[0-9A-F]{6})"><\/i>([^<]+) <b>([^<]+)</g)].map(m => [m[1], m[2], m[3]]),
+    [['#92D33F', 'Low income', '2m'], ['#677DC7', 'Lower middle income', '4m'], ['#AE7DC5', 'Upper middle income', '3m'], ['#F36181', 'High income', '1m']]);
+});

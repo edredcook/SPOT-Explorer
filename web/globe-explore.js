@@ -203,6 +203,9 @@
       if (!row) return null;
       if (s.style === 'bivariate') return M.bivariateColour(row, s.extra);
       if (symbolStyle()) return null;
+      // Income groups in their own colours (map.js incomeColour).
+      const income = M.incomeColour(s, C, row);
+      if (income && finite(row.stats?.mean)) return income;
       return M.valueColour(row.stats?.mean, s.scale, ramp);
     }
     function rowFor(id) {
@@ -572,7 +575,7 @@
         if (r <= 0) { g.beginPath(); g.arc(p.x, p.y, 2.5, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#7d837b'; g.lineWidth = 1; g.stroke(); continue; }
         drawnMarks.push({x: p.x, y: p.y, r, id: d.id, row: d.row, kind: s.level === 'regional' ? 'group' : 'country'});
         if (pies) wedge(g, p.x, p.y, r, d.row);
-        else { g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fillStyle = fill; g.fill(); }
+        else { g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fillStyle = M.incomeColour(s, C, d.row) ? d3.color(M.symbolColour(s, C, d.row)).copy({opacity: .62}).toString() : fill; g.fill(); }
         const chosen = s.selected && d.id === s.selected.id;
         g.strokeStyle = chosen ? '#16273a' : '#fff'; g.lineWidth = chosen ? 2.4 : 1; g.stroke();
       }
@@ -912,17 +915,28 @@
       s.level = next;
       syncControls(); refresh();
     }
-    function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, view: api.getView()}; }
+    // The Detail switch, with Income groups beside Regions (map.js detailMove); as on the Maps tab.
+    function setDetail(detail) {
+      const next = M.detailMove(s, detail);
+      if (next.level === s.level && next.scheme === s.scheme) return;
+      push(); unpin();
+      if (next.scheme !== s.scheme) { useScheme(next.scheme); if (s.selected?.kind === 'group') setPlace(null); }
+      s.level = next.level;
+      syncControls(); refresh();
+    }
+    // Regions keeps the last regional grouping, for coming back from Income groups.
+    function useScheme(scheme) { if (s.scheme !== M.INCOME_SCHEME) s.regionScheme = s.scheme; s.scheme = scheme; }
+    function snapshot() { return {level: s.level, scheme: s.scheme, regionScheme: s.regionScheme, focus: s.focus, country: s.country, selected: s.selected, view: api.getView()}; }
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
-      Object.assign(s, {level: state.level, scheme: state.scheme, focus: state.focus, country: state.country, selected: state.selected});
+      Object.assign(s, {level: state.level, scheme: state.scheme, regionScheme: state.regionScheme, focus: state.focus, country: state.country, selected: state.selected});
       unpin(); syncControls(); refresh().then(() => api.setView(state.view));
     }
     function back() { const previous = s.history.pop(); if (previous) restore(previous); updateButtons(); }
     function goToGroup(id, how) {
       const group = groupsById.get(id); if (!group) return;
       push(); unpin();
-      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) s.scheme = group.scheme;
+      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) useScheme(group.scheme);
       setPlace(group.scheme === 'World' ? null : {kind: 'group', id, name: C.groupName(group)});
       syncControls();
       refresh().then(() => {
@@ -967,7 +981,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', regionScheme: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true});
       setPlace(null); basemap(); syncSwitches(); showNames();
       syncControls(); refresh().then(() => api.resetTurning());
     }
@@ -975,7 +989,7 @@
     // Opens a level for a comparison from a link (mapcompare.js), with the whole place in view.
     function goTo(level, scheme, country) {
       push(); unpin();
-      s.level = level; if (scheme) s.scheme = scheme;
+      s.level = level; if (scheme) useScheme(scheme);
       setPlace(level === 'municipal' && entities.has(country) ? {kind: 'country', id: country, name: entities.get(country).name} : null);
       syncControls();
       return refresh().then(() => { const v = placeView(); if (v) flyView(v); });
@@ -1075,12 +1089,13 @@
     function syncControls() {
       const detail = $('map-resolution');
       detail.dataset.value = s.level;
-      detail.querySelectorAll('button[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === s.level)));
-      $('map-grouping').value = s.scheme;
-      $('map-grouping-control').hidden = s.level !== 'regional';
+      detail.querySelectorAll('button[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === M.detailOf(s))));
+      // Grouping is for Regions only; income groups have their own tab.
+      $('map-grouping').value = s.scheme === M.INCOME_SCHEME ? s.regionScheme || 'UN Region' : s.scheme;
+      $('map-grouping-control').hidden = M.detailOf(s) !== 'regional';
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
-      if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
+      if (pid) { profile.textContent = (groupsById.has(pid) ? (C.incomeCode(groupsById.get(pid)) ? 'Income group profile: ' : 'Region profile: ') : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
       styleControls(); askForCountry();
     }
     function updateButtons() {
@@ -1140,8 +1155,8 @@
     }
 
     // ---------- wiring ----------
-    $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.level)));
-    $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
+    $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', () => setDetail(b.dataset.level)));
+    $('map-grouping').addEventListener('change', () => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
     $('map-reset-all').addEventListener('click', resetAll);
     $('map-profile-link').addEventListener('click', e => goProfile(e.currentTarget.dataset.profile));
     $('map-zoom-in').addEventListener('click', () => api.zoomBy(2));

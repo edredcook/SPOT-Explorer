@@ -4,7 +4,8 @@
 (function () {
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const INCOME_COLOURS = {LIC: '#B84C97', LMC: '#F8941C', UMC: '#58A9DC', HIC: '#5D9844'};
+  // Income groups in the Nature paper's colours (catalog.js).
+  const INCOME_COLOURS = window.SPOTCatalog.INCOME_COLOURS;
   const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
   const PRESETS = {
     generation: {label: 'Generated and emitted per person', x: ['plastic', 'per_person'], y: ['plas_em', 'per_person'], logX: true, logY: true},
