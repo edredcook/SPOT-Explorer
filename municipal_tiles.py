@@ -14,6 +14,11 @@ None of the tiles depends on a metric or statistic:
 * ``borders``: an 8-bit greyscale PNG of antialiased unit-border coverage.
 * ``outline``: a transparent PNG with one selected unit's antialiased outline.
 
+The world (``WLD``) is one more tile set: every country's units in one set of
+squares up to WORLD_MAX_ZOOM, numbered in one list (each country's units in
+its own tile order, countries A to Z), so a whole-world municipal view takes
+a few dozen squares rather than a tile set per country.
+
 Shapes come from the same prepared display levels as the existing PNG renderer
 (or its canonical projection fallback). Tiles carry no coordinates; unit
 positions in a tile are pixels, as in the existing rendered maps.
@@ -56,19 +61,26 @@ SLOW_TILE = 1.0                 # seconds: slower tiles are logged
 LOGGER = logging.getLogger(__name__)
 TWO_PI = 2 * math.pi
 KINDS = ('units', 'borders')
+WORLD = 'WLD'                   # the world tile set's key in tile URLs
+WORLD_MAX_ZOOM = 6              # world squares stop here; closer views use each country's own squares
+WORLD_PIXEL = 1.0               # world squares are an overview: shapes simplified to about a device pixel
+WORLD_LEVEL_SLOTS = 600         # every country at a coarse and a finer level
+WORLD_LEVEL_BYTES = 80 * 1024 * 1024
 
 
 class StaleTileVersion(Exception):
     """A tile URL from an earlier geometry or renderer version."""
 
 
-def tile_tolerance(z, latitude):
+def tile_tolerance(z, latitude, pixel=0.35):
     """Prepared display level for a zoom: about 0.35 device px, as the PNG renderer.
 
     One level per country and zoom (at the country's latitude nearest the
     equator, the finest it needs), so neighbouring tiles always join exactly.
+    World squares pass a whole pixel (WORLD_PIXEL): they show thousands of
+    units each, mostly a few pixels across.
     """
-    degrees = 0.35 * math.cos(math.radians(latitude)) * 360 / (TILE * 2 ** z)
+    degrees = pixel * math.cos(math.radians(latitude)) * 360 / (TILE * 2 ** z)
     if degrees <= LODS[0]:
         return LODS[0]
     return min(LODS[-1], LODS[0] * 2 ** math.floor(math.log2(degrees / LODS[0])))
@@ -166,9 +178,19 @@ def tile_frame(z, x, y):
 
 def render_units_and_borders(level, z, x, y):
     """Unit-position tile and antialiased border tile, or None where empty."""
+    return render_parts([(level, 0)], z, x, y)
+
+
+def render_parts(parts, z, x, y):
+    """As render_units_and_borders for several countries' levels in one square.
+
+    parts: [(level, offset)], each level's unit positions shifted by its offset
+    (the world tile set's numbering). Countries are drawn in the order given.
+    """
     from PIL import Image, ImageDraw
     ox, oy, span, scale = tile_frame(z, x, y)
-    hits = level.hits(ox, oy, span, MARGIN / scale)
+    hits = [(level, offset, polygon, shift) for level, offset in parts
+            for polygon, shift in level.hits(ox, oy, span, MARGIN / scale)]
     if not hits:
         return None, None
     labels = Image.new('I', (TILE, TILE), 0)
@@ -177,10 +199,10 @@ def render_units_and_borders(level, z, x, y):
     line_drawing = ImageDraw.Draw(lines)
     width = max(1, round(BORDER_WIDTH * TILE / CSS_TILE * SUPERSAMPLE))
     strokes = []
-    for polygon, shift in hits:
-        code = int(level.owner[polygon])
-        offset = np.array([shift - ox, -oy])
-        rings = [(ring + offset) * scale for ring in level.rings_of(polygon)]
+    for level, first, polygon, shift in hits:
+        code = first + int(level.owner[polygon])
+        move = np.array([shift - ox, -oy])
+        rings = [(ring + move) * scale for ring in level.rings_of(polygon)]
         # Units only a few pixels across get fainter borders, so dense areas
         # keep their colour at overview zooms instead of turning white.
         fade = min(1.0, max(BORDER_FADE[0], (level.extent[polygon] * scale - BORDER_FADE[1]) / BORDER_FADE[2]))
@@ -252,6 +274,10 @@ class TileStore:
         self.tile_bytes = 0
         self.covers = OrderedDict()
         self.rendering = {}
+        # The world tile set: its numbering (built once) and its countries' levels.
+        self.world = None
+        self.world_levels = OrderedDict()
+        self.world_level_bytes = 0
         manifest = geometry.manifest
         self.token = None
         if manifest is not None:
@@ -274,6 +300,74 @@ class TileStore:
                              'outline': 'png-rgba', 'coverage': 'per level from 0: [x0, y0, columns, rows, base64 bits]'},
                 'bounds': metadata.get('bounds'), 'ids': ids, 'coverage': self._coverage(country)}
 
+    def _world_index(self):
+        """The world numbering: countries A to Z, each its units in tile order.
+
+        {'ids', 'countries': [[country, first position - 1, count]], 'boxes'}
+        where boxes are each country's projected bounds, for finding the
+        countries a square touches. None when the units overflow a 16-bit tile.
+        """
+        if self.world is not None:
+            return self.world or None
+        ids, countries, boxes = [], [], []
+        for country in sorted(self.geometry.manifest['countries']):
+            metadata = self.geometry.metadata(country)
+            if not metadata.get('available') or not metadata.get('bounds'):
+                continue
+            own = [native_id for native_id, _ in self.geometry.assignments(country)]
+            if not own:
+                continue
+            west, south, east, north = metadata['bounds']
+            east = east + 360 if east < west else east
+            y = lambda lat: -math.log(math.tan(math.pi / 4 + max(-85.05112878, min(85.05112878, lat)) * math.pi / 360))
+            boxes.append((math.radians(west), y(north), math.radians(east), y(south)))
+            countries.append([country, len(ids), len(own)])
+            ids.extend(own)
+        self.world = {'ids': ids, 'countries': countries, 'boxes': np.array(boxes, dtype=float).reshape(-1, 4)} \
+            if len(ids) <= MAX_UNITS else False
+        return self.world or None
+
+    def world_tileset(self):
+        """Every country's municipalities in one tile set, for whole-world views."""
+        index = self._world_index() if self.token is not None else None
+        if index is None:
+            return {'available': False, 'country': WORLD}
+        return {'available': True, 'country': WORLD, 'token': self.token,
+                'path': f'/api/municipal/tiles/{self.token}/{WORLD}',
+                'tile_size': CSS_TILE, 'pixel_ratio': TILE // CSS_TILE, 'max_zoom': WORLD_MAX_ZOOM,
+                'encoding': {'units': 'png-grey16-unit-position', 'borders': 'png-grey8-coverage',
+                             'coverage': 'per level from 0: [x0, y0, columns, rows, base64 bits]'},
+                'bounds': [-180, -85.05112878, 180, 85.05112878], 'ids': index['ids'],
+                'countries': index['countries'], 'coverage': self._world_coverage(index)}
+
+    def _world_coverage(self, index):
+        with self.lock:
+            if WORLD in self.covers:
+                return self.covers[WORLD]
+        tolerance = LODS[-1]
+        bounds = np.vstack([self._level(country, tolerance, world=True).bounds for country, _, _ in index['countries']])
+        value = coverage(type('Boxes', (), {'bounds': bounds})(), math.radians(tolerance))
+        with self.lock:
+            self.covers[WORLD] = value
+        return value
+
+    def _world_parts(self, z, x, y):
+        """[(level, offset)] for the countries whose land may reach a world square."""
+        index = self._world_index()
+        ox, oy, span, scale = tile_frame(z, x, y)
+        # Each country's box widened by the coarsest level's reach and the stroke margin.
+        reach = math.radians(LODS[-1]) * 4 + MARGIN / scale
+        b = index['boxes']
+        rows = (b[:, 3] + reach >= oy) & (b[:, 1] - reach <= oy + span)
+        near = np.zeros(len(b), dtype=bool)
+        for shift in (-TWO_PI, 0.0, TWO_PI):
+            near |= rows & (b[:, 2] + shift + reach >= ox) & (b[:, 0] + shift - reach <= ox + span)
+        parts = []
+        for i in np.flatnonzero(near):
+            country, first, _ = index['countries'][i]
+            parts.append((self._level(country, self._tolerance(country, z, WORLD_PIXEL), world=True), first))
+        return parts
+
     def _coverage(self, country):
         with self.lock:
             if country in self.covers:
@@ -289,21 +383,25 @@ class TileStore:
                 self.covers.popitem(last=False)
         return value
 
-    def _tolerance(self, country, z):
+    def _tolerance(self, country, z, pixel=0.35):
         west, south, east, north = self.geometry.metadata(country)['bounds']
         latitude = 0 if south <= 0 <= north else min(abs(south), abs(north))
-        return tile_tolerance(z, latitude)
+        return tile_tolerance(z, latitude, pixel)
 
-    def _level(self, country, tolerance):
+    def _level(self, country, tolerance, world=False):
+        """A country's display level, kept in the country tiles' cache or, for
+        world squares (which need many countries at once), the world's own."""
         key = (country, tolerance)
+        cache, slots, budget = ((self.world_levels, WORLD_LEVEL_SLOTS, WORLD_LEVEL_BYTES) if world
+                                else (self.levels, LEVEL_SLOTS, LEVEL_BYTES))
         with self.lock:
-            if key in self.levels:
-                self.levels.move_to_end(key)
-                return self.levels[key]
+            if key in cache:
+                cache.move_to_end(key)
+                return cache[key]
         with self.load_lock:
             with self.lock:
-                if key in self.levels:
-                    return self.levels[key]
+                if key in cache:
+                    return cache[key]
             rows = self.geometry.assignments(country)
             arrays = None
             if self.geometry.paint_store is not None:
@@ -314,12 +412,13 @@ class TileStore:
                 arrays = pack([(native_id, projected_feature(shape, tolerance))
                                for native_id, _, shape in data.features], rows)
             level = _Level(arrays)
+            attribute = 'world_level_bytes' if world else 'level_bytes'
             with self.lock:
-                self.levels[key] = level
-                self.level_bytes += level.nbytes
-                while len(self.levels) > 1 and (len(self.levels) > LEVEL_SLOTS or self.level_bytes > LEVEL_BYTES):
-                    _, expired = self.levels.popitem(last=False)
-                    self.level_bytes -= expired.nbytes
+                cache[key] = level
+                setattr(self, attribute, getattr(self, attribute) + level.nbytes)
+                while len(cache) > 1 and (len(cache) > slots or getattr(self, attribute) > budget):
+                    _, expired = cache.popitem(last=False)
+                    setattr(self, attribute, getattr(self, attribute) - expired.nbytes)
             return level
 
     def _cached(self, key):
@@ -347,7 +446,12 @@ class TileStore:
             raise ValueError('Select a recognised map tile layer.')
         if token != self.token or self.token is None:
             raise StaleTileVersion('This map tile version is no longer current.')
-        if not self.geometry.metadata(country).get('available'):
+        if country == WORLD:
+            if kind == 'outline' or z > WORLD_MAX_ZOOM:
+                raise ValueError('World map tiles hold units and borders up to zoom %d.' % WORLD_MAX_ZOOM)
+            if self._world_index() is None:
+                raise FileNotFoundError('Municipal geometry is unavailable.')
+        elif not self.geometry.metadata(country).get('available'):
             raise FileNotFoundError('Municipal geometry is unavailable.')
         key = (country, kind, z, x, y, unit)
         hit, body = self._cached(key)
@@ -373,6 +477,17 @@ class TileStore:
 
     def _render(self, key, country, kind, z, x, y, unit):
         start = time.perf_counter()
+        if country == WORLD:
+            parts = self._world_parts(z, x, y)
+            loaded = time.perf_counter()
+            units, borders = render_parts(parts, z, x, y)
+            self._store((country, 'units', z, x, y, None), units)
+            self._store((country, 'borders', z, x, y, None), borders)
+            done = time.perf_counter()
+            if done - start > SLOW_TILE:
+                LOGGER.warning('Slow municipal tile %s %s %d/%d/%d: %.0f ms (shapes %.0f ms, %d countries)',
+                               country, kind, z, x, y, (done - start) * 1000, (loaded - start) * 1000, len(parts))
+            return units if kind == 'units' else borders
         level = self._level(country, self._tolerance(country, z))
         loaded = time.perf_counter()
         if kind == 'outline':

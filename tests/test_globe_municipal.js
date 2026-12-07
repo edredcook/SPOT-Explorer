@@ -120,3 +120,23 @@ test('borders found from the unit tile are fainter around tiny units and take th
   assert.equal(muni.edges(tiny, 1)[200 * TILE + 203], 178 * 0.75 * 0.25 + 0.5 | 0, 'a unit 8 texels across: a quarter');
   assert.equal(muni.edges(new Uint16Array(TILE * TILE).fill(1), 1), null, 'one unit everywhere: no borders');
 });
+
+test('the world\'s layer: a palette of its own, under the countries, leaving out the units another layer draws', async () => {
+  const requests = []; global.fetch = serve(requests);
+  const g = fakeGlobe(), pack = muni.pack;
+  // unit 1 left out (alpha 0: its country's own squares draw it), unit 2 coloured
+  const palette = ids => { const p = new Uint32Array(ids.length + 1); p[2] = pack(40, 50, 60, 255); return p; };
+  const C = muni.layer(g, {country: 'TST', palette, order: -1, tiles});
+  assert.equal(await C.ready, C);
+  const def = g.defs[0];
+  assert.equal(def.order, -1, 'drawn under the countries\' own squares');
+  const data = await def.load(5, 16, 15, new AbortController().signal), img = def.paint(data);
+  assert.equal(at(img, 100, 100)[3], 0, 'a unit left out stays clear');
+  assert.equal(at(img, 255, 100)[3], 0, 'and gets no border of its own');
+  assert.deepEqual(at(img, 400, 100), [40, 50, 60, 255]);
+  assert.equal(def.pick(data, 0.1, 0.1), null, 'a unit left out is not picked: the layer over it answers');
+  assert.deepEqual(def.pick(data, 0.9, 0.1), {id: 'TST.2_1', unit: 2, country: 'TST'});
+  const only = d => d.has[1] === 1;
+  C.recolour(null, only);
+  assert.equal(g.redraws.at(-1), only, 'repaints only the squares the filter picks');
+});

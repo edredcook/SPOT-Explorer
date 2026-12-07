@@ -196,6 +196,44 @@ class TileRendering(unittest.TestCase):
         self.assertTrue(set(levels) <= set(paint.LODS))
         self.assertLessEqual(tiles.tile_tolerance(6, 60), tiles.tile_tolerance(6, 0))
 
+    def test_world_tiles_number_every_country_after_the_ones_before(self):
+        world = self.store.world_tileset()
+        self.assertTrue(world['available'])
+        self.assertEqual((world['country'], world['path'], world['max_zoom']),
+                         (tiles.WORLD, f'/api/municipal/tiles/{self.store.token}/{tiles.WORLD}', tiles.WORLD_MAX_ZOOM))
+        # countries A to Z, each its own units in tile order, numbered on from the last
+        dat = [native_id for native_id, _ in self.fixture.store.assignments('DAT')]
+        self.assertEqual(world['ids'], dat + self.ids)
+        self.assertEqual(world['countries'], [['DAT', 0, len(dat)], ['TST', len(dat), len(self.ids)]])
+        for lon, lat in [(-5, 0), (5, 15), (-6, -15)]:
+            own = self.unit_at('TST', lon, lat, 4)
+            self.assertEqual(self.unit_at(tiles.WORLD, lon, lat, 4), len(dat) + own, (lon, lat))
+        self.assertEqual(self.unit_at(tiles.WORLD, 0, -15, 4), 0)   # TST.5_1's hole stays empty
+        self.assertEqual(self.unit_at(tiles.WORLD, 179.5, 0, 4), 1)  # DAT.1_1, across 180 degrees
+        # only whole-world levels, and never a selected unit's outline
+        with self.assertRaises(ValueError):
+            self.tile(tiles.WORLD, 'units', tiles.WORLD_MAX_ZOOM + 1, 0, 0)
+        with self.assertRaises(ValueError):
+            self.tile(tiles.WORLD, 'outline', 2, 2, 1, 1)
+        # every square with something drawn is in the coverage map
+        coverage = world['coverage']
+        for z in range(4):
+            x0, y0, cols, rows, bits = coverage[z]
+            bits = base64.b64decode(bits)
+            for x in range(2 ** z):
+                for y in range(2 ** z):
+                    i, j = (x - x0) % 2 ** z, y - y0
+                    covered = i < cols and 0 <= j < rows and bool(bits[(j * cols + i) >> 3] >> (7 - ((j * cols + i) & 7)) & 1)
+                    if self.tile(tiles.WORLD, 'units', z, x, y):
+                        self.assertTrue(covered, (z, x, y))
+
+    def test_world_is_unavailable_when_its_units_overflow_a_tile(self):
+        with patch.object(tiles, 'MAX_UNITS', len(self.ids)):
+            store = tiles.TileStore(self.fixture.store)
+            self.assertEqual(store.world_tileset(), {'available': False, 'country': tiles.WORLD})
+            with self.assertRaises(FileNotFoundError):
+                store.tile(store.token, tiles.WORLD, 'units', 1, 0, 0)
+
 
 class TileRoutes(unittest.TestCase):
     @classmethod
@@ -249,6 +287,27 @@ class TileRoutes(unittest.TestCase):
             self.assertEqual(response.headers['Cache-Control'], 'no-cache')
         for query in ('', '?country=XYZ', '?country=ROU&country=ROU', '?country=ROU&metric=plas_em'):
             self.assertEqual(self.client.get('/api/municipal/tileset' + query).status_code, 400, query)
+
+    def test_world_values_follow_the_world_tile_order(self):
+        world = {'available': True, 'country': 'WLD', 'token': 'abc', 'ids': ['TST.2_1', 'TST.1_1', 'DAT.1_1']}
+        app = create_app()   # its own cache of world files
+        client, municipal = app.test_client(), app.extensions['municipal_store']
+        with patch.object(app.extensions['municipal_tiles'], 'world_tileset', return_value=world), \
+                patch.object(municipal, 'world_means', return_value={'TST.1_1': 1234.5678, 'TST.2_1': None, 'DAT.1_1': float('nan')}) as means, \
+                patch.object(municipal, 'world_population', return_value={'TST.1_1': 10.0, 'TST.2_1': 0.0}):
+            response = client.get('/api/municipal/world/values?metric=plas_em')
+            self.assertEqual(response.status_code, 200)
+            payload = response.get_json()
+            self.assertEqual((payload['metric'], payload['statistic'], payload['token'], payload['count']), ('plas_em', 'Mean', 'abc', 3))
+            self.assertEqual(payload['mean'], [None, 1235.0, None])
+            self.assertEqual(response.headers['Cache-Control'], 'no-cache')
+            again = client.get('/api/municipal/world/values?metric=plas_em', headers={'If-None-Match': response.headers['ETag']})
+            self.assertEqual(again.status_code, 304)
+            self.assertEqual(means.call_count, 1)
+            self.assertEqual(client.get('/api/municipal/world/population').get_json()['population'], [0.0, 10.0, None])
+        for query in ('metric=nope', 'metric=plas_em&metric=plas_em', 'country=TST'):
+            self.assertEqual(self.client.get('/api/municipal/world/values?' + query).status_code, 400, query)
+        self.assertEqual(self.client.get('/api/municipal/world/population?x=1').status_code, 400)
 
 
 if __name__ == '__main__':

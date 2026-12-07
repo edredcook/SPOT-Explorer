@@ -96,10 +96,11 @@
     const colour=rgb(ramp(Math.max(0,Math.min(1,fraction))));
     return [colour.r,colour.g,colour.b];
   }
+  // options.aligned: rows[i] is ids[i]'s row (the world's 50,000), so no lookup is built.
   function unitPalette(ids,rows,options) {
-    const palette=new Uint32Array(ids.length+1),byId=new Map(rows.map(row=>[row.id,row])),ramp=options.d3.interpolateRgbBasis(RAMP);
+    const palette=new Uint32Array(ids.length+1),byId=options.aligned?null:new Map(rows.map(row=>[row.id,row])),ramp=options.d3.interpolateRgbBasis(RAMP);
     ids.forEach((id,index)=>{
-      const row=byId.get(id);if(!row)return;
+      const row=byId?byId.get(id):rows[index];if(!row)return;
       // A caller may supply its own colour (for example the site's scale);
       // otherwise the server renderer's log1p ramp is used.
       let colour=options.colour?options.colour(row):unitColour(options.value(row),options.maximum,ramp,options.d3.rgb);
@@ -111,31 +112,55 @@
     return palette;
   }
   // Borders are white with antialiased coverage, drawn only over coloured units.
-  function colourPixels(output,index,border,palette) {
+  // info, if given, gets any: whether any pixel is coloured.
+  function colourPixels(output,index,border,palette,info) {
+    let any=false;
     for(let i=0;i<index.length;i++){
       const colour=palette[index[i]];
       if(!colour){output[i]=0;continue;}
+      any=true;
       const a=border?border[i]:0;
       if(!a){output[i]=colour;continue;}
       const r=colour&255,g=(colour>>>8)&255,b=(colour>>>16)&255;
       output[i]=pack(r+((255-r)*a+127)/255|0,g+((255-g)*a+127)/255|0,b+((255-b)*a+127)/255|0);
     }
+    if(info)info.any=any;
     return output;
   }
 
+  // A tile set's coverage map (municipal_tiles.coverage) as covers(z, x, y):
+  // squares outside it hold nothing and are not asked for. Squares finer than
+  // its last level use their ancestor. Null when the tile set has none.
+  function coverOf(tileset) {
+    if(!Array.isArray(tileset?.coverage)||!tileset.coverage.length||typeof atob!=='function')return null;
+    const levels=tileset.coverage.map(([x0,y0,cols,rows,b64])=>{const text=atob(b64),bits=new Uint8Array(text.length);for(let i=0;i<text.length;i++)bits[i]=text.charCodeAt(i);return {x0,y0,cols,rows,bits};});
+    const top=levels.length-1;
+    return (z,x,y)=>{
+      if(z>top){const d=z-top;x=Math.floor(x/2**d);y=Math.floor(y/2**d);z=top;}
+      const c=levels[z],n=2**z,i=((x-c.x0)%n+n)%n,j=y-c.y0;
+      if(i>=c.cols||j<0||j>=c.rows)return false;
+      const k=j*c.cols+i;return Boolean(c.bits[k>>3]&(128>>(k&7)));
+    };
+  }
+
   // One canvas for the chosen country's tile set and, drawn beneath it, those
-  // of neighbouring countries in view (setNeighbours), each with its own palette.
-  // Only the chosen country's squares mark the map busy: neighbours fill in
-  // as they arrive.
+  // of neighbouring countries in view (setNeighbours), each with its own
+  // palette, over the world's (setWorld: every country in one set of squares,
+  // up to its last zoom, then stretched). A country whose own squares are all
+  // drawn is left out of the world's colours, so its coarser world coastline
+  // never shows beside its own. The chosen country's squares mark the map busy
+  // (the world's when no country is chosen): the rest fill in as they arrive.
   function create(options) {
     const doc=options.document||document,canvas=doc.createElement('canvas');
     canvas.className='municipal-tiles';canvas.setAttribute('aria-hidden','true');options.container.append(canvas);
     const context=canvas.getContext('2d'),limit=options.concurrency||8;
-    const layer=key=>({key,tileset:null,palette:null,paletteVersion:0,selected:0,tiles:new Map(),outlines:new Map(),fetchZoom:null,zoomTimer:null});
-    const main=layer(''),others=new Map();
+    const layer=key=>({key,tileset:null,covers:null,palette:null,paletteVersion:0,selected:0,tiles:new Map(),outlines:new Map(),fetchZoom:null,zoomTimer:null});
+    const main=layer(''),others=new Map(),world=layer('WLD');
+    // The world's palette as given, and the countries left out of it (their own squares are drawn).
+    let worldBase=null,worldMasked='';
     let frame=null,inFlight=0,destroyed=false,idle=false,clock=0;
     // Drawn in this order, so the chosen country is on top; picked the other way round.
-    const layers=()=>[...others.values(),main];
+    const layers=()=>[world,...others.values(),main];
 
     function view(L){
       const v=options.view();if(!L.tileset||!v||!v.width||!v.height)return null;
@@ -165,12 +190,13 @@
         .finally(()=>{inFlight--;if(entry.controller===controller)entry.controller=null;if(!destroyed){invalidate();pump();}});
     }
     function wanted(entry){return entry.state===undefined||entry.state==='aborted'||(entry.state==='error'&&Date.now()>entry.retry);}
-    // The chosen country's squares first, then each neighbour's, nearest the centre first.
+    // The chosen country's squares first, then each neighbour's, then the
+    // world's, nearest the centre first. Squares the coverage map rules out are empty.
     function pump(){
-      for(const L of [main,...others.values()]){
+      for(const L of [main,...others.values(),world]){
         const current=view(L);if(!current||L.fetchZoom===null)continue;
         const jobs=[];
-        for(const t of current.list){if(t.z!==L.fetchZoom)continue;const key=tileKey(t.z,t.wx,t.y);let entry=L.tiles.get(key);if(!entry){entry={z:t.z,wx:t.wx,y:t.y};L.tiles.set(key,entry);}if(wanted(entry))jobs.push(entry);}
+        for(const t of current.list){if(t.z!==L.fetchZoom)continue;const key=tileKey(t.z,t.wx,t.y);let entry=L.tiles.get(key);if(!entry){entry={z:t.z,wx:t.wx,y:t.y};if(L.covers&&!L.covers(t.z,t.wx,t.y))entry.state='empty';L.tiles.set(key,entry);}if(wanted(entry))jobs.push(entry);}
         if(L.selected)for(const t of current.list){
           if(t.z!==L.fetchZoom||L.tiles.get(tileKey(t.z,t.wx,t.y))?.state!=='ready')continue;
           const key=L.selected+':'+tileKey(t.z,t.wx,t.y);let entry=L.outlines.get(key);if(!entry){entry={z:t.z,wx:t.wx,y:t.y,unit:L.selected};L.outlines.set(key,entry);}if(wanted(entry))jobs.push(entry);
@@ -193,16 +219,18 @@
       if(entry.coloured===L.paletteVersion)return;
       if(!entry.canvas){entry.canvas=doc.createElement('canvas');entry.canvas.width=entry.canvas.height=TILE;}
       const target=entry.canvas.getContext('2d'),image=target.createImageData(TILE,TILE);
-      colourPixels(new Uint32Array(image.data.buffer),entry.index,entry.border,L.palette);
+      // A square with nothing coloured (the world's, where every country has its own squares) is not drawn.
+      const info={};colourPixels(new Uint32Array(image.data.buffer),entry.index,entry.border,L.palette,info);entry.blank=!info.any;
       target.putImageData(image,0,0);entry.coloured=L.paletteVersion;
     }
     function blit(source,sx,sy,size,rect,ratio){
+      if(!source)return;
       // Snap to device pixels so neighbouring tiles share exact edges.
       const x0=Math.round(rect.left*ratio),y0=Math.round(rect.top*ratio),x1=Math.round((rect.left+rect.size)*ratio),y1=Math.round((rect.top+rect.size)*ratio);
       if(x1<=0||y1<=0||x0>=canvas.width||y0>=canvas.height||x1<=x0||y1<=y0)return;
       context.drawImage(source,sx,sy,size,size,x0,y0,x1-x0,y1-y0);
     }
-    function sourceOf(L,entry,isOutline){if(isOutline)return entry.bitmap;colour(L,entry);return entry.canvas;}
+    function sourceOf(L,entry,isOutline){if(isOutline)return entry.bitmap;colour(L,entry);return entry.blank?null:entry.canvas;}
     function paintLayer(L,current,map,prefix,isOutline){
       let complete=true;
       for(const t of current.list){
@@ -225,9 +253,9 @@
       }
       return complete;
     }
-    // Squares kept for going back: fewer for a neighbour than for the chosen country.
+    // Squares kept for going back: fewer for a neighbour than for the chosen country or the world.
     function prune(L,current){
-      const cap=Math.max(L===main?64:16,current.list.length*2);
+      const cap=Math.max(L===main||L===world?64:16,current.list.length*2);
       for(const map of [L.tiles,L.outlines]){
         if(map.size<=cap)continue;
         const old=[...map].filter(([,entry])=>entry.used!==clock&&entry.state!=='loading').sort((a,b)=>(a[1].used||0)-(b[1].used||0));
@@ -240,30 +268,49 @@
       if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
       context.setTransform(1,0,0,1,0,0);context.clearRect(0,0,canvas.width,canvas.height);
       clock++;context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
-      let ready=false;
+      let ready=false;const own=[];
       for(const L of layers()){
         const current=view(L);if(!current||!L.palette)continue;
         const complete=paintLayer(L,current,L.tiles,'',false);
         const outlined=L.selected?paintLayer(L,current,L.outlines,L.selected+':',true):true;
         prune(L,current);
-        if(L===main)ready=complete&&outlined&&current.z===L.fetchZoom;
+        const done=complete&&outlined&&current.z===L.fetchZoom;
+        // Once a country's own squares have all been drawn it stays out of the
+        // world's colours (its own coarser squares fill in while it zooms), so
+        // the world's squares are not recoloured at every zoom.
+        if(done)L.drawn=true;
+        if(L!==world&&L.drawn&&L.tileset?.country)own.push(L.tileset.country);
+        if(L===(main.tileset?main:world))ready=done;
       }
-      if(!main.tileset||!main.palette)return;
+      maskWorld(own);
+      if(!(main.tileset?main:world).tileset||!(main.tileset?main:world).palette)return;
       if(ready&&!idle){idle=true;options.onIdle?.();}
       else if(!ready)idle=false;
+    }
+    // The world's colours without the countries whose own squares are all
+    // drawn: the next frame recolours the world's squares in view.
+    function maskWorld(own){
+      const key=own.sort().join();
+      if(key===worldMasked||!worldBase||!world.tileset)return;
+      worldMasked=key;
+      const out=key?worldBase.slice():worldBase,skip=new Set(own);
+      if(key)for(const [country,first,count]of world.tileset.countries||[])if(skip.has(country))out.fill(0,first+1,first+1+count);
+      world.palette=out;world.paletteVersion++;invalidate();
     }
     function invalidate(){if(frame===null&&!destroyed)frame=requestAnimationFrame(draw);}
     function update(){
       for(const L of layers()){const current=view(L);if(!current)continue;retarget(L,current);if(L.fetchZoom===current.z)cancelUnwanted(L,current);}
       pump();invalidate();
     }
-    function reset(L){for(const map of [L.tiles,L.outlines]){for(const entry of map.values()){entry.controller?.abort();entry.bitmap?.close?.();}map.clear();}L.fetchZoom=null;clearTimeout(L.zoomTimer);L.zoomTimer=null;if(L===main)idle=false;}
+    function setLayerTileset(L,next){reset(L);L.tileset=next?.available?next:null;L.covers=coverOf(L.tileset);}
+    function reset(L){for(const map of [L.tiles,L.outlines]){for(const entry of map.values()){entry.controller?.abort();entry.bitmap?.close?.();}map.clear();}L.fetchZoom=null;L.drawn=false;clearTimeout(L.zoomTimer);L.zoomTimer=null;if(L===main)idle=false;}
     function select(L,index){const next=Number.isInteger(index)&&index>0?index:0;if(next===L.selected)return;L.selected=next;for(const [key,entry]of L.outlines)if(entry.unit!==L.selected){entry.controller?.abort();entry.bitmap?.close?.();L.outlines.delete(key);}if(L===main)idle=false;update();}
     // Which unit (1-based position in the layer's ID list) is drawn at a CSS
     // pixel of the map, read from tiles already loaded; 0 if none.
     function unitIn(L,px,py){
       const current=view(L);if(!current||!L.palette)return 0;
-      const pick=(entry,rect,x0,y0,size)=>{const fx=(px-rect.left)/rect.size,fy=(py-rect.top)/rect.size;const ix=Math.min(TILE-1,Math.max(0,Math.floor(x0+fx*size))),iy=Math.min(TILE-1,Math.max(0,Math.floor(y0+fy*size)));return entry.index[iy*TILE+ix]||0;};
+      // Only a unit drawn here: the world leaves out countries drawn by their own squares.
+      const pick=(entry,rect,x0,y0,size)=>{const fx=(px-rect.left)/rect.size,fy=(py-rect.top)/rect.size;const ix=Math.min(TILE-1,Math.max(0,Math.floor(x0+fx*size))),iy=Math.min(TILE-1,Math.max(0,Math.floor(y0+fy*size)));const unit=entry.index[iy*TILE+ix]||0;return unit&&L.palette[unit]?unit:0;};
       for(const t of current.list){
         const rect=tileRect(current.camera,t.z,t.x,t.y);
         if(px<rect.left||py<rect.top||px>=rect.left+rect.size||py>=rect.top+rect.size)continue;
@@ -280,7 +327,11 @@
       return 0;
     }
     return {
-      setTileset(next){if(main.tileset?.token===next?.token&&main.tileset?.country===next?.country)return;reset(main);main.tileset=next?.available?next:null;update();},
+      setTileset(next){if(main.tileset?.token===next?.token&&main.tileset?.country===next?.country)return;setLayerTileset(main,next);update();},
+      // Every country's municipalities in one tile set (/api/municipal/tileset?country=WLD), or null.
+      setWorld(next){if(world.tileset?.token===next?.token&&world.tileset?.country===next?.country)return;setLayerTileset(world,next);worldBase=null;worldMasked='';world.palette=null;update();},
+      setWorldPalette(next){worldBase=next;worldMasked='';world.palette=next;world.paletteVersion++;idle=false;invalidate();},
+      world(){return world.tileset?{tileset:world.tileset,drawn:Boolean(world.palette)}:null;},
       // Every change is reported as finished once drawn (the page dims and
       // blocks the map while it is marked busy), even when no tile is needed.
       setPalette(next){main.palette=next;main.paletteVersion++;idle=false;invalidate();},
@@ -290,7 +341,7 @@
       setNeighbours(list){
         const want=new Map((list||[]).filter(n=>n?.tileset?.available).map(n=>[n.key,n.tileset]));
         for(const [key,L]of others)if(!want.has(key)||want.get(key).token!==L.tileset.token){reset(L);others.delete(key);}
-        for(const [key,tileset]of want)if(!others.has(key)){const L=layer(key);L.tileset=tileset;others.set(key,L);}
+        for(const [key,tileset]of want)if(!others.has(key)){const L=layer(key);L.tileset=tileset;L.covers=coverOf(tileset);others.set(key,L);}
         update();
       },
       setNeighbourPalette(key,next){const L=others.get(key);if(!L)return;L.palette=next;L.paletteVersion++;invalidate();},
@@ -298,13 +349,14 @@
       neighbours(){return [...others.keys()];},
       update,invalidate,
       unitAt(px,py){return unitIn(main,px,py);},
-      // The country layer (its key, '' for the chosen country) and unit drawn
-      // at a CSS pixel, the chosen country first; null if none.
-      hitAt(px,py){for(const L of [main,...others.values()]){const unit=unitIn(L,px,py);if(unit)return {key:L.key,unit};}return null;},
+      // The country layer (its key, '' for the chosen country, 'WLD' for the
+      // world's squares) and unit drawn at a CSS pixel, the chosen country
+      // first and the world last; null if none.
+      hitAt(px,py){for(const L of [main,...others.values(),world]){const unit=unitIn(L,px,py);if(unit)return {key:L.key,unit};}return null;},
       // The part of a unit drawn on screen, from the squares loaded at the
       // current zoom, as {x0,y0,x1,y1} in CSS pixels of the map; null if none.
       unitBox(unit,key=''){
-        const L=key?others.get(key):main,current=L&&unit>0?view(L):null;if(!current)return null;
+        const L=key==='WLD'?world:key?others.get(key):main,current=L&&unit>0?view(L):null;if(!current)return null;
         let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
         for(const t of current.list){
           const entry=L.tiles.get(tileKey(t.z,t.wx,t.y));if(entry?.state!=='ready')continue;
@@ -316,11 +368,11 @@
         }
         return x1>x0?{x0,y0,x1,y1}:null;
       },
-      stats(){const count=map=>[...map.values()].reduce((sum,entry)=>{sum[entry.state||'queued']=(sum[entry.state||'queued']||0)+1;return sum;},{});const current=view(main);return {zoom:current?.z??null,fetchZoom:main.fetchZoom,needed:current?.list.length||0,inFlight,tiles:count(main.tiles),outlines:count(main.outlines),neighbours:Object.fromEntries([...others].map(([key,L])=>[key,count(L.tiles)]))};},
+      stats(){const count=map=>[...map.values()].reduce((sum,entry)=>{sum[entry.state||'queued']=(sum[entry.state||'queued']||0)+1;return sum;},{});const current=view(main),w=view(world);return {zoom:current?.z??null,fetchZoom:main.fetchZoom,needed:current?.list.length||0,inFlight,tiles:count(main.tiles),outlines:count(main.outlines),neighbours:Object.fromEntries([...others].map(([key,L])=>[key,count(L.tiles)])),world:w?{zoom:w.z,needed:w.list.length,tiles:count(world.tiles),masked:worldMasked}:null};},
       destroy(){destroyed=true;for(const L of layers())reset(L);others.clear();if(frame!==null)cancelAnimationFrame(frame);frame=null;canvas.remove();},
     };
   }
-  const api={create,tileZoom,tileRect,visibleTiles,projectedBounds,decodePNG,decodeIndex,unitPalette,unitColour,colourPixels,TILE};
+  const api={create,tileZoom,tileRect,visibleTiles,projectedBounds,coverOf,decodePNG,decodeIndex,unitPalette,unitColour,colourPixels,TILE};
   if(typeof window!=='undefined')window.SPOTMunicipalTiles=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })();

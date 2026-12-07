@@ -81,7 +81,7 @@
     const year = String(o.meta.release?.model_year || 2020);
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true, water: o.water !== false,
-      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: M.SYMBOL_SIZE.start, legendOpen: true, near: new Map(), nearCount: 0};
+      selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: M.SYMBOL_SIZE.start, legendOpen: true, near: new Map(), nearCount: 0, world: null, worldMissing: false};
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
     let cmp = null, muni = null, base = null, roads = null, hovered = null, hoverToken = 0, picks = [];
 
@@ -245,18 +245,128 @@
       recolourNear();
     }
 
+    // ---------- the whole world at Municipalities (the Maps tab's rule, map.js loadWorld) ----------
+    // Every country's municipalities in one set of squares (tile set WLD), coloured from one file of means for the world,
+    // so they show everywhere with no country chosen (Ed, 6 Dec 2026), and behind the chosen country. A country's own
+    // squares draw over it once they are on the globe, and the world's are left clear there. s.world: {key, tileset,
+    // list (rows in tile order: {id, population, light, stats: {mean}, extra}), rows (id -> row), range}.
+    const worldFiles = new Map();
+    function worldFile(path) {
+      if (!worldFiles.has(path)) {
+        if (worldFiles.size > 11) worldFiles.delete(worldFiles.keys().next().value);
+        worldFiles.set(path, json(path).catch(error => { worldFiles.delete(path); throw error; }));
+      }
+      return worldFiles.get(path);
+    }
+    let wl = null, worldMask = new Set();
+    function worldLayer() {
+      if (!wl && window.SPOTGlobeMunicipal) wl = window.SPOTGlobeMunicipal.layer(api, {country: 'WLD', order: -1, minZoom: 0, visible: false, palette: worldPalette});
+      return wl;
+    }
+    async function loadWorld(spec) {
+      const layer = worldLayer(), ready = layer && await layer.ready;
+      if (!ready) { if (layer && wl === layer) { layer.remove(); wl = null; } return null; }
+      const tileset = ready.tileset, bivariate = s.style === 'bivariate';
+      // Circles and pies leave the areas quiet, so only two measures need a second file.
+      const metrics = [C.source(spec).id, ...(bivariate ? M.styleExtraMetrics(s, C) : [])];
+      const people = spec.calculated || (bivariate && M.pairSpec(s.pairX, C, s.level)?.calculated);
+      const [values, population] = await Promise.all([Promise.all(metrics.map(metric => worldFile('/api/municipal/world/values?' + new URLSearchParams({metric})))),
+        people ? worldFile('/api/municipal/world/population') : null]);
+      // A deploy changed the squares' order: start again with the new tile set next time.
+      if (values.some(v => v.token !== tileset.token) || (population && population.token !== tileset.token)) {
+        if (wl === layer) { layer.remove(); wl = null; } worldFiles.clear();
+        return null;
+      }
+      const means = new Map(metrics.slice(1).map((metric, k) => [metric, new Map(tileset.ids.map((id, i) => [id, values[k + 1].mean[i]]))]));
+      const list = tileset.ids.map((id, i) => {
+        const pop = population ? population.population[i] : null;
+        const row = {id, population: pop, light: true, stats: {mean: C.statistics({mean: values[0].mean[i]}, spec, pop).mean}};
+        row.extra = M.styleExtra(s, C, row, means);
+        return row;
+      });
+      return {key: nearKey(), tileset, list, rows: new Map(list.map(r => [r.id, r])), range: values[0].world};
+    }
+    const worldShown = () => s.level === 'municipal' && Boolean(s.world) && s.world.key === nearKey() && Boolean(wl);
+    // Close enough in that each country's own squares load (and its circles or pies show): the world's squares stop at level 6.
+    const worldDeep = () => api.zoom >= (symbolStyle() ? NEAR_ZOOM_MARKS : NEAR_ZOOM);
+    // The scale's colours as [r, g, b], 1024 steps (as map.js paintTiles), so the world's 50,000 units colour in a few ms.
+    let rampSteps = null;
+    function rampRGB(f) {
+      if (!rampSteps) { const rgb = window.SPOTGlobeMunicipal.rgbOf; rampSteps = []; for (let i = 0; i <= 1024; i++) rampSteps.push(rgb(ramp(i / 1024))); }
+      return rampSteps[Math.round(Math.max(0, Math.min(1, f)) * 1024)];
+    }
+    function unitRGB(row) {
+      if (!row) return M.MUNICIPAL_MISSING;
+      if (s.style === 'bivariate') return window.SPOTGlobeMunicipal.rgbOf(M.bivariateColour(row, s.extra)) || M.MUNICIPAL_MISSING;
+      if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
+      return finite(row.stats.mean) && s.scale ? rampRGB(s.scale.fraction(row.stats.mean)) : M.MUNICIPAL_MISSING;
+    }
+    // One colour per world unit; clear for the countries whose own squares are drawn (worldMask).
+    function worldPalette(ids) {
+      const p = new Uint32Array(ids.length + 1), w = s.world, pack = window.SPOTGlobeMunicipal.pack;
+      if (!w || w.tileset.ids.length !== ids.length) return p;
+      for (const [country, first, count] of w.tileset.countries) {
+        if (worldMask.has(country)) continue;
+        for (let u = first + 1; u <= first + count; u++) { const c = unitRGB(w.list[u - 1]); p[u] = pack(c[0], c[1], c[2], 255); }
+      }
+      return p;
+    }
+    // The country a world unit is in (the tile set lists each country's first position and count).
+    function worldCountry(unit) {
+      const list = s.world?.tileset?.countries || [];
+      let lo = 0, hi = list.length - 1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1, [id, first, count] = list[mid]; if (unit <= first) hi = mid - 1; else if (unit > first + count) lo = mid + 1; else return id; }
+      return null;
+    }
+    let worldPainted = '';
+    function showWorld() {
+      const on = worldShown();
+      if (on) { const key = s.revision + '|' + s.world.key; if (worldPainted !== key) { worldPainted = key; wl.recolour(); } }
+      wl?.show(on);
+      if (!on) worldPainted = '';
+    }
+    // Leaves the world's squares clear where a country's own are on the globe (once they have drawn, so nothing goes blank
+    // while they load), and fills them in again when that country's go.
+    function syncWorldMask() {
+      if (!wl || !worldShown()) return;
+      const own = [[s.country, muni], ...[...s.near].filter(([id]) => nearShown(id)).map(([id, n]) => [id, n.layer])], next = new Set();
+      for (const [id, c] of own) {
+        if (!id || !c) continue;
+        if (!c.drawn) { const st = c.stats(); if (st && st.shown > 0 && !st.loading) c.drawn = true; }
+        if (c.drawn) next.add(id);
+      }
+      const changed = [...next].filter(id => !worldMask.has(id)).concat([...worldMask].filter(id => !next.has(id)));
+      if (!changed.length) return;
+      worldMask = next;
+      const spans = s.world.tileset.countries.filter(([id]) => changed.includes(id));
+      wl.recolour(null, d => spans.some(([, first, count]) => { for (let u = first + 1; u <= first + count; u++) if (d.has[u]) return true; return false; }));
+    }
+    // A world unit's name and statistics come from its country's own values, fetched once (map.js fullTarget).
+    async function countryRows(country) {
+      if (country === s.country && s.municipalRows) return s.municipalRows;
+      const n = s.near.get(country);
+      if (n?.rows && n.key === nearKey()) return n.rows;
+      const spec = s.spec, metric = C.source(spec), payload = await municipalValues(country, metric.id);
+      return new Map(payload.rows.map(row => [row.id, {...row, stats: C.statistics(C.municipalStats(row.values[metric.id]), spec, row.population)}]));
+    }
+    async function fullTarget(target) {
+      const row = (await countryRows(target.country)).get(target.id);
+      // two measures: a country fetched only for its names has no Across measure yet, so the world's is kept
+      return row ? {...target, name: row.name, area: row.admin_names?.[0], row: row.extra ? row : {...row, extra: target.row.extra}, stats: row.stats, world: false} : null;
+    }
+
     // ---------- neighbouring countries at Municipalities (the Maps tab's rule) ----------
     // The countries around the chosen one show their municipalities too, on the
     // chosen country's scale (Ed, 5 Dec 2026): the nearest NEAR_MAX countries
     // with land facing you, once the view has held for a moment. s.near:
     // country -> {key, rows, marks, layer}; an entry whose key is not the
     // current output, unit and style is hidden until it is reloaded.
-    const NEAR_MAX = 6, noMunicipal = new Set();
+    const NEAR_MAX = 6, NEAR_ZOOM = 5, NEAR_ZOOM_MARKS = 2, noMunicipal = new Set();
     let nearLast = '', nearRun = 0;
     const nearKey = () => M.styleKey(s);
-    const nearShown = id => s.level === 'municipal' && Boolean(s.country) && id !== s.country && s.near.get(id)?.key === nearKey() && Boolean(s.near.get(id)?.rows);
+    const nearShown = id => s.level === 'municipal' && id !== s.country && s.near.get(id)?.key === nearKey() && Boolean(s.near.get(id)?.rows);
     function dropNear(id) { s.near.get(id)?.layer?.remove(); s.near.delete(id); }
-    function clearNear() { nearRun++; nearLast = ''; for (const id of [...s.near.keys()]) dropNear(id); s.nearCount = 0; }
+    function clearNear() { nearRun++; nearLast = ''; for (const id of [...s.near.keys()]) dropNear(id); s.nearCount = 0; syncWorldMask(); }
     // Repaints a neighbour's squares only when its values or the chosen country's scale change.
     function recolourNear() {
       for (const [id, n] of s.near) {
@@ -290,9 +400,11 @@
     }
     // Checked every second while at Municipalities; acts once the countries in
     // view are the same twice running, so a spin does not load what it passes.
+    // With no country chosen, the world's squares do until you are close in.
     function tickNear(now) {
-      if (s.level !== 'municipal' || !s.country || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(M.styleOutput(s), 'municipal')) { if (s.near.size && (s.level !== 'municipal' || !s.country)) clearNear(); return; }
-      const want = countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX);
+      if (s.level !== 'municipal' || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(M.styleOutput(s), 'municipal')) { if (s.near.size && s.level !== 'municipal') clearNear(); return; }
+      const deep = Boolean(s.country) || (worldShown() && worldDeep());
+      const want = deep ? countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX) : [];
       const key = want.join() + '|' + s.country + '|' + nearKey();
       if (key !== nearLast && !now) { nearLast = key; return; }
       nearLast = key;
@@ -307,7 +419,7 @@
         }
         if (n.key !== nearKey() && !n.loading) { n.loading = true; loadNear(id, s.spec, run).catch(() => {}).finally(() => { n.loading = false; }); }
       }
-      recolourNear();
+      recolourNear(); syncWorldMask();
     }
     setInterval(tickNear, 900);
 
@@ -335,7 +447,9 @@
       const sel = s.selected, selIds = sel?.kind === 'group' ? idsOf('group', sel.id) : sel?.kind === 'country' ? [sel.id] : null;
       api.outline('selected', selIds && !(s.level === 'municipal' && sel.kind === 'country') ? ringsFor('sel:' + sel.id + ':' + s.level, selIds) : null, {color: INK, width: 2.2, order: 2});
       api.outline('active', s.level === 'municipal' && s.country ? ringsFor(s.country, [s.country]) : null, {color: INK, width: 1.4, order: 1});
-      api.outline('borders', s.level === 'municipal' && s.country ? bordersFor([s.country, ...[...s.near.keys()].filter(nearShown)]) : null, {color: [0.15, 0.19, 0.24, 0.8], width: 1.3, order: 0});
+      // every country's while the world's municipalities show (map.js drawBorders)
+      const bordered = s.level !== 'municipal' ? [] : worldShown() ? [...entities.keys()] : s.country ? [s.country, ...[...s.near.keys()].filter(nearShown)] : [];
+      api.outline('borders', bordered.length ? bordersFor(bordered) : null, {color: [0.15, 0.19, 0.24, 0.8], width: 1.3, order: 0});
       api.outline('hover', hovered ? ringsFor('h:' + hovered.kind + ':' + hovered.id, idsOf(hovered.kind, hovered.id)) : null, {color: INK, width: 1.6, order: 3});
       const cmpIds = picks.filter(p => p.kind !== 'municipality').flatMap(p => p.kind === 'group' ? idsOf('group', p.id) : [p.id]);
       api.outline('compare', cmpIds.length ? ringsFor('cmp:' + cmpIds.join(), cmpIds) : null, {color: [1, 1, 1, 1], width: 2.6, order: 4});
@@ -689,10 +803,15 @@
       if (s.level === 'municipal') {
         let row = mark?.row || null, position = 0;
         let country = mark?.country || s.country;
-        if (!row && s.municipalRows) {
+        if (!row) {
           const th = api.pickTiles(cx, cy), hit = th?.hit;
-          if (hit?.country === s.country) { row = s.municipalRows.get(hit.id) || null; position = hit.unit; }
+          if (hit && hit.country === s.country && s.municipalRows) { row = s.municipalRows.get(hit.id) || null; position = hit.unit; }
           else if (hit && nearShown(hit.country)) { row = s.near.get(hit.country).rows.get(hit.id) || null; position = hit.unit; country = hit.country; }
+          // the world's squares know only each unit's mean: its name comes with its country's values (fullTarget)
+          else if (hit?.country === 'WLD' && worldShown()) {
+            const r = s.world.list[hit.unit - 1], c = worldCountry(hit.unit);
+            if (r && c) return {kind: 'municipality', id: r.id, name: '…', country: c, row: r, stats: r.stats, position: 0, world: true, x, y, location: ll ? [ll.lon, ll.lat] : null};
+          }
         }
         if (row) return {kind: 'municipality', id: row.id, name: row.name, area: row.admin_names?.[0], country, row, stats: row.stats, position, x, y, location: ll ? [ll.lon, ll.lat] : null};
       }
@@ -708,7 +827,7 @@
       if (s.level === 'municipal') return {kind: 'country', id, name: entity?.name || id, row: null, note: id === s.country ? 'Municipal areas are loading or unavailable here.' : 'No municipalities shown here yet.', x, y};
       return {kind: 'country', id, name: entity?.name || id, row, stats: row?.stats, x, y};
     }
-    let moveAt = 0, moveTimer = 0, lastMove = null;
+    let moveAt = 0, moveTimer = 0, lastMove = null, hoverWait = null;
     function hover(e) {
       if (e.pointerType === 'touch' || e.buttons || s.loading) return;
       lastMove = {x: e.clientX, y: e.clientY};
@@ -719,8 +838,13 @@
       setHover(target);
       cv.style.cursor = target.kind !== 'none' ? 'pointer' : '';
       if (s.pinned || atlas.classList.contains('is-comparing')) { if (!s.pinned) popup.hidden = true; return; }
-      if (target.kind === 'none') { hidePopup(); return; }
-      showPopup(target);
+      if (target.kind === 'none') { hoverWait = null; hidePopup(); return; }
+      if (!target.world) { hoverWait = null; showPopup(target); return; }
+      // a municipality in the world's squares: its value at once, its name a moment later
+      if (hoverWait === target.id) { placePopup(target.x, target.y); return; }
+      hoverWait = target.id; showPopup(target);
+      const at = [target.x, target.y];
+      fullTarget(target).then(full => { if (full && hoverWait === target.id && !s.pinned && !popup.hidden) showPopup({...full, x: at[0], y: at[1]}); }).catch(() => {});
     }
     cv.addEventListener('pointermove', hover);
     cv.addEventListener('pointerleave', () => { if (!s.pinned) hidePopup(); setHover(null); cv.style.cursor = ''; });
@@ -729,6 +853,10 @@
     function tap(ev) {
       if (s.loading) return true;
       const target = targetAt(ev.clientX, ev.clientY);
+      if (target.world) { fullTarget(target).then(full => { if (full) act(ev, full); }).catch(error => status(error.message, true)); return true; }
+      return act(ev, target);
+    }
+    function act(ev, target) {
       if (cmp?.click(ev, target)) return true;
       if (target.kind === 'none') { unpin(); return true; }
       if (target.kind === 'municipality') { if (target.country === s.country) selectMunicipality(target); else selectNeighbourMunicipality(target); return true; }
@@ -865,8 +993,9 @@
         return i ? [Object.assign(document.createElement('span'), {className: 'crumb-sep', textContent: '›'}), el] : [el];
       }));
     }
+    // Only where the world's municipalities could not be loaded (they show with no country chosen).
     function askForCountry() {
-      const el = $('map-prompt'), ask = s.level === 'municipal' && !s.country; if (!el) return;
+      const el = $('map-prompt'), ask = s.level === 'municipal' && !s.country && s.worldMissing; if (!el) return;
       const text = s.focus ? 'Click a country in ' + s.focus.name + ' to see its municipalities' : 'Click a country to see its municipalities';
       if (ask && el.textContent !== text) $('map-live').textContent = text + '.';
       el.hidden = !ask; el.textContent = ask ? text : '';
@@ -885,7 +1014,23 @@
         const metric = C.source(spec);
         if (s.level === 'municipal') {
           s.rows = []; s.byId = new Map(); s.memberOf = null;
-          if (!s.country) { s.municipal = null; s.municipalRows = null; s.marks = []; s.scale = null; clearNear(); status(''); }
+          if (!s.country) {
+            // No country chosen: every country's municipalities, on the world's key (or, where the world's squares are
+            // unavailable, the land stays pale and the globe asks for a country).
+            s.municipal = null; s.municipalRows = null; s.marks = []; s.scale = null; s.extra = {}; s.marksMax = 0; s.fitZoom = null;
+            const world = C.outputAvailable(M.styleOutput(s), 'municipal') && window.SPOTGlobeMunicipal ? await loadWorld(spec).catch(() => null) : null;
+            if (revision !== s.revision) return;
+            s.world = world; s.worldMissing = !world;
+            if (world) {
+              const means = world.list.map(r => r.stats.mean);
+              s.scale = M.worldScale(world.range, spec) || M.scaleFor(means, spec.kind);
+              s.extra = M.styleBounds(s, world.list);
+              // circles and pies are sized on the largest anywhere, as the colours keep one key
+              const range = spec.calculated ? world.range?.per_person : world.range?.metric;
+              s.marksMax = finite(range?.max) && range.max > 0 ? range.max : Math.max(0, ...means.filter(finite));
+            }
+            status('');
+          }
           else {
             const payload = await municipalValues(s.country, metric.id);
             if (revision !== s.revision) return;
@@ -895,6 +1040,8 @@
             s.municipal = payload; s.municipalRows = new Map(rows.map(r => [r.id, r]));
             s.scale = M.worldScale(payload.world, spec) || M.scaleFor(rows.map(r => r.stats.mean), spec.kind);
             s.fitZoom = viewFor([s.country])?.zoom || 3;
+            // the rest of the world fills in behind, on the same colours
+            if (s.world?.key !== nearKey()) loadWorld(spec).then(world => { if (revision !== s.revision || s.level !== 'municipal' || !world) return; s.world = world; showWorld(); outlines(); syncWorldMask(); }).catch(() => {});
             status(symbolStyle() && !s.marks.length ? 'Circle positions are unavailable for ' + (payload.country?.name || s.country) + '. Hover the globe to read values.' : '');
           }
         } else {
@@ -910,10 +1057,10 @@
           status('');
         }
         s.loading = false;
-        titles(); legend(); attribution(); repaint(); municipalLayer(); crumbs(); outlines(); updateButtons(); relayout();
+        titles(); legend(); attribution(); repaint(); municipalLayer(); showWorld(); crumbs(); outlines(); updateButtons(); askForCountry(); relayout();
         cmp?.refreshed();
         api.kick();
-        if (s.level === 'municipal' && s.country) tickNear(true);
+        if (s.level === 'municipal') tickNear(true);
       } catch (error) {
         if (revision !== s.revision) return;
         s.loading = false; status(error.message, true);

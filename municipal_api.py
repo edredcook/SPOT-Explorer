@@ -22,7 +22,7 @@ from municipal_data import MunicipalDataError, MunicipalStore
 def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
     from municipal_anchors import AnchorStore
     from municipal_geometry import GeoStore
-    from municipal_tiles import StaleTileVersion, TileStore
+    from municipal_tiles import WORLD, StaleTileVersion, TileStore
 
     base = Path(__file__).resolve().parent
     store = MunicipalStore(data_root)
@@ -88,7 +88,7 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
         return country, metric, statistic, area
 
     def compressed_json(payload):
-        response = jsonify(payload)
+        response = Response(payload, mimetype='application/json') if isinstance(payload, bytes) else jsonify(payload)
         response.vary.add('Accept-Encoding')
         if request.accept_encodings['gzip'] > 0 and len(response.get_data()) > 1024:
             response.set_data(gzip_body(response.get_data()))
@@ -266,7 +266,7 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
     def tile_country(country):
         if request.args:
             raise ValueError('Map tiles do not accept query parameters.')
-        if country not in countries:
+        if country not in countries and country != WORLD:
             raise ValueError('Select a recognised country or territory.')
         return country
 
@@ -277,12 +277,69 @@ def register_municipal(app, bundle, *, data_root=None, geometry_root=None):
             if key != 'country' or len(request.args.getlist(key)) != 1:
                 raise ValueError('Use the country selector once.')
         country = request.args.get('country')
-        if country not in countries:
+        # WLD: every country's municipalities in one tile set, for whole-world views.
+        if country != WORLD and country not in countries:
             raise ValueError('Select a recognised country or territory.')
-        response = compressed_json(tiles.tileset(country))
+        response = compressed_json(tiles.world_tileset() if country == WORLD else tiles.tileset(country))
         # Always recheck: it names the current tile version, which a deploy changes.
         response.headers['Cache-Control'] = 'no-cache'
-        return response
+        response.add_etag()
+        return response.make_conditional(request)
+
+    # ---------- the whole world at Municipalities ----------
+    # One metric's means for every municipality, in the world tile set's order
+    # (rounded to four significant figures: they only colour the map; popups
+    # and cards use the country's own values), and the populations for per
+    # person colours. Kept for a few metrics, as JSON bytes.
+    world_bodies = OrderedDict()
+    world_lock = threading.Lock()
+
+    def world_column(name, values_by_id):
+        tileset = tiles.world_tileset()
+        if not tileset.get('available'):
+            raise FileNotFoundError('Municipal geometry is unavailable.')
+        short = lambda v: None if v is None or not math.isfinite(v) else float(f'{v:.4g}')
+        return {'token': tileset['token'], 'count': len(tileset['ids']),
+                name: [short(values_by_id.get(native_id)) for native_id in tileset['ids']]}
+
+    def world_body(key, build):
+        with world_lock:
+            if key in world_bodies:
+                world_bodies.move_to_end(key)
+                return world_bodies[key]
+        payload = json.dumps(build(), separators=(',', ':'), allow_nan=False).encode()
+        with world_lock:
+            world_bodies[key] = payload
+            while len(world_bodies) > 8:
+                world_bodies.popitem(last=False)
+        return payload
+
+    def world_response(payload):
+        response = compressed_json(payload)
+        # The values follow the tile set's order, which a deploy may change.
+        response.headers['Cache-Control'] = 'no-cache'
+        response.add_etag()
+        return response.make_conditional(request)
+
+    @app.get('/api/municipal/world/values')
+    @handled
+    def municipal_world_values():
+        for key in request.args:
+            if key != 'metric' or len(request.args.getlist(key)) != 1:
+                raise ValueError('Use the metric selector once.')
+        metric = request.args.get('metric', 'plas_em')
+        if metric not in definitions:
+            raise ValueError('Select a recognised municipal output metric.')
+        return world_response(world_body(('values', metric), lambda: {
+            'metric': metric, 'statistic': 'Mean', 'world': world_range(metric),
+            **world_column('mean', store.world_means(metric))}))
+
+    @app.get('/api/municipal/world/population')
+    @handled
+    def municipal_world_population():
+        if request.args:
+            raise ValueError('World population does not accept query parameters.')
+        return world_response(world_body(('population',), lambda: world_column('population', store.world_population())))
 
     @app.get('/api/municipal/anchors')
     @handled
