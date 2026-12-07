@@ -373,6 +373,7 @@ function mount(o) {
   });
   // crisp coasts and borders: thin ribbons lying on the sphere (not painted into the texture), so they stay sharp at any size
   const inkU = {value: new T.Vector4(0.94, 0.98, 0.9, 0.46)};
+  let inkA = 0.46, inkK = 1; // the look's strength for the lines, and how much of it shows (api.inkFade)
   const olMat = new T.ShaderMaterial({uniforms: {uHW: {value: 0.0015}, uInk: inkU}, transparent: true, depthWrite: false,
     vertexShader: 'attribute vec3 aSide; uniform float uHW; varying float vF; void main(){ vec4 mv = modelViewMatrix * vec4(position + aSide * uHW, 1.0); vF = dot(normalize(normalMatrix * position), normalize(-mv.xyz)); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform vec4 uInk; varying float vF; void main(){ gl_FragColor = vec4(uInk.rgb, uInk.a * smoothstep(0.0, 0.22, vF)); }'});
@@ -495,7 +496,7 @@ function mount(o) {
     if (!painted) { paintWater(); TL.forEach(Ly => Ly.api.redraw()); } // lakes in the tile layers follow the look
     amb.intensity = L.ambient != null ? L.ambient : 0.5; sun.intensity = L.sun != null ? L.sun : 0.62;
     phongMat.shininess = L.shine != null ? L.shine : 22; specBase = L.shine === 0 ? 0x000000 : 0x41607e; earthShine();
-    const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkU.value.set(ink[0], ink[1], ink[2], ink[3]);
+    const ink = L.ink || [0.94, 0.98, 0.9, 0.46]; inkA = ink[3]; inkU.value.set(ink[0], ink[1], ink[2], inkA * inkK);
     const gc = L.glow || [0.32, 0.6, 1.0]; glowC.value.set(gc[0], gc[1], gc[2]); rimC.value.set(Math.min(1, gc[0] + 0.18), Math.min(1, gc[1] + 0.15), 1.0);
     need = 2; kick();
   }
@@ -788,7 +789,8 @@ function mount(o) {
   //       order (layers with a lower order draw first, under the others; default 0), blend ('multiply': unlit, darkens what is under it),
   //       load(z, x, y, signal) -> Promise<data | null (nothing to draw in this square)>,
   //       paint(data) -> {data: Uint8Array RGBA, width, height} | canvas, pick(data, fx, fy) -> hit | null (fx, fy: 0-1 across the square),
-  //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity}
+  //       covers(z, x, y) -> false where the square (and every square inside it) has nothing, so it is never asked for, visible, opacity,
+  //       unload(data): the square's data is let go (dropped, or it arrived for a square no longer wanted)}
   // returns {id, show(b), redraw(filter(data) -> bool), remove(), stats()}; pickTiles(x, y) -> {layer, hit, lon, lat} | null
   const TL = [], TREC = new Map(), TR = RR - 0.0001, TLIM = 512 * (coarse ? 1.5 : 1.15);
   const TCAP = coarse ? 48 : 80, TKEEP = coarse ? 64 : 110, TJOBS = 6;
@@ -893,13 +895,14 @@ function mount(o) {
   }
   function tileDrop(rec) {
     if (rec.ctl) rec.ctl.abort();
+    if (rec.data != null && rec.Ly.def.unload) rec.Ly.def.unload(rec.data);
     if (rec.mesh) { spin.remove(rec.mesh); rec.mesh.geometry.dispose(); if (rec.mesh.material.map) rec.mesh.material.map.dispose(); rec.mesh.material.dispose(); }
     TREC.delete(rec.key);
   }
   function tileLoad(Ly, rec) {
     const ctl = new AbortController(), seq = rec.seq = ++tSeq; rec.state = 'loading'; rec.ctl = ctl; tJobs++;
     Promise.resolve().then(() => Ly.def.load(rec.z, rec.x, rec.y, ctl.signal)).then(data => {
-      if (rec.seq !== seq || Ly.gone) return;
+      if (rec.seq !== seq || Ly.gone) { if (data != null && Ly.def.unload) Ly.def.unload(data); return; }
       if (data == null) { rec.state = 'empty'; return; }
       rec.data = data; rec.mesh = tileMesh(Ly, rec.z, rec.x, rec.y); tileImage(rec, lakeCut(rec, Ly.def.paint(data))); rec.state = 'ready';
     }).catch(e => { if (rec.seq !== seq) return; rec.state = ctl.signal.aborted || (e && e.name === 'AbortError') ? 'idle' : 'error'; rec.retry = performance.now() + 5000; })
@@ -907,22 +910,27 @@ function mount(o) {
   }
   // the squares a layer would like on screen now: walk down from the whole world, keeping squares in its bounds and in view,
   // and stop at the first level whose square is no more than about 512 device px across on screen
+  // A square only a corner of which faces you (zoomed far in, the part of the globe in view can be smaller than the square)
+  // cannot be measured from its points, so it counts as big as it could be: its angle across times the px per radian
+  // where the globe is nearest the camera (the most anywhere on it).
   function tileWant(Ly, hits, out) {
-    const b = Ly.box, m = 48, st = [[0, 0, 0]];
+    const b = Ly.box, m = 48, st = [[0, 0, 0]], pxRad = H / 2 / tanC / Math.max(1e-6, camera.position.z - 1) * dpr;
     while (st.length) {
       const [z, x, y] = st.pop(), n = 2 ** z, w = x / n * 360 - 180, e = (x + 1) / n * 360 - 180, la1 = tileLat(y, n), la0 = tileLat(y + 1, n);
       if (la0 > b[3] || la1 < b[1]) continue;
       if (!(e > b[0] && w < b[2]) && !(e > b[0] - 360 && w < b[2] - 360)) continue;
       if (Ly.def.covers && !Ly.def.covers(z, x, y)) continue;
-      let seen = false, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      let seen = false, front = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
         const p = projLL(w + (e - w) * i / 2, tileLat(y + j / 2, n)); if (!p) continue;
+        front++;
         if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
         if (p.x > -m && p.x < W + m && p.y > -m && p.y < H + m) seen = true;
       }
       if (!seen) { const my0 = mercY(la0), my1 = mercY(la1); seen = hits.some(h => h.lon >= w && h.lon <= e && h.my >= my0 && h.my <= my1); }
       if (!seen) continue;
-      const size = x1 > x0 ? Math.max(x1 - x0, y1 - y0) * dpr : 0;
+      let size = x1 > x0 ? Math.max(x1 - x0, y1 - y0) * dpr : 0;
+      if (front < 2) { const eq = la0 * la1 <= 0 ? 0 : Math.min(Math.abs(la0), Math.abs(la1)); size = Math.max(size, Math.max(la1 - la0, (e - w) * Math.cos(eq * D2R)) * D2R * pxRad); }
       if (z >= Ly.maxLevel || (z >= 3 && size <= TLIM)) out.push({Ly, z, x, y, d: x1 > x0 ? Math.hypot((x0 + x1) / 2 - W / 2, (y0 + y1) / 2 - H / 2) : 1e6});
       else for (let k = 0; k < 4; k++) st.push([z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)]);
     }
@@ -1339,6 +1347,9 @@ function mount(o) {
     // repaint the land (fill(id) -> css colour, or null for the usual greens)
     repaint(fill) { curFill = fill; paintWater(); need = 2; kick(); },
     setLook,
+    // how much of the coast and border lines shows (0-1; 1 is the look's own strength): the municipal pages fade them out close in,
+    // where the municipal areas draw their own coasts and borders
+    inkFade(k) { k = Math.max(0, Math.min(1, k)); if (k === inkK) return; inkK = k; inkU.value.w = inkA * k; need = 2; kick(); },
     markerTexture, addMarkers, highlight, pickMarker, project,
     addTiles, pickTiles, outline, getView, setView,
     // Saved clips (clip.js): begin({dpr}) stops the page's loop (and draws sharper, for a big clip); shoot({q, zoom, t, dt}) draws one

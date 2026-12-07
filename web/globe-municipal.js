@@ -10,7 +10,8 @@
 // SPOTGlobeMunicipal.layer(api, {country, colour(id) -> css colour | [r, g, b] | null (no data: grey),
 //   palette(ids) -> Uint32Array (in place of colour: one packed colour per unit, from 1; alpha 0 leaves a unit out),
 //   mode: 'fill' (shaded, white borders) | 'borders' (white borders only), borderAlpha (borders mode, 0-1),
-//   minZoom (globe zoom where the areas fade in), maxLevel, order (addTiles' order), visible, onError(error)})
+//   minZoom (globe zoom where the areas fade in), maxLevel, order (addTiles' order), visible, onError(error),
+//   nations (true: dark national borders where the units meet another country's: SPOTMunicipalTiles.nations)})
 // returns {country, ready: Promise<controller | null when the country has no areas>, tileset, idOf(unit),
 //   select(id | null), recolour(colour, filter(data) -> bool), setMode(mode), show(b), remove(), stats()}.
 // pick hits (from api.pickTiles or on.tile) are {id, unit, country}; a unit left out by the palette is not picked.
@@ -75,6 +76,20 @@
     return any ? out : null;
   }
 
+  // National borders, drawn by the municipal squares themselves so they lie exactly on the units' edges (SPOTMunicipalTiles
+  // nations: the countries' outlines are another map's, and drift off them close in). The same ink as the Maps tab's.
+  const INK = [38, 48, 61], INK_A = 0.8;
+  // every country's squares on the globe now (with nations on), by place: 'z/x/y' -> Set of their data
+  const SQ = new Map();
+  function sqAdd(d) {
+    let set = SQ.get(d.key); if (!set) SQ.set(d.key, set = new Set());
+    set.add(d); set.forEach(e => { if (e !== d) e.C.renation(e); });
+  }
+  function sqDrop(d) {
+    const set = SQ.get(d.key); if (!set || !set.delete(d)) return;
+    if (!set.size) SQ.delete(d.key); else set.forEach(e => e.C.renation(e));
+  }
+
   // squares' units and borders are worked out one per frame, across every layer, so a burst of arriving squares never stalls
   // the globe's turning (the PNG itself is inflated by the browser, off the main thread)
   const nextFrame = typeof requestAnimationFrame === 'function' ? f => requestAnimationFrame(() => f()) : f => setTimeout(f, 0);
@@ -90,7 +105,7 @@
 
   function layer(api, o) {
     const MT = o.tiles || window.SPOTMunicipalTiles, base = o.base || '';
-    let ts = null, L = null, pal = null, mode = o.mode || 'fill', sel = 0, colour = o.colour || null, gone = false, staleOnce = false;
+    let ts = null, L = null, pal = null, mode = o.mode || 'fill', sel = 0, colour = o.colour || null, gone = false, staleOnce = false, cof = null;
     const ba = o.borderAlpha != null ? o.borderAlpha : 0.75;
     const C = {country: o.country, tileset: null};
     const ix = new Map();
@@ -117,8 +132,17 @@
         const index = MT.decodeIndex(u.data, ts.ids.length), has = new Uint8Array(ts.ids.length + 1);
         for (let i = 0; i < N; i++) has[index[i]] = 1;
         has[0] = 0;
-        return {index, border: edges(index, ts.ids.length), has};
+        const d = {index, border: edges(index, ts.ids.length), has};
+        // the world's national borders need only its own square, so are found here, a square a frame; a country's wait for its neighbours'
+        if (o.nations) { d.key = z + '/' + x + '/' + y; d.C = C; if (cof) d.nat = MT.nations(index, cof, null); else sqAdd(d); }
+        return d;
       });
+    }
+    // the square's national borders, worked out when first painted and again when another country's square of the place comes or goes
+    function natOf(d) {
+      if (!o.nations) return null;
+      if (d.nat === undefined) d.nat = MT.nations(d.index, cof, cof ? null : [...(SQ.get(d.key) || [])].filter(e => e.C !== C).map(e => e.index));
+      return d.nat;
     }
     // the selected unit, as on the flat map: an orange edge (3 texels) with a white halo outside it (2 texels), and a light orange tint
     const NB2 = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -140,17 +164,20 @@
       }
     }
     function paint(d) {
-      const out = new Uint8Array(N * 4), px = new Uint32Array(out.buffer), idx = d.index, bd = d.border;
+      const out = new Uint8Array(N * 4), px = new Uint32Array(out.buffer), idx = d.index, bd = d.border, nt = natOf(d);
       if (mode === 'borders') {
         // white lines only (clear pixels are white too, so the edges do not darken when the texture is smoothed)
         px.fill(pack(255, 255, 255, 0));
         if (bd) for (let i = 0; i < N; i++) if (idx[i] && bd[i]) px[i] = pack(255, 255, 255, bd[i] * ba | 0);
+        if (nt) for (let i = 0; i < N; i++) if (nt[i] && (!cof || !pal || pal[idx[i]] >>> 24)) px[i] = pack(INK[0], INK[1], INK[2], INK_A * nt[i] / 2 * 255 | 0);
       }
       else {
+        const ink = pack(INK[0], INK[1], INK[2], INK_A * 255 | 0);
         for (let i = 0; i < N; i++) {
-          const u = idx[i]; if (!u) continue;
+          const u = idx[i]; if (!u) { if (nt && nt[i] === 2) px[i] = ink; continue; } // the gap between two countries' shapes
           const c = pal[u], a = bd ? bd[i] : 0;
           if (!(c >>> 24)) continue; // left out (another layer draws it)
+          if (nt && nt[i]) { const k = INK_A * nt[i] / 2; px[i] = pack((c & 255) * (1 - k) + INK[0] * k | 0, ((c >>> 8) & 255) * (1 - k) + INK[1] * k | 0, ((c >>> 16) & 255) * (1 - k) + INK[2] * k | 0, 255); continue; }
           if (!a) { px[i] = c; continue; }
           const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
           px[i] = pack(r + ((255 - r) * a + 127) / 255 | 0, g + ((255 - g) * a + 127) / 255 | 0, b + ((255 - b) * a + 127) / 255 | 0, 255);
@@ -171,7 +198,10 @@
     }
     function add() {
       pal = palette();
-      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), order: o.order || 0, visible: o.visible !== false, opacity: o.opacity != null ? o.opacity : 1, covers: coverOf(ts), load, paint, pick});
+      // the world's squares hold every country: each unit's country, from the tile set's list of [country, first, count]
+      cof = o.nations ? MT.countriesOf(ts) : null;
+      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), order: o.order || 0, visible: o.visible !== false, opacity: o.opacity != null ? o.opacity : 1, covers: coverOf(ts), load, paint, pick,
+        unload: d => { if (d.key && !cof) sqDrop(d); }});
     }
     async function tileset() {
       const r = await fetch(`${base}/api/municipal/tileset?country=${encodeURIComponent(C.country)}`, {cache: 'no-cache'});
@@ -200,6 +230,8 @@
     // new colours; filter(data) limits the repainting to the squares it picks (data.has[unit] is 1 where a unit is in the square)
     C.recolour = (fn, filter) => { colour = fn || colour; if (!L) return; pal = palette(); if (mode === 'fill') L.redraw(filter); };
     C.setMode = m => { if (m === mode) return; mode = m; if (L) L.redraw(); };
+    // another country's square of the same place came or went: this square's national borders are worked out again
+    C.renation = d => { d.nat = undefined; if (L) L.redraw(x => x === d); };
     C.show = b => { o.visible = !!b; if (L) L.show(b); };
     // how strongly the areas show (0-1): the Colour strength slider over the satellite and night looks, as the Maps tab's
     C.opacity = a => { if (o.opacity === a) return; o.opacity = a; if (L) L.opacity(a); };

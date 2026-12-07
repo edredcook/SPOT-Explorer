@@ -1340,12 +1340,21 @@
 
     // At Municipalities, the national borders of the countries whose
     // municipalities show, over the areas, so each country's edge is clear.
+    // The municipal squares draw national borders too, on the units' own edges
+    // (municipal_tiles.js nations); from LINES_DEEP in, where these outlines
+    // drift off the areas (Ed, 7 Dec 2026), the borders the squares draw are
+    // left out here: between two countries with their own squares, or two in
+    // the world's squares while they show.
+    const LINES_DEEP = 7;
     function drawBorders() {
       if (!borderLayer || !rendered) return;
-      const shown = new Set(s.level !== 'municipal' ? [] : worldDrawn() ? s.world.tileset.countries.map(c => c[0]) : s.country ? [...(s.tileset?.available ? [s.country] : []), ...nearList().map(([id]) => id)] : []);
+      const own = [...(s.country && s.tileset?.available ? [s.country] : []), ...nearList().map(([id]) => id)];
+      const shown = new Set(s.level !== 'municipal' ? [] : worldDrawn() ? s.world.tileset.countries.map(c => c[0]) : s.country ? own : []);
       if (shown.size && !borderLines && geometry) borderLines = landBorders(geometry.features);
-      const lines = shown.size && borderLines ? borderLines.filter(b => b.ids.some(id => shown.has(id))).map(b => b.line) : [];
-      const drawn = [...shown].sort().join() + '|' + rendered.scale + '|' + rendered.tx + '|' + rendered.ty;
+      const deep = shown.size > 0 && viewZoom() >= LINES_DEEP, mine = new Set(deep ? own : []), world = deep && worldDrawn() ? shown : null;
+      const drawnBySquares = ids => ids.every(id => mine.has(id)) || (world && ids.every(id => world.has(id)));
+      const lines = shown.size && borderLines ? borderLines.filter(b => b.ids.some(id => shown.has(id)) && !drawnBySquares(b.ids)).map(b => b.line) : [];
+      const drawn = [...shown].sort().join() + '|' + (deep ? [...mine].sort().join() + (world ? '+' : '') : '') + '|' + rendered.scale + '|' + rendered.tx + '|' + rendered.ty;
       if (drawn === bordersDrawn) return;
       bordersDrawn = drawn;
       borderLayer.selectAll('path').data(lines.length ? [lines] : []).join('path').attr('class', 'map-border-national')

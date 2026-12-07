@@ -246,7 +246,7 @@
       if (muni && muni.country !== want) { muni.remove(); muni = null; }
       if (!want || !window.SPOTGlobeMunicipal) return;
       if (!muni) {
-        muni = window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour, minZoom: 0, visible: true, opacity: muniStrength(), onError: () => status('Some municipal areas could not be loaded. They will retry.', true)});
+        muni = window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour, minZoom: 0, visible: true, opacity: muniStrength(), nations: true, onError: () => status('Some municipal areas could not be loaded. They will retry.', true)});
         muni.ready.then(c => { if (c !== muni) return; if (s.selected?.kind === 'municipality') muni.select(s.selected.id); else if (!c) status('Municipal map shapes are unavailable for ' + (entities.get(want)?.name || want) + '. Use Search to look up a municipality’s values.'); });
       } else muni.recolour(muniColour);
       recolourNear();
@@ -267,7 +267,7 @@
     }
     let wl = null, worldMask = new Set();
     function worldLayer() {
-      if (!wl && window.SPOTGlobeMunicipal) wl = window.SPOTGlobeMunicipal.layer(api, {country: 'WLD', order: -1, minZoom: 0, visible: false, palette: worldPalette, opacity: muniStrength()});
+      if (!wl && window.SPOTGlobeMunicipal) wl = window.SPOTGlobeMunicipal.layer(api, {country: 'WLD', order: -1, minZoom: 0, visible: false, palette: worldPalette, opacity: muniStrength(), nations: true});
       return wl;
     }
     async function loadWorld(spec) {
@@ -368,7 +368,8 @@
     // with land facing you, once the view has held for a moment. s.near:
     // country -> {key, rows, marks, layer}; an entry whose key is not the
     // current output, unit and style is hidden until it is reloaded.
-    const NEAR_MAX = 6, NEAR_ZOOM = 5, NEAR_ZOOM_MARKS = 2, noMunicipal = new Set();
+    // noMunicipal: countries with no municipal shapes; nearRetry: when a country whose shapes failed to load is tried again
+    const NEAR_MAX = 6, NEAR_ZOOM = 5, NEAR_ZOOM_MARKS = 2, NEAR_RETRY = 15000, noMunicipal = new Set(), nearRetry = new Map();
     let nearLast = '', nearRun = 0;
     const nearKey = () => M.styleKey(s);
     const nearShown = id => s.level === 'municipal' && id !== s.country && s.near.get(id)?.key === nearKey() && Boolean(s.near.get(id)?.rows);
@@ -394,11 +395,12 @@
       n.key = nearKey(); n.rows = new Map(rows.map(r => [r.id, r])); n.marks = marks;
       recolourNear(); api.kick();
     }
-    // The countries under a 7 x 7 grid over the globe's canvas, nearest the middle first.
+    // The countries under an 8 x 8 grid over the globe's canvas, out to its edges (so a country showing only along one side
+    // counts too), nearest the middle first.
     function countriesFacing() {
       const rc = cv.getBoundingClientRect(), found = new Map();
-      for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
-        const x = rc.left + rc.width * (i + .5) / 7, y = rc.top + rc.height * (j + .5) / 7, ll = api.lonLatAt(x, y); if (!ll) continue;
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+        const x = rc.left + 3 + (rc.width - 6) * i / 7, y = rc.top + 3 + (rc.height - 6) * j / 7, ll = api.lonLatAt(x, y); if (!ll) continue;
         const id = countryAt(ll.lon, ll.lat, api.countryAt?.(x, y)?.id); if (!id) continue;
         const d = Math.hypot(x - rc.left - rc.width / 2, y - rc.top - rc.height / 2);
         if (!found.has(id) || d < found.get(id)) found.set(id, d);
@@ -411,7 +413,7 @@
     function tickNear(now) {
       if (s.level !== 'municipal' || s.loading || !s.spec || !window.SPOTGlobeMunicipal || document.hidden || !C.outputAvailable(M.styleOutput(s), 'municipal')) { if (s.near.size && s.level !== 'municipal') clearNear(); return; }
       const deep = Boolean(s.country) || (worldShown() && worldDeep());
-      const want = deep ? countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id)).slice(0, NEAR_MAX) : [];
+      const want = deep ? countriesFacing().filter(id => id !== s.country && entities.has(id) && !noMunicipal.has(id) && !(nearRetry.get(id) > Date.now())).slice(0, NEAR_MAX) : [];
       const key = want.join() + '|' + s.country + '|' + nearKey();
       if (key !== nearLast && !now) { nearLast = key; return; }
       nearLast = key;
@@ -420,9 +422,11 @@
       for (const id of want) {
         let n = s.near.get(id);
         if (!n) {
-          const layer = window.SPOTGlobeMunicipal.layer(api, {country: id, colour: () => null, minZoom: 0, visible: false, opacity: muniStrength()});
+          let failed = false;
+          const layer = window.SPOTGlobeMunicipal.layer(api, {country: id, colour: () => null, minZoom: 0, visible: false, opacity: muniStrength(), nations: true, onError: () => { failed = true; }});
           n = {key: null, rows: null, marks: [], layer, visible: false, painted: ''}; s.near.set(id, n);
-          layer.ready.then(c => { if (!c && s.near.get(id)?.layer === layer) { noMunicipal.add(id); dropNear(id); } });
+          // a country with no shapes is left out from then on; one whose shapes failed to load (a deploy, a dropped connection) is tried again
+          layer.ready.then(c => { if (c || s.near.get(id)?.layer !== layer) return; if (failed) nearRetry.set(id, Date.now() + NEAR_RETRY); else noMunicipal.add(id); dropNear(id); });
         }
         if (n.key !== nearKey() && !n.loading) { n.loading = true; loadNear(id, s.spec, run).catch(() => {}).finally(() => { n.loading = false; }); }
       }
@@ -438,25 +442,46 @@
     }
     // At Municipalities, the national land borders of the countries whose
     // municipalities show, over the areas (the Maps tab's rule, map.js drawBorders).
-    function bordersFor(ids) {
+    // The areas draw national borders themselves too, on their own edges
+    // (globe-municipal nations); close in (linesDeep), where this outline
+    // would drift off them, it leaves out the borders they draw: own, the
+    // countries with their own squares; world, every country in the world's
+    // squares while they show. Further out it is the clearer line.
+    function bordersFor(ids, own, world) {
       if (!fineFeatures) return null;
       landBorders ||= M.landBorders(fineFeatures);
-      const key = [...new Set(ids)].sort().join();
+      const key = [...new Set(ids)].sort().join() + '|' + [...own].sort().join() + '|' + (world ? 1 : 0);
       if (!borderSets.has(key)) {
         if (borderSets.size > 20) borderSets.delete(borderSets.keys().next().value);
-        const on = new Set(ids);
-        borderSets.set(key, landBorders.filter(b => b.ids.some(id => on.has(id))).map(b => b.line));
+        const on = new Set(ids), drawn = ([a, b]) => (own.has(a) && own.has(b)) || (world && world.has(a) && world.has(b));
+        borderSets.set(key, landBorders.filter(b => b.ids.some(id => on.has(id)) && !drawn(b.ids)).map(b => b.line));
       }
       const lines = borderSets.get(key);
       return lines.length ? lines : null;
     }
+    // The globe's own coasts and borders are another map's, and drift off the
+    // municipal areas close in (Ed, 7 Dec 2026): while the areas show they fade
+    // out from zoom LINES_FADE[0] to [1], beyond which the areas' own edges, unit
+    // borders and national borders are the only lines (the chosen country's
+    // outline goes too).
+    const LINES_FADE = [4, 8];
+    let linesDeep = false, worldIds = null;
+    const areasShown = () => s.level === 'municipal' && (worldShown() || Boolean(s.country && muni?.tileset));
+    function inkLines() {
+      const on = areasShown();
+      api.inkFade?.(on ? (LINES_FADE[1] - api.zoom) / (LINES_FADE[1] - LINES_FADE[0]) : 1);
+      return on && api.zoom >= LINES_FADE[1];
+    }
     function outlines() {
+      linesDeep = inkLines();
       const sel = s.selected, selIds = sel?.kind === 'group' ? idsOf('group', sel.id) : sel?.kind === 'country' ? [sel.id] : null;
       api.outline('selected', selIds && !(s.level === 'municipal' && sel.kind === 'country') ? ringsFor('sel:' + sel.id + ':' + s.level, selIds) : null, {color: INK, width: 2.2, order: 2});
-      api.outline('active', s.level === 'municipal' && s.country ? ringsFor(s.country, [s.country]) : null, {color: INK, width: 1.4, order: 1});
+      api.outline('active', s.level === 'municipal' && s.country && !linesDeep ? ringsFor(s.country, [s.country]) : null, {color: INK, width: 1.4, order: 1});
       // every country's while the world's municipalities show (map.js drawBorders)
-      const bordered = s.level !== 'municipal' ? [] : worldShown() ? [...entities.keys()] : s.country ? [s.country, ...[...s.near.keys()].filter(nearShown)] : [];
-      api.outline('borders', bordered.length ? bordersFor(bordered) : null, {color: [0.15, 0.19, 0.24, 0.8], width: 1.3, order: 0});
+      const own = s.level !== 'municipal' ? [] : [...(s.country && muni?.tileset ? [s.country] : []), ...[...s.near.keys()].filter(id => nearShown(id) && s.near.get(id).layer?.tileset)];
+      const bordered = s.level !== 'municipal' ? [] : worldShown() ? [...entities.keys()] : s.country ? [s.country, ...own] : [];
+      if (worldShown() && worldIds?.src !== s.world.tileset) worldIds = Object.assign(new Set(s.world.tileset.countries.map(c => c[0])), {src: s.world.tileset});
+      api.outline('borders', bordered.length ? bordersFor(bordered, new Set(linesDeep ? own : []), linesDeep && worldShown() ? worldIds : null) : null, {color: [0.15, 0.19, 0.24, 0.8], width: 1.3, order: 0});
       api.outline('hover', hovered ? ringsFor('h:' + hovered.kind + ':' + hovered.id, idsOf(hovered.kind, hovered.id)) : null, {color: INK, width: 1.6, order: 3});
       const cmpIds = picks.filter(p => p.kind !== 'municipality').flatMap(p => p.kind === 'group' ? idsOf('group', p.id) : [p.id]);
       api.outline('compare', cmpIds.length ? ringsFor('cmp:' + cmpIds.join(), cmpIds) : null, {color: [1, 1, 1, 1], width: 2.6, order: 4});
@@ -1279,7 +1304,7 @@
     if (typeof window !== 'undefined' && window.SPOTGlobeExplore) window.SPOTGlobeExplore.active = saving;
     return {
       tap, frame, place, unpin, setWater,
-      zoomed() { updateButtons(); },
+      zoomed() { updateButtons(); if (inkLines() !== linesDeep) outlines(); },
       looked() { fadeMunicipal(); api.kick(); },
       get state() { return s; },
       get pinned() { return !!s.pinned; },
