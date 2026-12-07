@@ -956,6 +956,8 @@ class HomeTests(unittest.TestCase):
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         self.assertIn('looked() { fadeMunicipal(); api.kick(); },', explore)
         self.assertIn('opacity: muniStrength()', explore)
+        self.assertIn('wl?.opacity?.(a);', explore)
+        self.assertIn("palette: worldPalette, opacity: muniStrength()", explore)
         municipal = (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8')
         self.assertIn('C.opacity = a => {', municipal)
         self.assertIn('opacity: o.opacity != null ? o.opacity : 1', municipal)

@@ -8,11 +8,13 @@
 // Needs municipal_tiles.js (SPOTMunicipalTiles) and globe-core.js.
 //
 // SPOTGlobeMunicipal.layer(api, {country, colour(id) -> css colour | [r, g, b] | null (no data: grey),
+//   palette(ids) -> Uint32Array (in place of colour: one packed colour per unit, from 1; alpha 0 leaves a unit out),
 //   mode: 'fill' (shaded, white borders) | 'borders' (white borders only), borderAlpha (borders mode, 0-1),
-//   minZoom (globe zoom where the areas fade in), maxLevel, visible, onError(error)})
+//   minZoom (globe zoom where the areas fade in), maxLevel, order (addTiles' order), visible, onError(error)})
 // returns {country, ready: Promise<controller | null when the country has no areas>, tileset, idOf(unit),
-//   select(id | null), recolour(colour), setMode(mode), show(b), remove(), stats()}.
-// pick hits (from api.pickTiles or on.tile) are {id, unit, country}.
+//   select(id | null), recolour(colour, filter(data) -> bool), setMode(mode), show(b), remove(), stats()}.
+// pick hits (from api.pickTiles or on.tile) are {id, unit, country}; a unit left out by the palette is not picked.
+// country 'WLD' is every country's municipalities in one set of squares (municipal_tiles.py WORLD).
 (function () {
   const TILE = 512, N = TILE * TILE, MISSING = [205, 206, 205], SEL = [233, 137, 54], SEL_TINT = 0.35;
   // unit borders, as the Maps tab draws them: 70% white, 0.75 CSS px (here two texels at 3/4 strength), fading to a quarter for
@@ -94,6 +96,7 @@
     const ix = new Map();
 
     function palette() {
+      if (o.palette) return o.palette(ts.ids);
       const p = new Uint32Array(ts.ids.length + 1);
       ts.ids.forEach((id, i) => { const c = (colour && rgbOf(colour(id, i + 1))) || MISSING; p[i + 1] = pack(c[0], c[1], c[2], 255); });
       return p;
@@ -147,6 +150,7 @@
         for (let i = 0; i < N; i++) {
           const u = idx[i]; if (!u) continue;
           const c = pal[u], a = bd ? bd[i] : 0;
+          if (!(c >>> 24)) continue; // left out (another layer draws it)
           if (!a) { px[i] = c; continue; }
           const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
           px[i] = pack(r + ((255 - r) * a + 127) / 255 | 0, g + ((255 - g) * a + 127) / 255 | 0, b + ((255 - b) * a + 127) / 255 | 0, 255);
@@ -163,11 +167,11 @@
     }
     function pick(d, fx, fy) {
       const x = Math.min(TILE - 1, Math.max(0, Math.floor(fx * TILE))), y = Math.min(TILE - 1, Math.max(0, Math.floor(fy * TILE))), u = d.index[y * TILE + x];
-      return u ? {id: ts.ids[u - 1], unit: u, country: C.country} : null;
+      return u && (mode !== 'fill' || !pal || pal[u] >>> 24) ? {id: ts.ids[u - 1], unit: u, country: C.country} : null;
     }
     function add() {
       pal = palette();
-      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), visible: o.visible !== false, opacity: o.opacity != null ? o.opacity : 1, covers: coverOf(ts), load, paint, pick});
+      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), order: o.order || 0, visible: o.visible !== false, opacity: o.opacity != null ? o.opacity : 1, covers: coverOf(ts), load, paint, pick});
     }
     async function tileset() {
       const r = await fetch(`${base}/api/municipal/tileset?country=${encodeURIComponent(C.country)}`, {cache: 'no-cache'});
@@ -193,7 +197,8 @@
       const u = (id && ix.get(id)) || 0, old = sel; if (u === old) return; sel = u;
       if (L) L.redraw(d => !!((old && d.has[old]) || (u && d.has[u])));
     };
-    C.recolour = fn => { colour = fn || colour; if (!L) return; pal = palette(); if (mode === 'fill') L.redraw(); };
+    // new colours; filter(data) limits the repainting to the squares it picks (data.has[unit] is 1 where a unit is in the square)
+    C.recolour = (fn, filter) => { colour = fn || colour; if (!L) return; pal = palette(); if (mode === 'fill') L.redraw(filter); };
     C.setMode = m => { if (m === mode) return; mode = m; if (L) L.redraw(); };
     C.show = b => { o.visible = !!b; if (L) L.show(b); };
     // how strongly the areas show (0-1): the Colour strength slider over the satellite and night looks, as the Maps tab's
@@ -261,7 +266,7 @@
     };
   }
 
-  const api = {layer, auto, rows, rgbOf, coverOf, edges};
+  const api = {layer, auto, rows, rgbOf, coverOf, edges, pack};
   if (typeof window !== 'undefined') window.SPOTGlobeMunicipal = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

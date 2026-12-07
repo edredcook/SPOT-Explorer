@@ -274,6 +274,59 @@ class MunicipalStore:
                     'area': area, 'statistic': statistic, 'metrics': [metric for metric in index['metrics'] if metric['id'] in selected],
                     'unit_count': len(rows), 'total_units': entry['units'], 'rows': rows}
 
+    def _world_rows(self):
+        """Every country's unit IDs and populations, in partition order: {country: (ids, populations)}.
+
+        Kept after the first call (about 50,000 short rows), so a world map's
+        values need only each country's one metric blob.
+        """
+        if getattr(self, '_world', None) is None:
+            world = {}
+            for entry in self._index()['countries']:
+                if self._indexed():
+                    rows = self._decode_index_blob(self._index_query(
+                        'SELECT payload, sha256, json_bytes FROM countries WHERE country_id=?', (entry['id'],)))
+                else:
+                    rows = self._load(entry['id'])[0]['rows']
+                world[entry['id']] = ([row['id'] for row in rows], [row['population'] for row in rows])
+            self._world = world
+        return self._world
+
+    def world_population(self):
+        """{unit ID: modelled population} for every municipality."""
+        with self._lock:
+            return {native_id: population for ids, populations in self._world_rows().values()
+                    for native_id, population in zip(ids, populations)}
+
+    def world_means(self, metric):
+        """{unit ID: released mean} of one metric for every municipality, for whole-world maps."""
+        with self._lock:
+            index = self._index()
+            if metric not in index['metric_ids']:
+                raise KeyError('Select a recognised municipal output metric.')
+            world, out = self._world_rows(), {}
+            if self._indexed():
+                try:
+                    with closing(sqlite3.connect(self.index_path.resolve().as_uri() + '?mode=ro', uri=True)) as connection:
+                        connection.execute('PRAGMA query_only=ON')
+                        records = connection.execute('SELECT country_id, payload, sha256, json_bytes FROM metric_values WHERE metric_id=?', (metric,)).fetchall()
+                except sqlite3.Error as exc:
+                    raise MunicipalDataError('Municipal metric index is unreadable.') from exc
+                if len(records) != len(world):
+                    raise MunicipalDataError('Municipal metric index is incomplete.')
+                for country_id, *record in records:
+                    values = self._decode_index_blob(record)
+                    ids = world.get(country_id, ([], []))[0]
+                    if len(values) != len(ids):
+                        raise MunicipalDataError('Municipal metric index summary dimensions failed.')
+                    out.update(zip(ids, (value[0] for value in values)))
+            else:
+                position = index['metric_ids'].index(metric)
+                for country_id in world:
+                    data, _ = self._load(country_id)
+                    out.update((row['id'], row['values'][position][0]) for row in data['rows'])
+            return out
+
     def names(self, country_id):
         """Native IDs, names and first-level areas, without the cached country.
 
