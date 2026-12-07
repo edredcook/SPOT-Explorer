@@ -201,11 +201,10 @@
     // A place's colour, or null where it has no value (the Maps tab's colourOf).
     function colourOf(row) {
       if (!row) return null;
+      // Colour shows None: the place's group's colour (map.js noneColour); CLAY where it has no group.
+      if (M.noneDrawn(s)) return M.noneColour(s, C, entities, d3, {row, country: row.id}) || CLAY;
       if (s.style === 'bivariate') return M.bivariateColour(row, s.extra);
       if (symbolStyle()) return null;
-      // Income groups in their own colours (map.js incomeColour).
-      const income = M.incomeColour(s, C, row);
-      if (income && finite(row.stats?.mean)) return income;
       return M.valueColour(row.stats?.mean, s.scale, ramp);
     }
     function rowFor(id) {
@@ -218,7 +217,8 @@
     function landFill(id) {
       if (!id || id[0] === '_' || !entities.has(id)) return null;
       if (s.level === 'municipal') return symbolStyle() ? null : CLAY;
-      if (symbolStyle()) return null;
+      // World with None colours nothing: the globe keeps its own look, the one plain view (Ed, 7 Dec 2026).
+      if (symbolStyle() || M.noneWorld(s)) return null;
       if (s.level === 'national' && s.focus && !s.focus.members.includes(id)) return CLAY;
       return colourOf(rowFor(id)) || missingFill();
     }
@@ -230,9 +230,11 @@
     }
 
     // ---------- municipal areas (globe-municipal.js), for the chosen country at Municipalities ----------
-    function muniColour(id) { return unitColour(s.municipalRows?.get(id)); }
-    function unitColour(row) {
+    function muniColour(id) { return unitColour(s.municipalRows?.get(id), s.country); }
+    function unitColour(row, country) {
       if (!row) return null;
+      // None: a shade of the country's group colour (map.js noneUnit).
+      if (M.noneDrawn(s)) return M.noneUnit(s, C, entities, d3, country, row.id);
       if (s.style === 'bivariate') return M.bivariateColour(row, s.extra) || M.MUNICIPAL_MISSING;
       if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
       return M.valueColour(row.stats.mean, s.scale, ramp) || M.MUNICIPAL_MISSING;
@@ -302,8 +304,9 @@
       if (!rampSteps) { const rgb = window.SPOTGlobeMunicipal.rgbOf; rampSteps = []; for (let i = 0; i <= 1024; i++) rampSteps.push(rgb(ramp(i / 1024))); }
       return rampSteps[Math.round(Math.max(0, Math.min(1, f)) * 1024)];
     }
-    function unitRGB(row) {
+    function unitRGB(row, country) {
       if (!row) return M.MUNICIPAL_MISSING;
+      if (M.noneDrawn(s)) return M.noneUnit(s, C, entities, d3, country, row.id);
       if (s.style === 'bivariate') return window.SPOTGlobeMunicipal.rgbOf(M.bivariateColour(row, s.extra)) || M.MUNICIPAL_MISSING;
       if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
       return finite(row.stats.mean) && s.scale ? rampRGB(s.scale.fraction(row.stats.mean)) : M.MUNICIPAL_MISSING;
@@ -314,7 +317,7 @@
       if (!w || w.tileset.ids.length !== ids.length) return p;
       for (const [country, first, count] of w.tileset.countries) {
         if (worldMask.has(country)) continue;
-        for (let u = first + 1; u <= first + count; u++) { const c = unitRGB(w.list[u - 1]); p[u] = pack(c[0], c[1], c[2], 255); }
+        for (let u = first + 1; u <= first + count; u++) { const c = unitRGB(w.list[u - 1], country); p[u] = pack(c[0], c[1], c[2], 255); }
       }
       return p;
     }
@@ -380,7 +383,7 @@
       for (const [id, n] of s.near) {
         if (id === s.country) { dropNear(id); continue; }
         const shown = nearShown(id), painted = s.revision + '|' + n.key;
-        if (shown && n.painted !== painted) { n.painted = painted; n.layer?.recolour(unit => unitColour(n.rows.get(unit))); }
+        if (shown && n.painted !== painted) { n.painted = painted; n.layer?.recolour(unit => unitColour(n.rows.get(unit), id)); }
         if (n.visible !== shown) { n.visible = shown; n.layer?.show(shown); }
       }
       const count = [...s.near.keys()].filter(nearShown).length;
@@ -746,7 +749,7 @@
     // ---------- the key ----------
     function legend() {
       const el = $('map-legend'); if (!el) return;
-      const parts = M.legendParts(s, C, ramp);
+      const parts = M.legendParts(s, C, ramp, entities);
       if (!parts) { el.innerHTML = ''; return; }
       const open = s.legendOpen !== false;
       el.classList.toggle('is-folded', !open);
@@ -944,17 +947,21 @@
       s.level = next;
       syncControls(); refresh();
     }
-    // The Detail switch, with Income groups beside Regions (map.js detailMove); as on the Maps tab.
+    // The Detail switch, with World first and Income groups beside Regions (map.js detailMove); as on the Maps tab, World
+    // goes back to the whole globe, nothing picked, even when it is already the Detail.
     function setDetail(detail) {
-      const next = M.detailMove(s, detail);
-      if (next.level === s.level && next.scheme === s.scheme) return;
+      const next = M.detailMove(s, detail), world = detail === 'world';
+      if (next.level === s.level && next.scheme === s.scheme) { if (world) goWorld(); return; }
       push(); unpin();
       if (next.scheme !== s.scheme) { useScheme(next.scheme); if (s.selected?.kind === 'group') setPlace(null); }
       s.level = next.level;
-      syncControls(); refresh();
+      if (world) setPlace(null);
+      syncControls();
+      const done = refresh();
+      if (world) done.then(() => api.resetTurning());
     }
-    // Regions keeps the last regional grouping, for coming back from Income groups.
-    function useScheme(scheme) { if (s.scheme !== M.INCOME_SCHEME) s.regionScheme = s.scheme; s.scheme = scheme; }
+    // Regions keeps the last regional grouping, for coming back from Income groups or World.
+    function useScheme(scheme) { if (s.scheme !== M.INCOME_SCHEME && s.scheme !== M.WORLD_SCHEME) s.regionScheme = s.scheme; s.scheme = scheme; }
     function snapshot() { return {level: s.level, scheme: s.scheme, regionScheme: s.regionScheme, focus: s.focus, country: s.country, selected: s.selected, view: api.getView()}; }
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
@@ -965,7 +972,7 @@
     function goToGroup(id, how) {
       const group = groupsById.get(id); if (!group) return;
       push(); unpin();
-      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) useScheme(group.scheme);
+      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group)) && group.scheme !== M.WORLD_SCHEME) useScheme(group.scheme);
       setPlace(group.scheme === 'World' ? null : {kind: 'group', id, name: C.groupName(group)});
       syncControls();
       refresh().then(() => {
@@ -1010,7 +1017,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', regionScheme: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', regionScheme: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, none: false, ...M.STYLE_DEFAULTS, basemap: false, labels: true});
       setPlace(null); basemap(); syncSwitches(); showNames();
       syncControls(); refresh().then(() => api.resetTurning());
     }
@@ -1027,9 +1034,11 @@
       const nav = $('map-breadcrumb'); if (!nav) return;
       const p = s.selected, country = s.country, items = [{label: 'World', go: goWorld}];
       const group = p?.kind === 'group' ? (s.focus ? groupsById.get(p.id) : null) : country ? groupOf(country) : null;
-      if (group) items.push({label: C.groupName(group), go: () => goToGroup(group.id, 'trail')});
+      if (group && group.scheme !== M.WORLD_SCHEME) items.push({label: C.groupName(group), go: () => goToGroup(group.id, 'trail')});
       if (country) items.push({label: entities.get(country)?.name || country, go: () => goToCountry(country, 'trail')});
       if (p?.kind === 'municipality') items.push({label: p.name});
+      // No lone "World" at the whole world: World is a Detail tab (map.js crumbs).
+      nav.hidden = items.length < 2;
       nav.replaceChildren(...items.flatMap((item, i) => {
         const el = document.createElement(item.go && i < items.length - 1 ? 'button' : 'span');
         el.textContent = item.label; if (el.tagName === 'BUTTON') { el.type = 'button'; el.addEventListener('click', item.go); } else el.setAttribute('aria-current', 'location');
@@ -1119,8 +1128,8 @@
       const detail = $('map-resolution');
       detail.dataset.value = s.level;
       detail.querySelectorAll('button[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === M.detailOf(s))));
-      // Grouping is for Regions only; income groups have their own tab.
-      $('map-grouping').value = s.scheme === M.INCOME_SCHEME ? s.regionScheme || 'UN Region' : s.scheme;
+      // Grouping is for Regions only; income groups and the world have their own tabs.
+      $('map-grouping').value = s.scheme === M.INCOME_SCHEME || s.scheme === M.WORLD_SCHEME ? s.regionScheme || 'UN Region' : s.scheme;
       $('map-grouping-control').hidden = M.detailOf(s) !== 'regional';
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
@@ -1244,7 +1253,7 @@
     // For the Save bar (save.js): the place, grouping, measures and caption as drawn, the layers on show, the globe drawn
     // again and read back at once (a WebGL canvas cannot be read later), and the place names off while a picture is made.
     const saving = {
-      saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: M.styleCaption(s, C), measures: M.styleMeasures(s, C),
+      saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: M.styleCaption(s, C), measures: M.styleMeasures(s, C), none: M.noneDrawn(s) ? M.noneTable(s, C, entities) : null,
         labels: s.labels, water: s.water, look: o.look?.() || null, layers: {fire: !!$('o-fire')?.checked, litter: !!$('o-litter')?.checked, street: !!s.basemap}}),
       // ratio: pixels a page pixel (Save and download's Resolution); the globe's own still() draws at least 2
       snapshot(ratio) { if (api.still) return api.still(ratio); try { api.renderer.render(api.scene, api.camera); return api.renderer.domElement.toDataURL('image/png'); } catch { return null; } },

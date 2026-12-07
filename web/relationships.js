@@ -9,7 +9,7 @@
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   // Income groups in the Nature paper's colours (catalog.js).
   const INCOME_COLOURS = window.SPOTCatalog.INCOME_COLOURS;
-  const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
+  const REGION_COLOURS = window.SPOTCatalog.REGION_COLOURS;
   // Municipalities by the release's degree of urbanisation (urban_class_1: 3 cities, 2 towns and suburbs, 1 rural areas).
   const SETTLEMENT = {3: ['Cities', '#2F4B7C'], 2: ['Towns and suburbs', '#F8941C'], 1: ['Rural areas', '#5D9844']};
   const ONE_COLOUR = '#3d6fa5';

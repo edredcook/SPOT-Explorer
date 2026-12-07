@@ -199,6 +199,8 @@
       names.forEach(name => og.append(new Option(name, field + ':' + name))); select.append(og);
     }
   }
+  // UN region colours from the SPOT palette, as the Compare and Charts tabs use them and the Maps tab's None view.
+  const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
   // World Bank region colours from the SPOT palette: the yellow deepened so
   // points stay visible on white, and the two smallest-contrast pairs (South
   // Asia and Latin America, North America and East Asia) split by darkness.
@@ -245,7 +247,7 @@
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
     statistics, calculatedNote, REGION_NOTE, INTERMEDIATE, INTERMEDIATE_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
     INCOME_SCHEME, INCOME_ORDER, INCOME_COLOURS, incomeCode,
-    WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, MISSING, SOURCES, finite};
+    WB, WB_COLOURS, REGION_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
