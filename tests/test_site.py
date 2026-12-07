@@ -226,7 +226,8 @@ class PageTests(unittest.TestCase):
         import re
         bar = re.search(r'<div class="map-where-bar">(.*?)</nav>', html, re.S)
         self.assertIsNotNone(bar)
-        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'income', 'national', 'municipal'])
+        # World comes first, the whole world as one place, and goes back to it (Ed, 7 Dec 2026).
+        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['world', 'regional', 'income', 'national', 'municipal'])
         self.assertIn('id="map-breadcrumb"', bar.group(1))
         self.assertNotIn('id="map-place"', html)
         self.assertNotIn('<label for="map-place">', html)
@@ -637,7 +638,8 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(re.findall(r"\['(\w+)', '([^']+)'\]", levels),
                          [('regional', 'Regions'), ('income', 'Income groups'), ('national', 'Countries'), ('municipal', 'Municipalities')])
         maps = home[home.index('<div id="map-resolution"'):]
-        self.assertEqual(re.findall(r'data-level="(\w+)"', maps[:maps.index('</div>')]), ['regional', 'income', 'national', 'municipal'])
+        # (the Maps tab also has World first, which a chart of one point would not need)
+        self.assertEqual(re.findall(r'data-level="(\w+)"', maps[:maps.index('</div>')]), ['world', 'regional', 'income', 'national', 'municipal'])
         main = rel[rel.index('<div class="analysis-view rel-main">'):]
         for a, b in (('id="rel-title"', 'class="map-where-bar"'), ('id="rel-detail" class="map-detail"', 'id="rel-reset" type="button" class="map-reset-all"'),
                      ('class="map-where-bar"', 'id="rel-stage"'), ('id="rel-plot"', 'id="rel-legend"')):
@@ -1051,7 +1053,7 @@ class HomeTests(unittest.TestCase):
         order = [html.index(f'/static/{name}') for name in ('mapcompare.js', 'map.js', 'globe-core.js', 'globe-explore.js', 'globe.js', 'save.js')]
         self.assertEqual(order, sorted(order))
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
-        for name in ('SPOTMapCompare?.create({', 'M.legendParts(s, C, ramp)', 'M.stepFor(', 'api.spanAt', 'BASEMAP_URL'):
+        for name in ('SPOTMapCompare?.create({', 'M.legendParts(s, C, ramp, entities)', 'M.stepFor(', 'api.spanAt', 'BASEMAP_URL'):
             self.assertIn(name, explore)
         core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
         for name in ('function outline(key, rings, style)', 'function spanAt(theta, z)', 'const getView = () =>', 'function setView(v, instant)',

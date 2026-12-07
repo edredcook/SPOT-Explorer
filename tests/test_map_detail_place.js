@@ -71,13 +71,33 @@ test('the map code no longer falls back to another tab\'s country or to India', 
 const C = require(path.join(root, 'web/catalog.js'));
 const html = name => fs.readFileSync(path.join(root, 'web', name), 'utf8');
 
-test('Detail has an Income groups tab beside Regions, and Grouping no longer lists income', () => {
+test('Detail has World first and an Income groups tab beside Regions, and Grouping lists neither', () => {
   for (const page of ['index.html', 'globe.html']) {
     const detail = html(page).match(/<div id="map-resolution"[\s\S]*?<\/div>/)[0];
     assert.deepEqual([...detail.matchAll(/data-level="([a-z]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]),
-      [['regional', 'Regions'], ['income', 'Income groups'], ['national', 'Countries'], ['municipal', 'Municipalities']], page);
+      [['world', 'World'], ['regional', 'Regions'], ['income', 'Income groups'], ['national', 'Countries'], ['municipal', 'Municipalities']], page);
     const grouping = html(page).match(/<select id="map-grouping">[\s\S]*?<\/select>/)[0];
     assert.ok(!grouping.includes('Income category'), page);
+    assert.ok(!grouping.includes('<option>World</option>'), page);
+  }
+});
+
+// World can be chosen, as the whole world in one, and takes the map back to the whole world (Ed, 7 Dec 2026).
+test('the World tab is the regional level with the World grouping, and leaving it restores the last regional grouping', () => {
+  assert.equal(map.detailOf({level: 'regional', scheme: 'World'}), 'world');
+  assert.deepEqual(map.detailMove({level: 'national', scheme: 'UN Region'}, 'world'), {level: 'regional', scheme: 'World'});
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'World', regionScheme: 'OECD region'}, 'regional'), {level: 'regional', scheme: 'OECD region'});
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'World'}, 'regional'), {level: 'regional', scheme: 'UN Region'});
+  // Countries and Municipalities take the last regional grouping, so the trail names each country's region.
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'World', regionScheme: 'World Bank region'}, 'national'), {level: 'national', scheme: 'World Bank region'});
+  assert.deepEqual(map.detailMove({level: 'regional', scheme: 'World'}, 'municipal'), {level: 'municipal', scheme: 'UN Region'});
+  for (const file of ['map.js', 'globe-explore.js']) {
+    const source = html(file);
+    // Choosing World, even again, goes back to the whole world with nothing picked.
+    assert.match(source, /if \(next\.level === s\.level && next\.scheme === s\.scheme\) \{ if \(world\) goWorld\(\); return; \}/, file);
+    assert.match(source, /if \(world\) setPlace\(null\);/, file);
+    // No lone, unclickable "World" in the trail at the whole world.
+    assert.match(source, /nav\.hidden = items\.length < 2;/, file);
   }
 });
 
@@ -109,4 +129,97 @@ test('income groups take the Nature paper\'s colours on their own tab only', () 
   const key = map.incomeSwatches({rows}, C, {kind: 'mass'});
   assert.deepEqual([...key.matchAll(/background:(#[0-9A-F]{6})"><\/i>([^<]+) <b>([^<]+)</g)].map(m => [m[1], m[2], m[3]]),
     [['#92D33F', 'Low income', '2m'], ['#677DC7', 'Lower middle income', '4m'], ['#AE7DC5', 'Upper middle income', '3m'], ['#F36181', 'High income', '1m']]);
+});
+
+// Colour shows None: the places in their groups' colours, no measure (Ed, 7 Dec 2026).
+const d3 = require(path.join(root, 'web/vendor/d3.v7.9.0.min.js'));
+globalThis.d3 = d3;
+const entities = new Map(data.entities.map(e => [e.id, e]));
+const ramp = d3.interpolateRgbBasis(C.RAMP);
+
+test('with a measure, the Income groups tab shades each group by its value, as Regions does', () => {
+  const rows = ['lic', 'lmc', 'umc', 'hic'].map((code, i) => ({id: 'income-category:' + code, name: code.toUpperCase(), scheme: 'Income category', stats: {mean: (i + 1) * 1e6}}));
+  const s = {level: 'regional', scheme: 'Income category', style: 'choropleth', none: false, rows, spec: {kind: 'mass', label: 'Mass', suffix: 't/year', unit: 'mass'},
+    scale: map.scaleFor(rows.map(r => r.stats.mean), 'mass')};
+  const key = map.legendParts(s, C, ramp, entities);
+  assert.match(key.body, /legend-gradient/);
+  assert.doesNotMatch(key.body, /#92D33F/);
+  // Circles keep the groups' colours: their size shows the measure.
+  assert.equal(map.symbolColour(s, C, rows[0]), '#92D33F');
+});
+
+test('None colours regions and income groups by their own colours, and World not at all', () => {
+  const none = scheme => ({level: 'regional', scheme, style: 'choropleth', none: true});
+  const colour = (scheme, row) => map.noneColour(none(scheme), C, entities, d3, {row});
+  assert.equal(colour('UN Region', {name: 'Africa', scheme: 'UN Region'}), C.REGION_COLOURS.Africa);
+  assert.equal(colour('World Bank region', {name: 'South Asia', scheme: 'World Bank region'}), C.WB_COLOURS['South Asia']);
+  assert.equal(colour('Income category', {id: 'income-category:lic', name: 'LIC', scheme: 'Income category'}), '#92D33F');
+  assert.equal(colour('World', {name: 'World', scheme: 'World'}), null);
+  assert.ok(map.noneWorld(none('World')));
+  assert.equal(map.legendParts({...none('World'), spec: {kind: 'mass'}}, C, ramp, entities), null);
+  assert.equal(map.noneTitle(none('World')), 'World');
+  assert.equal(map.noneTitle(none('Income category')), 'Income groups');
+  // The key lists the groups, each with its colour and name, and no values.
+  const key = map.legendParts({...none('Income category'), spec: {kind: 'mass'}}, C, ramp, entities);
+  assert.equal(key.title, 'Income groups');
+  assert.deepEqual([...key.body.matchAll(/background:(#[0-9A-F]{6})"><\/i>([^<]+)</g)].map(m => [m[1], m[2]]),
+    [['#92D33F', 'Low income'], ['#677DC7', 'Lower middle income'], ['#AE7DC5', 'Upper middle income'], ['#F36181', 'High income']]);
+  // None is for coloured areas only.
+  assert.ok(!map.noneDrawn({...none('UN Region'), style: 'symbols'}));
+});
+
+test('finer groupings take distinct shades of their continent\'s colour', () => {
+  for (const scheme of ['UN Subregion', 'UN Intermediate region', 'OECD region']) {
+    const palette = map.nonePalette(scheme, entities, C, d3), colours = palette.items.map(i => i.colour);
+    assert.equal(new Set(colours).size, colours.length, scheme + ': one colour each');
+    // Every country with a group in the grouping has a colour.
+    for (const e of entities.values()) if (palette.keyOf(e)) assert.ok(palette.colour.has(palette.keyOf(e)), scheme + ' ' + e.id);
+  }
+  const sub = map.nonePalette('UN Subregion', entities, C, d3);
+  const hue = c => d3.hcl(c).h, near = (a, b) => Math.abs(((a - b + 540) % 360) - 180) < 20;
+  for (const name of ['Eastern Africa', 'Northern Africa', 'Sub-Saharan Africa']) if (sub.colour.has(name)) assert.ok(near(hue(sub.colour.get(name)), hue(C.REGION_COLOURS.Africa)), name);
+  // On the intermediate regions' map, a subregion the UN does not split everywhere is drawn whole, Channel Islands and all.
+  const mid = map.nonePalette('UN Intermediate region', entities, C, d3);
+  assert.equal(mid.keyOf(entities.get('IND')), 'Southern Asia');
+  assert.equal(mid.keyOf(entities.get('KEN')), 'Eastern Africa');
+  assert.equal(mid.keyOf(entities.get('JEY')), 'Northern Europe');
+  assert.ok(!mid.colour.has('Channel Islands'));
+});
+
+test('with None, countries take their group\'s colour and municipalities a shade of their country\'s', () => {
+  const s = {level: 'national', scheme: 'Income category', style: 'choropleth', none: true};
+  assert.equal(map.noneColour(s, C, entities, d3, {row: {id: 'KEN'}, country: 'KEN'}), '#677DC7');
+  assert.equal(map.noneTitle(s), 'Countries by income group');
+  // After World, countries follow the last regional grouping.
+  const fromWorld = {...s, scheme: 'World', regionScheme: 'UN Region'};
+  assert.equal(map.noneColour(fromWorld, C, entities, d3, {row: {id: 'KEN'}, country: 'KEN'}), C.REGION_COLOURS.Africa);
+  const m = {...s, level: 'municipal', scheme: 'UN Region'}, base = d3.rgb(C.REGION_COLOURS.Africa);
+  const shades = new Set(['KEN.1_1', 'KEN.2_1', 'KEN.3_1', 'KEN.4_1', 'KEN.5_1', 'KEN.6_1', 'KEN.7_1'].map(id => map.noneUnit(m, C, entities, d3, 'KEN', id).join()));
+  assert.ok(shades.size > 1, 'neighbouring municipalities differ');
+  for (const rgb of shades) { const [r, g, b] = rgb.split(',').map(Number); assert.ok(Math.abs(r - base.r) + Math.abs(g - base.g) + Math.abs(b - base.b) < 90, rgb); }
+  assert.equal(map.noneTitle(m), 'Municipalities by UN region');
+  // The saved data: every country with its group.
+  const table = map.noneTable(s, C, entities);
+  assert.equal(table.grouping, 'Income group');
+  assert.deepEqual(table.rows.find(r => r.id === 'KEN'), {id: 'KEN', name: 'Kenya', group: 'Lower middle income'});
+  assert.ok(!table.rows.some(r => r.id === 'ATA'));
+});
+
+test('Colour shows offers None first, which hides the unit and keeps the measure for later', () => {
+  const s = {level: 'national', scheme: 'UN Region', output: 'plas_em', unit: 'mass', style: 'choropleth', split: 'em_fate', pieUnit: 'mass', pairX: 'coverage', pairY: 'em_pc', none: false};
+  const markup = map.styleMarkup(s, C);
+  assert.match(markup, /<select id="map-output"><option value="none">None<\/option><optgroup/);
+  assert.match(markup, /id="map-unit"/);
+  const off = map.styleMarkup({...s, none: true}, C);
+  assert.match(off, /<option value="none" selected>None<\/option>/);
+  assert.doesNotMatch(off, /value="plas_em" selected/);
+  assert.doesNotMatch(off, /id="map-unit"/);
+  assert.equal(map.styleTitle({...s, none: true}, C), 'Countries by UN region');
+  assert.deepEqual(map.styleMeasures({...s, none: true}, C), []);
+  // Circles have no None: choosing them shows the measure again.
+  const t = {...s, none: true};
+  map.setStyle(t, 'symbols', C);
+  assert.equal(t.none, false);
+  assert.equal(t.output, 'plas_em');
+  assert.doesNotMatch(map.styleMarkup(t, C), /value="none"/);
 });

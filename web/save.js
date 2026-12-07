@@ -412,6 +412,11 @@
   async function mapData(fmt, view, key) {
     const C = window.SPOTCatalog;
     if (!view) throw Error('no map');
+    // Colour shows None: the groups are what the map shows, so the file gives each country's group.
+    if (view.none) return D.make({
+      name: base(key), title: CHARTS[key].title(), eachRow: 'One country or territory', shown: view.caption || '', units: '', notes: [],
+      cols: [['id', 'Place code', 'text', 'place_id'], ['name', 'Country or territory', 'text', 'place'], ['group', view.none.grouping, 'text', 'group', 'The group the country or territory is in, in the grouping the map’s colours show.']], rows: view.none.rows,
+    }, fmt);
     const level = view.level, measures = view.measures.filter(m => m.metric);
     if (!measures.length) throw Error('no metric');
     const several = measures.length > 1, municipal = level === 'municipal';

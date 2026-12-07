@@ -182,6 +182,8 @@ textarea{width:100%;resize:vertical}
    nothing (Relief strength fades it), under lakes, rivers and outlines. The
    stage isolates the blend. */
 .has-basemap .map-country{fill-opacity:var(--map-colour,.78)}
+/* World with Colour shows None: nothing coloured, so Street and Satellite show through whole (map.js paint). */
+.has-basemap.is-bare .map-country{fill-opacity:0}
 .has-basemap .map-tiles-host canvas{opacity:var(--map-colour,.78)}
 /* Street's roads (Esri World Transportation, see-through) lie over the colours, lakes and outlines */
 .map-roads img{opacity:.92}
@@ -382,10 +384,9 @@ html.has-full-map .cmp-fly,html.has-full-map #burst{z-index:61}
 .legend-keys{display:flex;gap:12px;flex-wrap:wrap;margin-top:3px}
 .legend-keys span{display:flex;align-items:center;gap:5px}
 .legend-keys i{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid #c9ced3}
-/* Income groups: each group's colour, name and value (map.js incomeSwatches) */
-.legend-income{font-size:12px;gap:6px 16px}
-.legend-income b{font-weight:600;font-variant-numeric:tabular-nums}
-.legend-income i{border-color:transparent}
+/* Colour shows None: each group's colour and name (map.js noneKeyParts). */
+.legend-none{font-size:12px;gap:4px 14px}
+.legend-none i{border-color:transparent}
 .legend-missing{background:repeating-linear-gradient(135deg,#c2c7c0 0 1px,#eceeea 1px 4px)}
 .legend-circle{border-radius:50%!important;background:rgba(184,76,151,.62)}
 .legend-note{font-size:10px;line-height:1.35;color:var(--muted);margin-top:4px}

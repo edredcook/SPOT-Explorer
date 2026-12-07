@@ -73,7 +73,7 @@
   ];
   // Splits by place: each bar's countries, by the group they belong to. The bars' own released means are the sum of
   // their countries' means, so the segments add up to the bar.
-  const REGION_COLOURS = {Africa: '#F8941C', Americas: '#B84C97', Asia: '#58A9DC', Europe: '#5D9844', Oceania: '#698DBF'};
+  const REGION_COLOURS = C.REGION_COLOURS;
   const PLACE_SPLITS = [
     {id: 'by_income', label: 'Income group', field: 'income', keys: () => C.INCOME_ORDER, name: k => C.INCOME[k], colour: k => C.INCOME_COLOURS[k]},
     {id: 'by_region', label: 'UN region', field: 'region', keys: () => Object.keys(REGION_COLOURS), name: k => k, colour: k => REGION_COLOURS[k]},
