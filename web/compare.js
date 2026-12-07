@@ -28,8 +28,9 @@
     const release = options.release || {}, edition = (release.model_year || 2020) + ' (SPOT ' + (release.version || release.model_version || '') + ')';
     // The model year goes by the heading; the release version is in the page footer.
     const year = String(release.model_year || 2020);
-    const s = {style: 'ranges', mode: 'selected', output: C.DEFAULT.output, unit: C.DEFAULT.unit, places: ['IND', 'CHN', 'NGA', 'USA', 'world:world'].filter(id => entities.has(id) || groups.has(id)),
-      top: '20', region: 'all', income: 'all', order: 'chosen', log: false, focus: null, revision: 0, rows: [],
+    // Opens on stacked bars of plastic emissions by source for the top 20 countries, largest first (Ed, 7 Dec 2026).
+    const s = {style: 'stacked', mode: 'rank', output: C.DEFAULT.output, unit: C.DEFAULT.unit, places: ['IND', 'CHN', 'NGA', 'USA', 'world:world'].filter(id => entities.has(id) || groups.has(id)),
+      top: '20', region: 'all', income: 'all', order: 'desc', log: false, focus: null, revision: 0, rows: [],
       range: true, split: 'em_source', stackUnit: 'mass', splitOutput: 'plas_em', groupFrom: 'em_fate', basis: 'mass:t/year',
       measures: [{output: 'debris', unit: 'mass'}, {output: 'burned', unit: 'mass'}], grouping: 'UN Region', world: true, orient: 'across', hidden: []};
     const cache = new Map();
@@ -43,18 +44,18 @@
           <div id="cmp-style-box" class="map-style-box"></div>
         </section>
         <section class="control-group"><h2 class="control-heading">Places</h2>
-          <div class="segmented wide cmp-modes" role="radiogroup" aria-label="Places"><button type="button" role="radio" aria-checked="true" data-mode="selected">Chosen</button><button type="button" role="radio" aria-checked="false" data-mode="rank">Top countries</button><button type="button" role="radio" aria-checked="false" data-mode="grouping">Groupings</button></div>
-          <div id="cmp-selected-controls" class="cmp-mode-panel">
+          <div class="segmented wide cmp-modes" role="radiogroup" aria-label="Places">${[['selected', 'Chosen'], ['rank', 'Top countries'], ['grouping', 'Groupings']].map(([m, l]) => `<button type="button" role="radio" aria-checked="${s.mode === m}" data-mode="${m}">${l}</button>`).join('')}</div>
+          <div id="cmp-selected-controls" class="cmp-mode-panel"${s.mode === 'selected' ? '' : ' hidden'}>
             <ul id="cmp-chips" class="entity-chips" aria-label="Places in the chart"></ul>
             <div class="control"><label for="cmp-add">Add a place <span class="muted">(up to ${MAX})</span></label><select id="cmp-add"></select></div>
           </div>
-          <div id="cmp-rank-controls" class="cmp-mode-panel" hidden>
+          <div id="cmp-rank-controls" class="cmp-mode-panel"${s.mode === 'rank' ? '' : ' hidden'}>
             <div class="control"><label for="cmp-top">Show</label><select id="cmp-top"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option><option value="all">All countries</option></select></div>
             <div class="control"><label for="cmp-region">Region</label><select id="cmp-region"><option value="all">All regions</option></select></div>
             <div class="control"><label for="cmp-income">Income group</label><select id="cmp-income"><option value="all">All income groups</option></select></div>
             <div class="control"><label for="cmp-focus">Highlight</label><select id="cmp-focus"><option value="">None</option></select></div>
           </div>
-          <div id="cmp-grouping-controls" class="cmp-mode-panel" hidden>
+          <div id="cmp-grouping-controls" class="cmp-mode-panel"${s.mode === 'grouping' ? '' : ' hidden'}>
             <div class="control"><label for="cmp-grouping">Grouping</label><select id="cmp-grouping">${GROUPINGS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></div>
             <label class="check"><input type="checkbox" id="cmp-world" checked> With the world</label>
           </div>
