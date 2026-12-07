@@ -1046,6 +1046,8 @@ function mount(o) {
   const OMEGA = 4.5 * Math.PI / 180;
   let theta = o.theta != null ? o.theta : -Math.PI / 2 - 12 * Math.PI / 180, W = 0, H = 0, rPx = 1, plR = 1, zoom = 1, labMin = 40, labMax = 1e9, paused = o.paused != null ? o.paused : reduce, pinned = null, drag = null, raf = 0, last = 0, inView = true, frames = 0, riseAt = 0, hold = false;
   const gaps = [];
+  // pixels a page pixel for a saved picture or clip: 1 to 4, and no more than about 16 million pixels in all (as phones draw)
+  const sharpest = d => Math.max(1, Math.min(4, d, Math.sqrt(16e6 / Math.max(1, (stage.clientWidth || 1) * (stage.clientHeight || 1)))));
   function resize() {
     W = stage.clientWidth; H = stage.clientHeight; if (!W || !H) return;
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
@@ -1346,7 +1348,7 @@ function mount(o) {
         if (film) return;
         film = {now: null, view: {q: Q.toArray(), zoom}, dpr, t: last};
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        const d = f && f.dpr ? Math.max(1, Math.min(3, f.dpr)) : dpr;
+        const d = f && f.dpr ? sharpest(f.dpr) : dpr;
         if (d !== dpr) { dpr = d; resize(); }
       },
       shoot(f) {
@@ -1365,6 +1367,18 @@ function mount(o) {
         tAt = -1e9; tDirty = true; need = 2; kick();
       },
       get on() { return !!film; },
+    },
+    // A still picture of the globe as it is now, read back at once (a WebGL canvas cannot be read later), drawn at d pixels a page
+    // pixel: Save and download's Resolution (savepanel.js), at least 2 so a picture is sharp even when the page has stepped its own
+    // sharpness down to keep turning smooth. The page's own sharpness comes back straight after.
+    still(d) {
+      const old = dpr, k = sharpest(d || Math.max(2, old));
+      try {
+        if (k !== dpr) { dpr = k; resize(); }
+        scene.updateMatrixWorld(); renderer.render(scene, camera);
+        return cv.toDataURL('image/png');
+      } catch (e) { return null; }
+      finally { if (dpr !== old) { dpr = old; resize(); } need = 2; kick(); }
     },
     get radius() { return rPx; },
     get scale() { return spanAt(1e-4, zoom) / 1e-4; }, spanAt,

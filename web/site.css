@@ -88,6 +88,7 @@
 .spot-save .ssv-anim .ssv-seg{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
 .spot-save .ssv-sub{font-size:13px;color:#46566a;min-width:52px}
 .spot-save .ssv-hint{margin:6px 0 0;font-size:12.5px;line-height:1.4;color:#46566a}
+.spot-save .ssv-warn{margin:2px 0 8px;font-size:13px;line-height:1.4;color:#7a4a00;background:#fff6e0;border:1px solid #f0d9a6;border-radius:6px;padding:7px 10px}
 .spot-save .ssv-prog{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;margin-top:4px}
 .spot-save .ssv-meter{grid-column:1/-1;height:8px;border-radius:4px;background:#e1e8ef;overflow:hidden}
 .spot-save .ssv-meter i{display:block;height:100%;width:0;background:#16273a;transition:width .2s}
