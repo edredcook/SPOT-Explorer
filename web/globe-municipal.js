@@ -171,7 +171,7 @@
     }
     function add() {
       pal = palette();
-      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), order: o.order || 0, visible: o.visible !== false, covers: coverOf(ts), load, paint, pick});
+      L = api.addTiles({id: 'muni:' + C.country, bounds: ts.bounds, minZoom: o.minZoom || 0, maxLevel: Math.min(ts.max_zoom || 12, o.maxLevel || 12), order: o.order || 0, visible: o.visible !== false, opacity: o.opacity != null ? o.opacity : 1, covers: coverOf(ts), load, paint, pick});
     }
     async function tileset() {
       const r = await fetch(`${base}/api/municipal/tileset?country=${encodeURIComponent(C.country)}`, {cache: 'no-cache'});
@@ -201,6 +201,8 @@
     C.recolour = (fn, filter) => { colour = fn || colour; if (!L) return; pal = palette(); if (mode === 'fill') L.redraw(filter); };
     C.setMode = m => { if (m === mode) return; mode = m; if (L) L.redraw(); };
     C.show = b => { o.visible = !!b; if (L) L.show(b); };
+    // how strongly the areas show (0-1): the Colour strength slider over the satellite and night looks, as the Maps tab's
+    C.opacity = a => { if (o.opacity === a) return; o.opacity = a; if (L) L.opacity(a); };
     C.remove = () => { gone = true; if (L) L.remove(); L = null; };
     C.stats = () => L ? L.stats() : null;
     Object.defineProperty(C, 'mode', {get: () => mode});

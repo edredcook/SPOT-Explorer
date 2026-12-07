@@ -237,12 +237,16 @@
       if (symbolStyle()) return finite(row.stats.mean) ? M.MUNICIPAL_BASE : M.MUNICIPAL_MISSING;
       return M.valueColour(row.stats.mean, s.scale, ramp) || M.MUNICIPAL_MISSING;
     }
+    // Over the satellite and night pictures the municipal areas show as strongly as the countries' colours: the Colour
+    // strength slider, down to nothing (Ed, 6 Dec 2026), as the Maps tab's .has-basemap tiles; at full strength otherwise.
+    const muniStrength = () => { const k = o.strength?.(); return k != null && Number.isFinite(k) ? Math.min(1, Math.max(0, k)) : 1; };
+    function fadeMunicipal() { const a = muniStrength(); muni?.opacity?.(a); wl?.opacity?.(a); for (const n of s.near.values()) n.layer?.opacity?.(a); }
     function municipalLayer() {
       const want = s.level === 'municipal' && s.country ? s.country : null;
       if (muni && muni.country !== want) { muni.remove(); muni = null; }
       if (!want || !window.SPOTGlobeMunicipal) return;
       if (!muni) {
-        muni = window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour, minZoom: 0, visible: true, onError: () => status('Some municipal areas could not be loaded. They will retry.', true)});
+        muni = window.SPOTGlobeMunicipal.layer(api, {country: want, colour: muniColour, minZoom: 0, visible: true, opacity: muniStrength(), onError: () => status('Some municipal areas could not be loaded. They will retry.', true)});
         muni.ready.then(c => { if (c !== muni) return; if (s.selected?.kind === 'municipality') muni.select(s.selected.id); else if (!c) status('Municipal map shapes are unavailable for ' + (entities.get(want)?.name || want) + '. Use Search to look up a municipality’s values.'); });
       } else muni.recolour(muniColour);
       recolourNear();
@@ -263,7 +267,7 @@
     }
     let wl = null, worldMask = new Set();
     function worldLayer() {
-      if (!wl && window.SPOTGlobeMunicipal) wl = window.SPOTGlobeMunicipal.layer(api, {country: 'WLD', order: -1, minZoom: 0, visible: false, palette: worldPalette});
+      if (!wl && window.SPOTGlobeMunicipal) wl = window.SPOTGlobeMunicipal.layer(api, {country: 'WLD', order: -1, minZoom: 0, visible: false, palette: worldPalette, opacity: muniStrength()});
       return wl;
     }
     async function loadWorld(spec) {
@@ -416,7 +420,7 @@
       for (const id of want) {
         let n = s.near.get(id);
         if (!n) {
-          const layer = window.SPOTGlobeMunicipal.layer(api, {country: id, colour: () => null, minZoom: 0, visible: false});
+          const layer = window.SPOTGlobeMunicipal.layer(api, {country: id, colour: () => null, minZoom: 0, visible: false, opacity: muniStrength()});
           n = {key: null, rows: null, marks: [], layer, visible: false, painted: ''}; s.near.set(id, n);
           layer.ready.then(c => { if (!c && s.near.get(id)?.layer === layer) { noMunicipal.add(id); dropNear(id); } });
         }
@@ -1276,7 +1280,7 @@
     return {
       tap, frame, place, unpin, setWater,
       zoomed() { updateButtons(); },
-      looked() { api.kick(); },
+      looked() { fadeMunicipal(); api.kick(); },
       get state() { return s; },
       get pinned() { return !!s.pinned; },
       busy: () => !!s.pinned || atlas.classList.contains('is-comparing'),

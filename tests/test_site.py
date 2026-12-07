@@ -927,10 +927,41 @@ class HomeTests(unittest.TestCase):
         # the same slider as the Maps tab's, under Globe look
         html = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
         index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
-        self.assertIn('<input type="range" id="map-colour" min=".3" max="1" step=".05" value=".85">', index)
+        self.assertIn('<input type="range" id="map-colour" min="0" max="1" step=".05" value=".85">', index)
         self.assertIn('<label class="map-look-strength" for="g-strength"><span id="g-strength-label">Relief strength</span>'
-                      '<input type="range" id="g-strength" min=".3" max="1" step=".05" value=".85"></label>', html)
+                      '<input type="range" id="g-strength" min="0" max="1" step=".05" value=".85"></label>', html)
         self.assertLess(html.index('data-k="look"'), html.index('id="g-strength"'))
+
+    def test_strength_sliders_go_down_to_nothing(self):
+        # Ed (6 Dec 2026): "Let's have the minimum colour strength as fully transparent - so it's possible to remove the
+        # layer". Colour strength and Relief strength reach 0 on the Maps tab and the globe, and 0 is kept as 0, not
+        # taken for "no setting".
+        index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        html = (ROOT / 'web' / 'globe.html').read_text(encoding='utf-8')
+        self.assertIn('id="map-colour" min="0"', index)
+        self.assertIn('id="g-strength" min="0"', html)
+        self.assertNotIn('min=".3"', index + html)
+        maps = (ROOT / 'web' / 'map.js').read_text(encoding='utf-8')
+        self.assertIn('const colourStrength = () => s.colour ?? lookNow().colour ?? 1;', maps)
+        script = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')
+        self.assertIn('const lookK = () => strength != null ? strength : STRENGTH[S.look];', script)
+        self.assertIn('const v = lookK() ?? 1;', script)
+        self.assertNotIn('lookK() ||', script)
+        # the globe paints 0 as nothing (not its default strength)
+        core = (ROOT / 'web' / 'globe-core.js').read_text(encoding='utf-8')
+        for zero_kept in ('look.seaK != null ? look.seaK', 'look.overlay != null ? look.overlay', 'look.reliefK != null ? look.reliefK'):
+            self.assertIn(zero_kept, core)
+        # the municipal areas over the satellite and night pictures fade with Colour strength, as the Maps tab's do
+        self.assertIn("strength: () => S.look === 'satellite' || S.look === 'night' ? lookK() : 1,", script)
+        explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
+        self.assertIn('looked() { fadeMunicipal(); api.kick(); },', explore)
+        self.assertIn('opacity: muniStrength()', explore)
+        self.assertIn('wl?.opacity?.(a);', explore)
+        self.assertIn("palette: worldPalette, opacity: muniStrength()", explore)
+        municipal = (ROOT / 'web' / 'globe-municipal.js').read_text(encoding='utf-8')
+        self.assertIn('C.opacity = a => {', municipal)
+        self.assertIn('opacity: o.opacity != null ? o.opacity : 1', municipal)
+        self.assertIn('.has-basemap .map-tiles-host canvas{opacity:var(--map-colour,.78)}', (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8'))
 
     def test_globe_opens_with_a_few_fewer_town_names(self):
         # Ed (6 Dec 2026): "slightly too many place names on the globe default": capitals as on the Maps tab, other towns a
