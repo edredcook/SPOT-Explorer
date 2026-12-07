@@ -373,7 +373,8 @@
     stacked: '<rect x="4" y="5" width="9" height="5" fill="#F8941C"/><rect x="13" y="5" width="7" height="5" fill="#B84C97"/><rect x="20" y="5" width="5" height="5" fill="#58A9DC"/><rect x="4" y="12.5" width="7" height="5" fill="#F8941C"/><rect x="11" y="12.5" width="5" height="5" fill="#B84C97"/><rect x="16" y="12.5" width="3" height="5" fill="#58A9DC"/><rect x="4" y="20" width="4" height="5" fill="#F8941C"/><rect x="8" y="20" width="4" height="5" fill="#B84C97"/><rect x="12" y="20" width="2" height="5" fill="#58A9DC"/>',
     grouped: '<rect x="4" y="4" width="18" height="3.4" fill="#2F4B7C"/><rect x="4" y="7.8" width="12" height="3.4" fill="#F8941C"/><rect x="4" y="14" width="13" height="3.4" fill="#2F4B7C"/><rect x="4" y="17.8" width="20" height="3.4" fill="#F8941C"/><rect x="4" y="24" width="8" height="3.4" fill="#2F4B7C"/>',
   };
-  const STYLES = {ranges: 'Ranges', bars: 'Bars', stacked: 'Stacked bars', grouped: 'Grouped bars'};
+  // Tile order (Ed, 7 Dec 2026): Stacked bars, Grouped bars, Bars, then Ranges.
+  const STYLES = {stacked: 'Stacked bars', grouped: 'Grouped bars', bars: 'Bars', ranges: 'Ranges'};
 
   const api = {SPLITS, PLACE_SPLITS, STYLES, STYLE_PICS, splitOf, isPlace, placeOutputs, placeSpec, stackUnits, unitName, bases, basisOf, measuresIn,
     metricsFor, groupedMeasures, build, order, draw, keyMarkup, table, csv, key, M};
