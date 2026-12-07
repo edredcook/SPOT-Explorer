@@ -1082,6 +1082,8 @@
     const LABEL_INK = '#16273a', LABEL_HALO = 'rgba(255,255,255,.88)';
     const LABEL_FONTS = {country: '600 11px Poppins, system-ui, sans-serif', capital: '600 13px Poppins, system-ui, sans-serif', city: '400 12px Poppins, system-ui, sans-serif', unit: '400 11px Poppins, system-ui, sans-serif'};
     let places = null, placesLoading = null, unitLabels = null, labelCanvas = null, labelsShown = false;
+    // a saved picture draws the names sharper: pixels a page pixel (view.labels, save.js), else the screen's own
+    let labelRatio = null;
     const labelWidths = new Map();
     function loadPlaces() {
       if (placesLoading) return;
@@ -1139,7 +1141,7 @@
       if (!labelHost) return;
       labelHost.hidden = !s.labels;
       if (!labelCanvas || labelCanvas.parentNode !== labelHost) { labelCanvas = document.createElement('canvas'); labelHost.replaceChildren(labelCanvas); }
-      const ratio = window.devicePixelRatio || 1, W = Math.max(1, Math.round(width * ratio)), H = Math.max(1, Math.round(height * ratio));
+      const ratio = labelRatio || window.devicePixelRatio || 1, W = Math.max(1, Math.round(width * ratio)), H = Math.max(1, Math.round(height * ratio));
       if (!s.labels) { if (labelsShown) { labelCanvas.getContext('2d').clearRect(0, 0, labelCanvas.width, labelCanvas.height); labelsShown = false; } return; }
       if (!places) { loadPlaces(); return; }
       if (s.level === 'municipal') loadUnitLabels();
@@ -2150,6 +2152,13 @@
       state: () => ({...s}),
       // For the Save bar (save.js): the place, grouping and measures as drawn, and the caption line.
       saved: () => ({level: s.level, country: s.country, scheme: s.scheme, caption: styleCaption(s, C), measures: styleMeasures(s, C)}),
+      // the place names drawn at ratio pixels a page pixel (Save and download's Resolution) and read back, or null without them
+      labels(ratio) {
+        if (!labelCanvas || !labelsShown || !ratio) return null;
+        labelRatio = Math.max(1, Math.min(4, ratio));
+        try { drawLabels(); return labelsShown ? labelCanvas.toDataURL('image/png') : null; } catch { return null; }
+        finally { labelRatio = null; drawLabels(); }
+      },
     };
     api.view = view;
     return view;

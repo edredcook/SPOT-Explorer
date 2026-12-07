@@ -335,6 +335,27 @@ class HomeTests(unittest.TestCase):
         for text in ('id="src-mediabunny"', 'Mediabunny', f'version {version.group(1)}', 'Mozilla Public License 2.0', '/static/vendor/MEDIABUNNY_LICENSE.txt'):
             self.assertIn(text, credits)
 
+    def test_save_panel_resolution_sharpens_pictures_and_clips(self):
+        # Ed (6 Dec 2026): "an option to turn the resolution up and down - to make some of these a bit sharper", for
+        # MP4 and GIF too, minding file sizes. Resolution multiplies the size's pixels with the layout kept; what the page
+        # draws itself (the globe, its names and circles, the Maps tab's names) is drawn again that sharp; clips say
+        # about how big their file will be, and a big GIF says what the MP4 would be.
+        web = ROOT / 'web'
+        panel = (web / 'savepanel.js').read_text(encoding='utf-8')
+        for text in ("<legend>Resolution</legend>", "[[.5, '½×'], [1, '1×'], [2, '2×'], [3, '3×']]", "prefs.fmt === 'svg' || sizeNow().id === 'custom'",
+                     'function clipBytes', 'GIF_MAX = 1920 * 1080', 'mp4Max()', 'class="ssv-warn"', 'shot.cap.sharp', "ratio: wantRatio", 'resTag()'):
+            self.assertIn(text, panel)
+        self.assertIn('o.raster?.(node, o.ratio)', (web / 'share.js').read_text(encoding='utf-8'))
+        self.assertIn('still(d) {', (web / 'globe-core.js').read_text(encoding='utf-8'))
+        explore = (web / 'globe-explore.js').read_text(encoding='utf-8')
+        self.assertIn('snapshot(ratio) {', explore)
+        self.assertIn('marks(ratio) {', explore)
+        self.assertIn('labels(ratio) {', (web / 'map.js').read_text(encoding='utf-8'))
+        save = (web / 'save.js').read_text(encoding='utf-8')
+        self.assertEqual(save.count('rate: {mp4: '), 4, 'every clip says how big its files come out')
+        self.assertIn('mp4Max', (web / 'clip.js').read_text(encoding='utf-8'))
+        self.assertIn('.ssv-warn{', (web / 'site.css').read_text(encoding='utf-8'))
+
     def test_map_base_looks_are_allowed_and_credited(self):
         # The Maps tab's Street and Satellite looks are Esri tiles (images); its
         # Relief look fetches Terrain Tiles on AWS and shades them on the page.

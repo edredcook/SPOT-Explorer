@@ -152,8 +152,10 @@ window.SPOTShare = (function () {
   // so the picture matches the page (capture). Then the title on top, and the caption (what it shows, source,
   // licence) below, at the page's size or fitted to another (compose).
   //   o.skip: what to leave out; o.collapse: what to take out of the layout first; o.fit: trim empty space below;
-  //   o.crop(): the part of el to draw, as a rectangle on the page; o.raster(node): a canvas's picture, for one
-  //   that cannot be read back by itself (the globe's WebGL canvas, drawn again just then); o.arrange(): see below.
+  //   o.crop(): the part of el to draw, as a rectangle on the page; o.raster(node, ratio): a canvas's picture, for one
+  //   that cannot be read back by itself (the globe's WebGL canvas, drawn again just then), drawn at o.ratio pixels a page pixel
+  //   where the page can (the picture's Resolution, savepanel.js); o.arrange(): see below. cap.sharp: the page drew a picture
+  //   that way, at cap.ratio, so a sharper picture needs it captured again.
   //   o.holes: parts left as holes, for a clip (clip.js) that draws them again for each frame: each is marked in the body (HOLE)
   //   and listed in cap.holes as {node, x, y, w, h} in the block's own units; compose then gives the picture in two layers.
   const HOLE = '<!--spot-hole-->';
@@ -169,7 +171,7 @@ window.SPOTShare = (function () {
     return cap;
 
     function draw() {
-      let low = 0; // the lowest painted point, so o.fit can trim empty space under the chart
+      let low = 0, sharp = false; // the lowest painted point, so o.fit can trim empty space under the chart
       const holes = [];
       const R = o.crop?.() || el.getBoundingClientRect(), W = Math.ceil(R.width), out = [], pics = out, txt = out, X = v => (v - R.left).toFixed(1), Y = v => (v - R.top).toFixed(1);
       const col = c => { if (!c) return 'none'; const m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)$/.exec(c); if (m) return `rgba(${Math.round(m[1] * 255)},${Math.round(m[2] * 255)},${Math.round(m[3] * 255)},${m[4] ?? 1})`; return c; };
@@ -199,8 +201,8 @@ window.SPOTShare = (function () {
       const raster = (node, r) => {
         let href = null;
         try {
-          href = o.raster?.(node) || null;
-          if (href) { /* drawn by the page */ }
+          href = o.raster?.(node, o.ratio) || null;
+          if (href) sharp = true; // drawn by the page, at o.ratio
           else if (node.tagName.toLowerCase() === 'canvas') href = node.toDataURL('image/png');
           else if (node.complete && node.naturalWidth) {
             const u = new URL(node.currentSrc || node.src, location.href);
@@ -282,7 +284,7 @@ window.SPOTShare = (function () {
       const muted = col(cs.getPropertyValue(o.mutedVar || '--muted').trim() || '#46566a'), ink = col(cs.getPropertyValue('--ink').trim() || '#16273a');
       const H = Math.ceil(o.fit && low ? Math.min(R.height, low - R.top + 14) : R.height);
       const defsSVG = defs.length ? `<defs>${defs.join('')}</defs>` : '';
-      return {W, H, body: defsSVG + out.join(''), defs: defsSVG, holes, ink, muted};
+      return {W, H, body: defsSVG + out.join(''), defs: defsSVG, holes, ink, muted, sharp, ratio: o.ratio || null};
     }
   }
 
@@ -291,7 +293,7 @@ window.SPOTShare = (function () {
   //   o.size: {w, h} in pixels (h left out keeps the natural shape): the text keeps its size against the block and the
   //   block is fitted, centred, into the space between; without it the picture is the page's size times o.scale.
   //   o.bg: a colour, 'none' (transparent) or {fill, defs} (a gradient); o.dark: light text for a dark background.
-  // Returns {svg, w, h}, w and h in pixels.
+  // Returns {svg, w, h, px}: w and h in pixels, px the picture's pixels for one of the block's (the page's) pixels.
   function compose(cap, o = {}) {
     const W = cap.W, H = cap.H, P = o.pad ?? 16, DW = W + 2 * P, FONT = 'Poppins, Segoe UI, Arial, sans-serif';
     const ink = o.dark ? '#ffffff' : cap.ink, muted = o.dark ? '#c3cfdd' : cap.muted;
@@ -326,13 +328,14 @@ window.SPOTShare = (function () {
     const block = body => `<svg x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" viewBox="0 0 ${W} ${H}" overflow="hidden">${body}</svg>`;
     const back = (paint.defs || '') + (paint.fill === 'none' ? '' : `<rect width="${dw}" height="${dh}" fill="${paint.fill}"/>`);
     const svg = open + back + head.join('') + block(cap.body.split(HOLE).join('')) + foot.join('') + '</svg>';
-    if (!cap.body.includes(HOLE)) return {svg, w, h};
+    const px = bw / W * w / dw;
+    if (!cap.body.includes(HOLE)) return {svg, w, h, px};
     // A clip's still parts in layers between its holes (clip.js): the first with the background, title and caption, then one
     // after each hole (null where nothing is drawn there); and where the holes go: px = x0 + kx * x
     const defs = cap.defs || '', bits = cap.body.slice(cap.body.startsWith(defs) ? defs.length : 0).split(HOLE);
     const sx = w / dw, sy = h / dh;
     const parts = bits.map((b, i) => i === 0 ? open + back + head.join('') + block(defs + b) + foot.join('') + '</svg>' : b.trim() ? open + block(defs + b) + '</svg>' : null);
-    return {svg, w, h, layers: {parts, x0: bx * sx, y0: by * sy, kx: bw / W * sx, ky: bh / H * sy, clip: {x: bx * sx, y: by * sy, w: bw * sx, h: bh * sy}}};
+    return {svg, w, h, px, layers: {parts, x0: bx * sx, y0: by * sy, kx: bw / W * sx, ky: bh / H * sy, clip: {x: bx * sx, y: by * sy, w: bw * sx, h: bh * sy}}};
   }
   // The block as one SVG at the page's size, as before: o.note is its caption.
   async function domSVG(el, o = {}) { return compose(await capture(el, o), {...o, note: '', caption: o.note}).svg; }

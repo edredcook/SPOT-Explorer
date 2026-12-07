@@ -1,7 +1,9 @@
 'use strict';
 // The Save and download panel (Ed, 6 Dec 2026): opened by More options on a chart's Save bar (share.js bar).
 // Pictures: your own title, subtitle and note, parts of the chart on or off, a size (as on screen, a slide, print at
-// 300 dpi, a square or a link preview, or your own), PNG, JPEG, SVG or PDF, on white or transparent. Data: CSV with
+// 300 dpi, a square or a link preview, or your own), its Resolution (half, once, twice or three times the size's pixels, with
+// the layout kept: Ed, 6 Dec 2026, "to make some of these a bit sharper"; the globe is drawn again that sharp), PNG, JPEG, SVG or
+// PDF, on white or transparent. MP4 and GIF show about how big the file will be. Data: CSV with
 // column names for code, or Excel with plain column names (download.js), as on the Global Waste Trade Data Hub.
 // The page says what each chart can do through SPOTShare.page (save.js):
 //   shot(k, {hide, look}) -> {cap, title, caption, bgs?, look?}: the chart drawn once (SPOTShare.capture) with its key drawn
@@ -27,15 +29,22 @@ window.SPOTSave = (function () {
   // a clip's sizes: no print or link-preview sizes; a GIF is kept to about 960 x 540 (a GIF of a turning globe at slide size is
   // over 30 MB for 15 seconds, too big for most email), and the smaller slide is smaller again
   const NOT_CLIP = new Set(['print', 'card']), LENGTHS = [5, 10, 15];
+  // Resolution: the size's pixels times this, the layout the same (so text and lines are as big against the picture, only sharper)
+  const RES = [[.5, '½×'], [1, '1×'], [2, '2×'], [3, '3×']];
+  // a GIF's frame: about 960 x 540 at 1x, and never more than 1,920 x 1,080 (a 15-second GIF of the turning globe that size is
+  // about 100 MB); an MP4's: the biggest this browser's H.264 encoder takes (clip.js mp4Max), 1,920 x 1,080 until it is known
+  const GIF_MAX = 1920 * 1080;
   const even = v => Math.max(2, Math.floor(v / 2) * 2);
   const LIGHT = [{id: 'white', label: 'White', bg: '#ffffff', look: 'light'}, {id: 'none', label: 'Transparent', bg: 'none', look: 'clear'}];
   const store = {get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
-  const prefs = Object.assign({size: 'screen', fmt: 'png', bg: null, cw: 1600, ch: '', len: 15, loop: true, moves: {}}, store.get('spot-save') || {});
+  const prefs = Object.assign({size: 'screen', fmt: 'png', bg: null, cw: 1600, ch: '', len: 15, loop: true, moves: {}, res: 1}, store.get('spot-save') || {});
   // your own words, kept for each chart title while the page is open
   const words = new Map();
   let dlg = null, k = null, shot = null, pic = null, url = null, opener = null, token = 0, hide = new Set();
   // clips: the preview playing (its stop), its turn, the clip being made (an AbortController), whether this browser makes MP4
-  let stopPlay = null, playToken = 0, making = null, mp4 = null;
+  let stopPlay = null, playToken = 0, making = null, mp4 = null, mp4Big = {w: 1920, h: 1080};
+  // how sharp the page draws its own pictures (the globe) for this picture: pixels a page pixel, 2 to 4 (update)
+  let wantRatio = 2;
 
   const $ = sel => dlg.querySelector(sel);
   const page = () => S.page || {};
@@ -54,6 +63,7 @@ window.SPOTSave = (function () {
             <fieldset class="ssv-sizes"><legend>Size</legend><div class="ssv-list"></div>
               <div class="ssv-custom" hidden><label><span>Width</span><input type="number" name="cw" min="200" max="8192" step="10" inputmode="numeric"></label><span aria-hidden="true">×</span><label><span>Height</span><input type="number" name="ch" min="100" max="8192" step="10" inputmode="numeric" placeholder="Auto"></label><span class="ssv-px">px</span></div>
             </fieldset>
+            <fieldset class="ssv-seg ssv-res"><legend>Resolution</legend><div class="ssv-segs">${RES.map(([v, l]) => `<label title="${v === 1 ? 'The size’s own pixels' : v < 1 ? 'Half the pixels: a smaller file' : `${v} times the pixels: sharper`}"><input type="radio" name="res" value="${v}"><span>${l}</span></label>`).join('')}</div></fieldset>
             <fieldset class="ssv-seg ssv-fmt"><legend>Format</legend><div class="ssv-segs"></div><p class="ssv-hint" hidden></p></fieldset>
             <fieldset class="ssv-anim" hidden><legend>Animation</legend>
               <div class="ssv-seg ssv-moves"><div class="ssv-segs"></div></div>
@@ -61,6 +71,7 @@ window.SPOTSave = (function () {
               <label class="ssv-check"><input type="checkbox" name="loop"><span>Loop, ending where it starts</span></label>
             </fieldset>
             <fieldset class="ssv-seg ssv-bg"><legend>Background</legend><div class="ssv-segs"></div></fieldset>
+            <p class="ssv-warn" hidden role="note"></p>
             <button type="button" class="ssv-go">Save picture</button>
             <div class="ssv-prog" hidden role="status"><div class="ssv-meter"><i></i></div><span class="ssv-ptext"></span><button type="button" class="ssv-stop">Cancel</button></div>
           </section>
@@ -86,6 +97,7 @@ window.SPOTSave = (function () {
     dlg.addEventListener('change', e => {
       const n = e.target.name;
       if (n === 'size') { prefs.size = e.target.value; keep(); sync(); update(); }
+      if (n === 'res') { prefs.res = +e.target.value; keep(); sync(); update(); }
       if (n === 'fmt') { const was = isClip(); prefs.fmt = e.target.value; keep(); sync(); if (was !== isClip()) recapture(); else update(); }
       if (n === 'bg') { prefs.bg = e.target.value; keep(); update(); }
       if (n === 'len') { prefs.len = +e.target.value; keep(); update(); }
@@ -140,28 +152,46 @@ window.SPOTSave = (function () {
     if (z.id === 'custom') { const w = Math.max(200, Math.min(8192, +prefs.cw || 1600)), h = +prefs.ch ? Math.max(100, Math.min(8192, +prefs.ch)) : null; return {id: 'custom', w, h}; }
     return z;
   }
-  // A clip's frame in pixels: even sides (as H.264 needs); MP4 up to 3840 x 2160, GIF up to about 960 x 540
-  function clipSize(z = sizeNow()) {
+  // the Resolution chosen, where it applies: not to SVG (drawn in lines, sharp at any size) or your own size (its pixels as typed)
+  function res() {
+    if (prefs.fmt === 'svg' || sizeNow().id === 'custom') return 1;
+    const r = +prefs.res; return RES.some(x => x[0] === r) ? r : 1;
+  }
+  // a picture's size for compose: a fixed size times the resolution; as on screen, twice the page's pixels (once for SVG) times it
+  const frameFor = (z, r = res()) => z.w ? {size: {w: Math.round(z.w * r), h: z.h ? Math.round(z.h * r) : null}, scale: 1} : {size: null, scale: (prefs.fmt === 'svg' ? 1 : 2) * r};
+  // A clip's frame in pixels: even sides (as H.264 needs); the size times the resolution, an MP4 up to the encoder's biggest, a
+  // GIF up to about 960 x 540 at 1x (the smaller slide smaller again) and never more than GIF_MAX
+  function clipSize(z = sizeNow(), fmt = prefs.fmt) {
     let w = z.w, h = z.h;
     if (!w || !h) { const p = S.compose(shot.cap, {...words2(), size: w ? {w, h: null} : null, scale: 1, text: z.text}); w = p.w; h = p.h; }
-    const gif = prefs.fmt === 'gif', f = gif && z.gif ? Math.min(1, Math.sqrt(960 * 540 / (w * h))) * z.gif
-      : Math.min(1, Math.sqrt((gif ? 960 * 540 : 3840 * 2160) / (w * h)), (gif ? 1280 : 3840) / Math.max(w, h));
+    const r = res(), gif = fmt === 'gif'; w *= r; h *= r;
+    const area = gif ? Math.min(GIF_MAX, 960 * 540 * r * r) : mp4Big.w * mp4Big.h, side = gif ? Math.min(2560, 1280 * r) : mp4Big.w;
+    const f = gif && z.gif ? Math.min(1, Math.sqrt(area / (w * h))) * z.gif : Math.min(1, Math.sqrt(area / (w * h)), side / Math.max(w, h));
     return {w: even(w * f), h: even(h * f), cut: f < 1};
   }
+  // About how big a clip's file will be: MP4 from Mediabunny's bit rate for QUALITY_HIGH H.264, GIF from its pixels and frames;
+  // each times what the chart's clips came to in tests (save.js clip rate: {mp4, gif}), as a busy globe fills far more than a chart.
+  function clipBytes(fmt, w, h, sec, rate = {}) {
+    if (fmt === 'gif') return w * h * 12.5 * sec * (rate.gif ?? .02);
+    const bps = 3e6 * Math.pow(w * h / (1920 * 1080), .95) * 0.3 * Math.exp(2.5538 * .75);
+    return bps * sec / 8 * (rate.mp4 ?? .4);
+  }
+  const mb = b => b < 1e6 ? 'under 1 MB' : b < 1.5e7 ? `about ${Math.round(b / 1e6)} MB` : `about ${Math.round(b / 5e6) * 5} MB`;
   // The picture as chosen: your words, the chart, at the chosen size.
   function composeNow(o = {}) {
     if (!shot) return null;
     const z = sizeNow(), b = bgNow(), svg = prefs.fmt === 'svg';
     if (isClip()) { const c = clipSize(z); return S.compose(shot.cap, {...words2(), bg: b.bg, dark: !!b.dark, size: {w: c.w, h: c.h}, text: z.text}); }
-    return S.compose(shot.cap, {
-      ...words2(), bg: b.bg, dark: !!b.dark, size: z.w ? {w: z.w, h: z.h || null} : null, scale: z.w ? 1 : (svg || o.preview ? 1 : 2), text: z.text,
-    });
+    // the preview is drawn in lines (an SVG), so its own size does not matter: as on screen, it is the page's
+    return S.compose(shot.cap, {...words2(), bg: b.bg, dark: !!b.dark, ...(o.preview && !z.w ? {size: null, scale: 1} : frameFor(z)), text: z.text});
   }
   function sync() {
     const clip = isClip(), info = clipInfo();
     $('.ssv-custom').hidden = sizeNow().id !== 'custom';
     dlg.querySelectorAll('.ssv-list [data-size]').forEach(l => { const z = SIZES.find(x => x.id === l.dataset.size); l.hidden = clip ? NOT_CLIP.has(z.id) : !!z.clipOnly; });
     dlg.querySelectorAll('[name=size]').forEach(i => { i.checked = i.value === sizeNow().id; });
+    $('.ssv-res').hidden = prefs.fmt === 'svg' || sizeNow().id === 'custom';
+    dlg.querySelectorAll('[name=res]').forEach(i => { i.checked = +i.value === res(); });
     dlg.querySelectorAll('.ssv-fmt [data-clip]').forEach(l => { l.hidden = !info; });
     const noMP4 = mp4 === false, mp4Label = dlg.querySelector('.ssv-fmt [data-fmt=mp4]');
     if (mp4Label) { mp4Label.classList.toggle('is-off', noMP4); mp4Label.querySelector('input').disabled = noMP4; mp4Label.title = noMP4 ? 'This browser cannot make videos. GIF works everywhere.' : ''; }
@@ -186,7 +216,7 @@ window.SPOTSave = (function () {
       if (z.id === 'custom') { el.textContent = ''; continue; }
       let w, h;
       if (isClip()) ({w, h} = clipSize(z));
-      else ({w, h} = S.compose(shot.cap, {...words2(), size: z.w ? {w: z.w, h: z.h || null} : null, scale: z.w ? 1 : prefs.fmt === 'svg' ? 1 : 2, text: z.text}));
+      else ({w, h} = S.compose(shot.cap, {...words2(), ...frameFor(z, z.id === 'custom' ? 1 : res()), text: z.text}));
       el.textContent = `${w.toLocaleString('en-GB')} × ${h.toLocaleString('en-GB')} px`;
     }
   }
@@ -196,15 +226,27 @@ window.SPOTSave = (function () {
     if (shot && (bgNow().look || null) !== (shot.look || null)) { recapture(); return; }
     pic = composeNow();
     if (!pic) return;
+    // a picture the page draws itself (the globe, the Maps tab's place names) is drawn again, sharper, when this size and
+    // resolution need more of its pixels
+    const need = Math.max(2, Math.min(4, Math.ceil(pic.px * 4) / 4));
+    if (shot.cap.sharp && need > (shot.cap.ratio || 0) + .01) { wantRatio = need; recapture(); return; }
     const z = sizeNow();
     if (isClip()) {
-      const c = clipSize(z);
-      $('.ssv-dims').textContent = `${nums(c.w, c.h)} · ${prefs.fmt.toUpperCase()} · ${prefs.len} s` + (prefs.loop ? ', looping' : '') + (c.cut ? ' (GIFs are kept smaller)' : '');
+      const c = clipSize(z), gif = prefs.fmt === 'gif', sec = +prefs.len || 15, rate = clipInfo()?.rate, bytes = clipBytes(prefs.fmt, c.w, c.h, sec, rate);
+      const note = c.cut ? (gif ? ' (GIFs are kept smaller)' : ` (this browser's videos stop at ${nums(mp4Big.w, mp4Big.h)})`) : '';
+      $('.ssv-dims').textContent = `${nums(c.w, c.h)} · ${prefs.fmt.toUpperCase()} · ${sec} s` + (prefs.loop ? ', looping' : '') + ` · ${mb(bytes)}` + note;
+      // the size by the Save button too (on a phone the preview is scrolled away); a big GIF is too big for most email and heavy in
+      // a slide deck, so the panel says what the MP4 would be
+      const warn = $('.ssv-warn'), m = gif && bytes > 25e6 ? clipSize(z, 'mp4') : null;
+      warn.hidden = !m;
+      if (m) warn.textContent = `A big file, ${mb(bytes)}: too big for most email. ${mp4 === false ? 'A smaller resolution or length makes it smaller.' : `As an MP4 it would be ${mb(clipBytes('mp4', m.w, m.h, sec, rate))}.`}`;
+      $('.ssv-go').textContent = `${gif ? 'Save GIF' : 'Save video'} · ${mb(bytes)}`;
       dims(); play(); return;
     }
     halt();
+    $('.ssv-warn').hidden = true;
     const [w, h] = prefs.fmt === 'svg' ? [pic.w, pic.h] : S.fitPixels(pic.w, pic.h);
-    $('.ssv-dims').textContent = `${nums(w, h)} · ${FORMATS.find(f => f[0] === prefs.fmt)[1]}` + (z.dpi ? ` · ${z.dpi} dpi` : '') + (w < pic.w ? ' (as big as browsers draw)' : '');
+    $('.ssv-dims').textContent = `${nums(w, h)} · ${FORMATS.find(f => f[0] === prefs.fmt)[1]}` + (z.dpi ? ` · ${z.dpi * res()} dpi` : '') + (w < pic.w ? ' (as big as browsers draw)' : '');
     const preview = composeNow({preview: true});
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(new Blob([preview.svg], {type: 'image/svg+xml'}));
@@ -217,7 +259,7 @@ window.SPOTSave = (function () {
     halt();
     $('.ssv-frame').classList.add('is-busy');
     try {
-      const s = await page().shot(k, {hide, look: bgNow().look, clip: isClip()});
+      const s = await page().shot(k, {hide, look: bgNow().look, clip: isClip(), ratio: wantRatio});
       if (t !== token) return;
       shot = s;
       const w = words.get(wordsKey());
@@ -228,12 +270,14 @@ window.SPOTSave = (function () {
     } catch (err) { console.error(err); $('.ssv-dims').textContent = "Couldn't draw this chart. Try again."; }
     finally { if (t === token && !isClip()) $('.ssv-frame').classList.remove('is-busy'); }
   }
+  // the file name says a resolution other than 1x: -2x, -3x, or -small for half
+  const resTag = () => { const r = res(); return r === 1 ? '' : r < 1 ? '-small' : `-${r}x`; };
   async function savePicture() {
     const b = $('.ssv-go'); if (!shot) return;
     b.disabled = true;
     try {
-      const p = composeNow(), z = sizeNow(), base = (page().base?.(k) || 'spot-chart') + (z.id === 'screen' ? '' : '-' + (z.id === 'custom' ? `${p.w}x${p.h}` : z.id));
-      const blob = await S.render(p, prefs.fmt, {dpi: z.dpi, title: $('[name=title]').value.trim() || shot.title, subject: shot.caption});
+      const p = composeNow(), z = sizeNow(), base = (page().base?.(k) || 'spot-chart') + (z.id === 'screen' ? '' : '-' + (z.id === 'custom' ? `${p.w}x${p.h}` : z.id)) + resTag();
+      const blob = await S.render(p, prefs.fmt, {dpi: z.dpi && z.dpi * res(), title: $('[name=title]').value.trim() || shot.title, subject: shot.caption});
       S.download(base + '.' + prefs.fmt, blob);
     } catch (err) { console.error(err); S.note("Couldn't build that picture. Try another size or format."); }
     finally { b.disabled = false; }
@@ -278,7 +322,7 @@ window.SPOTSave = (function () {
       const C = await clipLib();
       if (prefs.fmt === 'mp4' && !(await C.canMP4())) { S.note("This browser can't make videos. Choose GIF."); return; }
       const job = await clipJob(false); if (!job) throw Error('clip');
-      const z = sizeNow(), name = (page().base?.(k) || 'spot-chart') + '-' + job.base + '-' + (z.id === 'screen' || z.id === 'custom' ? `${job.w}x${job.h}` : z.id) + '.' + prefs.fmt;
+      const z = sizeNow(), name = (page().base?.(k) || 'spot-chart') + '-' + job.base + '-' + (z.id === 'screen' || z.id === 'custom' ? `${job.w}x${job.h}` : z.id + resTag()) + '.' + prefs.fmt;
       const blob = await C.make({...job, signal: making.signal, onProgress(i, n) { const v = Math.round(i / n * 100); meter.style.width = v + '%'; text.textContent = `Making the ${what}… ${v}%`; }});
       S.download(name, blob);
     } catch (err) {
@@ -292,7 +336,7 @@ window.SPOTSave = (function () {
   function open(key, from) {
     if (!S.page?.shot) return;
     if (!dlg) build();
-    k = key; opener = from || null; shot = null; hide = new Set(); token++;
+    k = key; opener = from || null; shot = null; hide = new Set(); token++; wantRatio = Math.max(2, Math.min(4, 2 * res()));
     const P = page(), parts = P.parts?.(k) || [], formats = P.dataFormats?.(k) || [];
     $('.ssv-show').hidden = !parts.length;
     $('.ssv-checks').innerHTML = parts.map(p => `<label class="ssv-check"><input type="checkbox" name="part" value="${esc(p.id)}" checked><span>${esc(p.label)}</span></label>`).join('');
@@ -307,7 +351,8 @@ window.SPOTSave = (function () {
     $('.ssv-dims').textContent = ''; $('.ssv-frame img').removeAttribute('src');
     // a chart that moves: a clip format chosen on another chart comes back as PNG here if this one cannot move
     if (!clipInfo() && (prefs.fmt === 'mp4' || prefs.fmt === 'gif')) prefs.fmt = 'png';
-    if (clipInfo() && mp4 == null) clipLib().then(C => C.canMP4()).then(ok => { mp4 = ok; if (!ok && prefs.fmt === 'mp4') { prefs.fmt = 'gif'; recapture(); } if (dlg.open) sync(); }).catch(() => { mp4 = false; });
+    if (clipInfo() && mp4 == null) clipLib().then(async C => { const ok = await C.canMP4(); if (ok) mp4Big = (await C.mp4Max()) || mp4Big; return ok; })
+      .then(ok => { mp4 = ok; if (!ok && prefs.fmt === 'mp4') { prefs.fmt = 'gif'; recapture(); } else if (dlg.open && isClip()) update(); if (dlg.open) sync(); }).catch(() => { mp4 = false; });
     sync();
     dlg.showModal();
     $('[name=title]').focus({preventScroll: true});
