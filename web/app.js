@@ -7,6 +7,17 @@
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const TABS = ['maps', 'country', 'compare', 'relationships', 'data'];
   const ALIASES = {'world-map': 'maps', downloads: 'data', profiles: 'country', rankings: 'compare'};
+  // Ed (7 Dec 2026): the scatter of countries (relationships.js), once Relationships, is now Compare, and the tab that
+  // was Compare (places side by side, compare.js) is Charts for now. The panels keep their old names; the address uses
+  // the new ones: #compare is the scatter, #charts the places side by side. Old links still land: #relationships opens
+  // the scatter, and /?places=A,B#compare (Open in the Compare tab on the Maps and Globe pages) opens Charts.
+  const HASH = {compare: 'charts', relationships: 'compare'};
+  const FROM_HASH = {charts: 'compare', compare: 'relationships'};
+  function tabFromHash() {
+    const requested = location.hash.slice(1);
+    if (requested === 'compare' && new URLSearchParams(location.search).has('places')) return 'compare';
+    return ALIASES[requested] || FROM_HASH[requested] || requested || 'home';
+  }
   const state = {meta: null, entity: 'IND', tab: 'home', views: {}};
 
   async function api(path) {
@@ -26,7 +37,11 @@
     document.querySelectorAll('[data-app-tab]').forEach((b, i) => { const on = b.dataset.appTab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (name === 'home' && i === 0) ? 0 : -1; if (on && focus) b.focus(); });
     ['home', ...TABS].forEach(tab => { $('tab-' + tab).hidden = tab !== name; });
     if (name === 'home') state.views.home?.show(); else state.views.home?.hide();
-    const url = new URL(location.href); url.hash = name === 'home' ? '' : name; history.replaceState(null, '', url);
+    const url = new URL(location.href); url.hash = name === 'home' ? '' : HASH[name] || name;
+    // the places chosen for Charts stay in the address there (a shared link keeps them), but not with #compare, which
+    // they would turn into an old link to Charts
+    if (name === 'relationships') url.searchParams.delete('places');
+    history.replaceState(null, '', url);
     requestAnimationFrame(() => {
       const view = {maps: state.views.map, country: state.views.profile, compare: state.views.compare, relationships: state.views.relationships}[name];
       view?.resize?.();
@@ -40,7 +55,7 @@
       if (i >= 0 && next !== undefined) { event.preventDefault(); showTab(tabs[next].dataset.appTab, true); }
     });
     document.querySelector('.app-brand')?.addEventListener('click', event => { event.preventDefault(); showTab('home'); });
-    const fromHash = () => { const requested = location.hash.slice(1); showTab(ALIASES[requested] || requested || 'home'); };
+    const fromHash = () => showTab(tabFromHash());
     window.addEventListener('hashchange', fromHash);
     fromHash();
   }
@@ -120,7 +135,7 @@
         onMap: id => { showTab('maps'); state.views.map?.show?.(id); }});
       state.views.compare = window.SPOTCompare.create({...common, root: $('compare-root'), getEntity: () => state.entity,
         onSelect: id => { setEntity(id, 'compare'); showTab('country'); }});
-      // the Globe page's Compare places opens the Compare tab as /?places=A,B#compare
+      // the Globe page's Compare places opens the Charts tab as /?places=A,B#charts
       const placesWanted = new URLSearchParams(location.search).get('places');
       if (placesWanted) state.views.compare.setPlaces?.(placesWanted.split(','));
       state.views.relationships = window.SPOTRelationships.create({...common, onSelect: id => setEntity(id, 'relationships')});

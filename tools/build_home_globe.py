@@ -56,6 +56,10 @@ body = rep(body, 'aria-label="Preview settings"', 'aria-label="Trial settings"')
 body = rep(body, '<a href="/#maps">Maps</a>\n', '<a href="/#maps">Maps</a>\n    <a href="/globe">Globe</a>\n')
 # the animated Methods figure (How it works, a trial page) ends the menu, 6 Dec 2026
 body = rep(body, '<a href="/#data">Data</a>\n  </nav>', '<a href="/#data">Data</a>\n    <a href="/methods">How it works</a>\n  </nav>')
+# Relationships is now Compare, and Compare is Charts (Ed, 7 Dec 2026): the menu and the cards, as on the explorer
+body = rep(body, '<a href="/#compare">Compare</a>\n    <a href="/#relationships">Relationships</a>', '<a href="/#charts">Charts</a>\n    <a href="/#compare">Compare</a>')
+body = rep(body, '<a class="card" style="--c:var(--lblue)" href="/#compare">Compare</a>\n    <a class="card" style="--c:var(--blue)" href="/#relationships">Relationships</a>',
+           '<a class="card" style="--c:var(--lblue)" href="/#charts">Charts</a>\n    <a class="card" style="--c:var(--blue)" href="/#compare">Compare</a>')
 # the site menu links here (New homepage, trial); show the same link, marked as the current page
 body = rep(body, '<div class="ident"><a href="/credits#cite">Cite</a>', '<div class="ident"><a class="trial-link" href="/home-globe" aria-current="page">New homepage <span>trial</span></a><a href="/credits#cite">Cite</a>')
 body = rep(body, '<p class="art-credit">Litter illustrations: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a></p>',

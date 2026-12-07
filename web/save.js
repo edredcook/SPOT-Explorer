@@ -213,12 +213,14 @@
       // the release's own file: every statistic at full precision, through the download form when it is on
       data: fmt => fileData(q('#cmp-download'), fmt, 'compare', CHARTS.compare.title()),
     },
+    // Under the chart's frame, as on the Maps tab (Ed, 7 Dec 2026). The picture is the frame: the chart and its key.
     relationships: {
-      place: bar => { const host = q('#rel-plot'); if (!host) return false; host.after(bar); return true; },
-      el: () => q('.rel-card'),
-      title: () => `${text(q('#rel-y-output')?.selectedOptions[0])} against ${lower(text(q('#rel-x-output')?.selectedOptions[0]))}`,
-      note: () => caption(text(q('.rel-head p'))),
-      collapse: '.rel-head,.rel-controls,.rel-more,.chart-data,#rel-status,.spot-bar,.rel-tooltip',
+      place: bar => { const stage = q('#rel-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true,
+      el: () => q('#rel-stage'),
+      // the chart says what it shows: the measures, the places (regions, countries, one country's municipalities) and the style
+      title: () => window.SPOTRelationships?.active?.title() || text(q('#rel-title')),
+      note: () => caption(window.SPOTRelationships?.active?.caption() || 'Each circle is a place, placed by its released means'),
+      skip: 'button,input,select,.spot-bar,.rel-tooltip',
       data: fmt => fileData(q('#rel-csv'), fmt, null, CHARTS.relationships.title()),
     },
   };

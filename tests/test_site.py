@@ -537,7 +537,7 @@ class HomeTests(unittest.TestCase):
         self.assertNotIn('Column height', html)
         self.assertNotIn('id="cite-title"', html)
         cards = re.findall(r'<a class="home-card"[^>]*>([^<]*)</a>', html)
-        self.assertEqual(cards, ['Maps', 'Country profile', 'Compare', 'Relationships', 'Data', 'Globe'])
+        self.assertEqual(cards, ['Maps', 'Country profile', 'Charts', 'Compare', 'Data', 'Globe'])
         # the footer says "Please cite as" with the release citation once, and the old white bar is gone
         foot = (ROOT / 'web' / 'foot.js').read_text(encoding='utf-8')
         footer = foot[foot.index('function renderFoot'):foot.index('function renderCiteCard')]
@@ -583,16 +583,74 @@ class HomeTests(unittest.TestCase):
         # Ed (6 Dec 2026): "Put the globe tab after the flat map". On the explorer the link stays outside the tablist
         # (it is not a tab) and CSS places it second.
         client = APP.test_client()
-        menu = lambda html: [m for m in re.findall(r'href="(?:/#|#|/)?(maps|globe|country|compare|relationships|data)"', html)]
+        menu = lambda html: [m for m in re.findall(r'href="(?:/#|#|/)?(maps|globe|country|charts|compare|relationships|data)"', html)]
         for page in ('/globe', '/home-globe', '/credits'):
             html = client.get(page).get_data(as_text=True)
             nav = html[html.index('<nav'):html.index('</nav>')]
-            self.assertEqual(menu(nav), ['maps', 'globe', 'country', 'compare', 'relationships', 'data'], page)
+            self.assertEqual(menu(nav), ['maps', 'globe', 'country', 'charts', 'compare', 'data'], page)
         css = (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8')
         for rule in ('.app-navrow>.app-tabs{display:contents}', '.app-navrow>.app-tablink{order:1}', '.app-navrow>.app-tabs>[data-app-tab]:not(:first-child){order:2}'):
             self.assertIn(rule, css)
         home = client.get('/').get_data(as_text=True)
         self.assertIn('data-app-tab="maps">Maps</button>', home[home.index('<nav id="app-tabs"'):].split('</button>')[0] + '</button>')
+
+    def test_relationships_is_now_compare_and_compare_is_charts(self):
+        # Ed (7 Dec 2026): "Let's call it 'compare' instead of 'relationships'", and the old Compare tab "Charts" for now.
+        # The panels keep their keys; the menus, cards and addresses use the new names, and old links still land.
+        client = APP.test_client()
+        home = client.get('/').get_data(as_text=True)
+        tabs = re.findall(r'data-app-tab="([a-z]+)">([^<]+)</button>', home[home.index('<nav id="app-tabs"'):home.index('</nav>')])
+        self.assertEqual(tabs, [('maps', 'Maps'), ('country', 'Country profile'), ('compare', 'Charts'), ('relationships', 'Compare'), ('data', 'Data')])
+        for page in ('/', '/globe', '/home-globe', '/methods', '/credits'):
+            html = client.get(page).get_data(as_text=True)
+            self.assertNotIn('>Relationships<', html, page)
+            self.assertNotIn('#relationships"', html, page)
+        for page in ('/', '/globe'):
+            self.assertIn('data-cmp-tab>Open in the Charts tab</button>', client.get(page).get_data(as_text=True))
+        app = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("const HASH = {compare: 'charts', relationships: 'compare'};", app)
+        self.assertIn("const FROM_HASH = {charts: 'compare', compare: 'relationships'};", app)
+        self.assertIn("if (requested === 'compare' && new URLSearchParams(location.search).has('places')) return 'compare';", app)
+        self.assertIn("'#charts'; },", (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8'))
+
+    def test_compare_tab_is_laid_out_like_the_maps_tab(self):
+        # Ed (7 Dec 2026): the selectors in the left pane and the page designed like Maps and the Globe. The pane has the
+        # chart styles as tiles (as the Maps tab's Map style), then Presets, then Across and Up with Swap and the style's
+        # own choices, More options and Definitions and methods at its foot. Above the chart, Detail switches between
+        # Regions, Income groups, Countries and Municipalities, as on Maps. The chart is in a frame with its key along the
+        # foot and the Save bar beneath. No lines of explanation, no year by the title.
+        home = APP.test_client().get('/').get_data(as_text=True)
+        self.assertIn('<section id="tab-relationships" class="app-tab-panel" role="tabpanel"', home)  # full height, as Maps
+        self.assertIn('<div id="relationships-panel" class="analysis-card rel-workspace"></div>', home)
+        rel = (ROOT / 'web' / 'relationships.js').read_text(encoding='utf-8')
+        pane = rel[rel.index('<aside class="analysis-controls rel-pane"'):rel.index('</aside>')]
+        order = ('id="rel-style-heading">Chart style', 'class="map-style-tiles" role="radiogroup"', 'id="rel-preset-heading">Presets',
+                 'class="rel-presets" role="radiogroup"', 'id="rel-x-output"', 'id="rel-y-output"', 'id="rel-swap"', 'id="rel-style-opts"',
+                 '<details class="rel-more control-group">', 'class="control-foot"', 'Definitions and methods')
+        for part in order:
+            self.assertIn(part, pane)
+        self.assertEqual([pane.index(p) for p in order], sorted(pane.index(p) for p in order))
+        # the styles, and the levels in the Maps tab's order and words
+        styles = re.search(r"const STYLES = \{([^}]*)\}", rel).group(1)
+        self.assertEqual(re.findall(r"'(\w+)'", styles), ['Scatter', 'Bubbles', 'Thirds', 'Clouds'])
+        levels = re.search(r"const LEVELS = \[(.*?)\];", rel).group(1)
+        self.assertEqual(re.findall(r"\['(\w+)', '([^']+)'\]", levels),
+                         [('regional', 'Regions'), ('income', 'Income groups'), ('national', 'Countries'), ('municipal', 'Municipalities')])
+        maps = home[home.index('<div id="map-resolution"'):]
+        self.assertEqual(re.findall(r'data-level="(\w+)"', maps[:maps.index('</div>')]), ['regional', 'income', 'national', 'municipal'])
+        main = rel[rel.index('<div class="analysis-view rel-main">'):]
+        for a, b in (('id="rel-title"', 'class="map-where-bar"'), ('id="rel-detail" class="map-detail"', 'id="rel-reset" type="button" class="map-reset-all"'),
+                     ('class="map-where-bar"', 'id="rel-stage"'), ('id="rel-plot"', 'id="rel-legend"')):
+            self.assertLess(main.index(a), main.index(b))
+        # municipalities come one country at a time, from the municipal values the Maps tab reads
+        self.assertIn("'/api/municipal/values?' + new URLSearchParams({country: s.country", rel)
+        for gone in ('Each circle is a country', 'countries and territories shown', 'class="chart-data"', 'click to open its profile', 'year)}</'):
+            self.assertNotIn(gone, rel)
+        # the Save bar sits under the frame and takes the chart's own title and caption, which name the places shown
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn("relationships: {\n      place: bar => { const stage = q('#rel-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true,", save)
+        self.assertIn("title: () => window.SPOTRelationships?.active?.title() || text(q('#rel-title')),", save)
+        self.assertIn("note: () => caption(window.SPOTRelationships?.active?.caption()", save)
 
     def test_globe_trial_sits_beside_the_homepage(self):
         # /home-globe is a trial homepage for feedback: its own page, same-origin scripts
@@ -825,7 +883,7 @@ class HomeTests(unittest.TestCase):
         index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
         # the same menu, with links in place of the explorer's tabs: Globe after Maps, How it works last
         nav = html[html.index('<nav class="app-tabs"'):html.index('</nav>')]
-        self.assertEqual(re.findall(r'<a class="app-tablink" href="([^"]+)"', nav), ['/#maps', '/globe', '/#country', '/#compare', '/#relationships', '/#data', '/methods'])
+        self.assertEqual(re.findall(r'<a class="app-tablink" href="([^"]+)"', nav), ['/#maps', '/globe', '/#country', '/#charts', '/#compare', '/#data', '/methods'])
         self.assertIn('<a class="app-tablink" href="/globe" aria-current="page">Globe</a>', nav)
         ident = lambda page: page[page.index('<div class="app-identity">'):page.index('</header>')]
         self.assertEqual(ident(html), ident(index))
@@ -1002,7 +1060,7 @@ class HomeTests(unittest.TestCase):
         compare = (ROOT / 'web' / 'mapcompare.js').read_text(encoding='utf-8')
         self.assertIn('if (ctx.mark) {', compare)
         self.assertIn('ctx.linked ? ctx.linked()', compare)
-        # "Open in the Compare tab" goes to /?places=A,B#compare
+        # "Open in the Charts tab" goes to /?places=A,B#charts
         self.assertIn("new URLSearchParams(location.search).get('places')", (ROOT / 'web' / 'app.js').read_text(encoding='utf-8'))
         # the street base map's tiles are allowed by the page's content policy
         response = client.get('/globe')

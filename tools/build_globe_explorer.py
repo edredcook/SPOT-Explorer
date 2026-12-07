@@ -1005,7 +1005,10 @@ import re  # noqa: E402
 head = cut(INDEX, '<header class="app-header">', '</header>')
 tabs = re.findall(r'data-app-tab="([a-z]+)">([^<]+)</button>', head)
 assert [t for t, _ in tabs] == ['maps', 'country', 'compare', 'relationships', 'data'], tabs
-links = [('/#maps', 'Maps'), ('/globe', 'Globe')] + [('/#' + t, name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
+# (7 Dec 2026: the tabs keep their keys, but the address uses their names, as app.js's HASH: Charts is /#charts and
+# Compare, the scatter that was Relationships, /#compare)
+TAB_HASH = {'compare': 'charts', 'relationships': 'compare'}
+links = [('/#maps', 'Maps'), ('/globe', 'Globe')] + [('/#' + TAB_HASH.get(t, t), name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
 nav = ('  <div class="app-navrow">\n  <nav class="app-tabs" aria-label="Views">\n'
        + ''.join(f'    <a class="app-tablink" href="{h}"{" aria-current=\"page\"" if h == "/globe" else ""}>{n}</a>\n' for h, n in links)
        + '  </nav>\n  </div>\n')
@@ -1159,6 +1162,10 @@ strengthIn.addEventListener('change', () => { clearTimeout(strengthTimer); apply
 strengthControl();
 const segHooks = {
   look: () => { strength = null; strengthControl(); applyLook(); },""")
+# ---------- 7 Dec 2026: Relationships is now Compare, and Compare is Charts (Ed) ----------
+# The menu and Methods come from the explorer's page (above); the compare cards' link to the tab of places side by side
+# names it and goes to /?places=A,B#charts (globe-explore.js).
+html = rep(html, 'data-cmp-tab>Open in the Compare tab</button>', 'data-cmp-tab>Open in the Charts tab</button>')
 # the styles: the Maps tab's own do the page; these are the globe's own parts only
 css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')

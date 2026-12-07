@@ -647,24 +647,55 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .cmp-row.extra .cmp-name{fill:var(--orange-ink)}
 .cmp-row:hover .cmp-name{text-decoration:underline}
 
-/* Relationships */
-.relationships-workspace{display:block}
-.rel-card{max-width:960px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px 22px 20px;display:flex;flex-direction:column;gap:10px}
-.rel-head p{font-size:12px}
-.rel-controls{display:grid;grid-template-columns:minmax(200px,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
-.rel-axis{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:4px;min-width:0}
-.rel-axis legend{font-size:12px;font-weight:500;padding:0;margin-bottom:5px}
-.rel-more>summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--blue-ink);padding:2px 0}
-.rel-more-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;padding:10px 0 2px;align-items:end}
-.rel-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px}
-.rel-legend span{display:flex;align-items:center;gap:6px}
-.rel-legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
-.rel-plot{position:relative;width:100%;max-width:900px;margin:0 auto;min-height:280px}
-.rel-plot svg{display:block;margin:0 auto;max-width:100%;height:auto;font-family:var(--sans)}
+/* Compare (was Relationships): the Maps tab's layout (Ed, 7 Dec 2026). The pane holds the choices; on the right the
+   title row, then the chart in a frame like the map's with its key along the foot, then the Save bar. */
+.rel-main{padding:14px 16px 12px}
+.rel-heading{align-items:center;flex-wrap:nowrap}
+.rel-heading h1{min-width:0;flex:1 1 auto;font-size:26px;line-height:1.15}
+.rel-main .map-where-bar{margin-top:6px}
+/* a style that does not suit the Detail chosen (Clouds needs groups of places) */
+.map-style-tile.is-off{opacity:.45;cursor:not-allowed}
+.map-style-tile.is-off:hover{border-color:#c5cfda}
+/* Presets: ready-made pairs of measures, under the chart styles, as smaller buttons */
+.rel-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.rel-presets button{min-height:34px;padding:5px 8px;border:1px solid #c5cfda;border-radius:7px;background:#fff;font-size:12px;font-weight:500;line-height:1.2;color:var(--ink);text-align:left}
+.rel-presets button:hover{border-color:#7f8fa1;background:#f5f8fb}
+.rel-presets button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.rel-style-opts{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.rel-style-opts[hidden]{display:none}
+/* the measures' menus a touch smaller than the Maps tab's, so a unit such as Per person (kg/person/year) fits the pane */
+.rel-axes{margin-top:-2px;padding:10px 9px 11px}
+.rel-pane .map-style-panel select{font-size:13px;padding:6px 24px 6px 8px}
+.rel-axes .map-style-field select+select{margin-top:2px}
+.rel-more>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rel-more>summary::-webkit-details-marker{display:none}
+.rel-more>summary:after{content:"";width:8px;height:8px;margin:0 4px 3px 0;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+.rel-more[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.rel-more>summary:hover{color:var(--blue-ink)}
+.rel-more>.map-style-panel{margin-top:0}
+.rel-more .check{font-weight:500}
+.rel-stage{position:relative;flex:1;min-height:260px;display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #b6c6d4;border-radius:6px;margin-top:6px}
+.rel-plot{position:relative;flex:1;min-height:200px;overflow:hidden}
+.rel-plot svg{position:absolute;left:0;top:0;display:block;font-family:var(--sans)}
+.rel-plot .chart-axis text,.rel-plot .chart-axis{font-size:12px}
+.rel-plot .chart-axis-title{font-size:12px;fill:#4a5868}
+.rel-empty{font-size:13px;fill:var(--muted)}
+.rel-key{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:4px 22px;padding:8px 12px 9px;border-top:1px solid #b6c6d4;background:#fff;font-size:12px}
+.rel-key:empty{display:none}
+.rel-key-name{font-size:13px;font-weight:700;line-height:1.3;margin-right:4px}
+.rel-key-list{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none}
+.rel-key-list li{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.rel-key-list i{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+.rel-key-size{display:flex;align-items:center;gap:8px;margin:0}
+.rel-key-size svg{flex:none;overflow:visible}
+.rel-key-sizes{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none;font-size:11.5px;line-height:1.35;color:#4a5868}
+.rel-key .bivariate-grid{margin:0}
+.rel-thirds line{stroke:#a9b6c4;stroke-width:1;stroke-dasharray:4 3}
 .rel-point{cursor:pointer;outline:none}
 .rel-point:focus .rel-mark{stroke:var(--ink);stroke-width:2}
 .rel-ring{fill:none;stroke:var(--ink);stroke-width:2}
 .rel-label{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.rel-label.is-chosen{font-weight:700}
 .rel-tooltip{position:absolute;z-index:5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 11px;max-width:280px;font-size:12px;box-shadow:var(--shadow);pointer-events:none}
 .rel-tooltip p{margin-top:3px}
 
@@ -773,7 +804,7 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .home-card:hover{border-color:var(--ink)}
 
 /* Narrow screens */
-@media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rel-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){
   .app-header{flex-wrap:wrap;gap:4px 14px;padding:6px 12px 0}
   .app-navrow{order:3;width:100%;overflow-x:auto}
@@ -788,7 +819,10 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .map-workspace .map-main.is-comparing{height:auto;min-height:0}
   .cmp-grid{overflow:visible}
   .sources-layout{grid-template-columns:minmax(0,1fr)}
-  .rel-controls{grid-template-columns:minmax(0,1fr)}
+  /* phones and narrow tablets: the chart keeps a shape of its own under the pane */
+  .rel-stage{flex:none;min-height:0}
+  .rel-plot{flex:none;height:min(84vw,64vh);min-height:300px}
+  .rel-heading h1{font-size:22px}
   .source-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:600px){
@@ -824,7 +858,6 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
   .profile-head{padding:14px}
   .picker-row{flex-wrap:wrap}
   .picker-row select{flex:1 1 100%}
-  .rel-more-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:900px){
   .home-hero{height:auto;display:flex;flex-direction:column;gap:12px;padding:20px 0 16px}
