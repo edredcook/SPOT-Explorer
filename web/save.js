@@ -210,8 +210,11 @@
       title: () => text(q('#cmp-title')),
       note: () => caption('Unit: ' + text(q('#cmp-unit-label'))),
       collapse: '.plot-heading,.compare-status,.chart-data,.spot-bar', fit: true,
+      // the bar charts' key is a row of switches: the parts shown are drawn, the hidden ones left out
+      skip: 'button:not(.bar-key-item),.bar-key-item[aria-pressed="false"],input,select,.spot-bar,.save',
       // the release's own file: every statistic at full precision, through the download form when it is on
-      data: fmt => fileData(q('#cmp-download'), fmt, 'compare', CHARTS.compare.title()),
+      // bar charts carry their own file of the means drawn; only the release's file goes through the download form
+      data: fmt => fileData(q('#cmp-download'), fmt, q('#cmp-download')?.dataset.download ? 'compare' : null, CHARTS.compare.title()),
     },
     // Under the chart's frame, as on the Maps tab (Ed, 7 Dec 2026). The picture is the frame: the chart and its key.
     relationships: {

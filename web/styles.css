@@ -646,6 +646,33 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .cmp-row.focus .cmp-name{font-weight:700}
 .cmp-row.extra .cmp-name{fill:var(--orange-ink)}
 .cmp-row:hover .cmp-name{text-decoration:underline}
+.cmp-row.focus .bar-seg{stroke:var(--ink);stroke-width:1.2}
+/* Charts tab: the chart in a frame with its key along the foot, as the Maps tab's map (Ed, 7 Dec 2026) */
+#cmp-grouping-controls,.cmp-mode-panel{display:flex;flex-direction:column;gap:10px}
+.cmp-mode-panel[hidden]{display:none}
+.cmp-modes button{padding:6px 6px;font-size:12.5px}
+.cmp-layout{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.cmp-layout .segmented button{display:inline-flex;align-items:center;gap:5px;padding:5px 10px}
+.cmp-layout .segmented svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.cmp-layout [hidden]{display:none}
+.cmp-frame{border:1px solid #b6c6d4;border-radius:6px;background:#fff;margin-top:6px;overflow:hidden}
+.cmp-frame .compare-chart{padding:10px 12px 4px}
+.cmp-frame-key{margin:0;padding:8px 14px;border-top:1px solid #dbe3ea;background:#fbfcfd}
+.cmp-frame-key[hidden]{display:none}
+.bar-key{list-style:none;display:flex;flex-wrap:wrap;gap:4px 6px;font-size:13px}
+.bar-key button{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:3px 9px 3px 6px;border:1px solid transparent;border-radius:6px;background:none;color:var(--ink);font-size:13px;line-height:1.2;text-align:left}
+.bar-key button:hover{border-color:#c5cfda;background:#fff}
+.bar-key button i{flex:none;width:14px;height:14px;border-radius:3px}
+.bar-key button[aria-pressed="false"]{color:var(--muted);text-decoration:line-through}
+.bar-key button[aria-pressed="false"] i{background:none!important;box-shadow:inset 0 0 0 1.5px #9aa6b3}
+.bar-key-range{display:flex;align-items:center;gap:7px;padding:3px 6px}
+.bar-key-range svg{width:28px;height:16px;fill:none;stroke:var(--ink);stroke-width:1.8}
+.bar-seg{stroke:#fff;stroke-width:.75}
+.bar-range{stroke:var(--ink);stroke-width:1.6;fill:none}
+.bar-value{font-size:11px;fill:var(--ink);font-variant-numeric:tabular-nums}
+.cmp-chip-swatch{flex:none;width:12px;height:12px;border-radius:3px;margin-left:-2px}
+.cmp-measure-chips .entity-chip{max-width:100%}
+.cmp-measure-chips .entity-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* Compare (was Relationships): the Maps tab's layout (Ed, 7 Dec 2026). The pane holds the choices; on the right the
    title row, then the chart in a frame like the map's with its key along the foot, then the Save bar. */
