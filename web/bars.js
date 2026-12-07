@@ -349,7 +349,7 @@
   // The key under the chart: one switch per part or measure (shown or hidden), and the range when drawn.
   function keyMarkup(model) {
     if (model.style === 'bars') return model.range ? '<li class="bar-key-range"><svg viewBox="0 0 28 16" aria-hidden="true"><path d="M2 8h24M2 4v8M26 4v8"/></svg>5th to 95th percentile</li>' : '';
-    return model.series.map(x => `<li><button type="button" data-part="${esc(x.key)}" aria-pressed="${model.shown.includes(x) ? 'true' : 'false'}"><i style="background:${esc(x.colour)}"></i>${esc(x.label)}</button></li>`).join('');
+    return model.series.map(x => `<li><button type="button" class="bar-key-item" data-part="${esc(x.key)}" aria-pressed="${model.shown.includes(x) ? 'true' : 'false'}"><i style="background:${esc(x.colour)}"></i>${esc(x.label)}</button></li>`).join('');
   }
 
   // The data table and file: one row per place, a column per part or measure (and the total for stacks).

@@ -210,6 +210,8 @@
       title: () => text(q('#cmp-title')),
       note: () => caption('Unit: ' + text(q('#cmp-unit-label'))),
       collapse: '.plot-heading,.compare-status,.chart-data,.spot-bar', fit: true,
+      // the bar charts' key is a row of switches: the parts shown are drawn, the hidden ones left out
+      skip: 'button:not(.bar-key-item),.bar-key-item[aria-pressed="false"],input,select,.spot-bar,.save',
       // the release's own file: every statistic at full precision, through the download form when it is on
       // bar charts carry their own file of the means drawn; only the release's file goes through the download form
       data: fmt => fileData(q('#cmp-download'), fmt, q('#cmp-download')?.dataset.download ? 'compare' : null, CHARTS.compare.title()),
