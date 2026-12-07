@@ -217,8 +217,9 @@
     relationships: {
       place: bar => { const stage = q('#rel-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true,
       el: () => q('#rel-stage'),
-      title: () => text(q('#rel-title')),
-      note: () => caption('Each circle is a country or territory, placed by its released means'),
+      // the chart says what it shows: the measures, the places (regions, countries, one country's municipalities) and the style
+      title: () => window.SPOTRelationships?.active?.title() || text(q('#rel-title')),
+      note: () => caption(window.SPOTRelationships?.active?.caption() || 'Each circle is a place, placed by its released means'),
       skip: 'button,input,select,.spot-bar,.rel-tooltip',
       data: fmt => fileData(q('#rel-csv'), fmt, null, CHARTS.relationships.title()),
     },

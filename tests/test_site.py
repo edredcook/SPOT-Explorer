@@ -615,23 +615,42 @@ class HomeTests(unittest.TestCase):
 
     def test_compare_tab_is_laid_out_like_the_maps_tab(self):
         # Ed (7 Dec 2026): the selectors in the left pane and the page designed like Maps and the Globe. The pane has the
-        # comparisons as tiles, Across and Up with Swap, More options and Definitions and methods at its foot; the chart
-        # is in a frame with its key along the foot and the Save bar beneath. No lines of explanation, no year by the title.
+        # chart styles as tiles (as the Maps tab's Map style), then Presets, then Across and Up with Swap and the style's
+        # own choices, More options and Definitions and methods at its foot. Above the chart, Detail switches between
+        # Regions, Income groups, Countries and Municipalities, as on Maps. The chart is in a frame with its key along the
+        # foot and the Save bar beneath. No lines of explanation, no year by the title.
         home = APP.test_client().get('/').get_data(as_text=True)
         self.assertIn('<section id="tab-relationships" class="app-tab-panel" role="tabpanel"', home)  # full height, as Maps
         self.assertIn('<div id="relationships-panel" class="analysis-card rel-workspace"></div>', home)
         rel = (ROOT / 'web' / 'relationships.js').read_text(encoding='utf-8')
         pane = rel[rel.index('<aside class="analysis-controls rel-pane"'):rel.index('</aside>')]
-        for part in ('class="map-style-tiles" role="radiogroup"', 'id="rel-x-output"', 'id="rel-y-output"', 'id="rel-swap"',
-                     '<details class="rel-more control-group">', 'class="control-foot"', 'Definitions and methods'):
+        order = ('id="rel-style-heading">Chart style', 'class="map-style-tiles" role="radiogroup"', 'id="rel-preset-heading">Presets',
+                 'class="rel-presets" role="radiogroup"', 'id="rel-x-output"', 'id="rel-y-output"', 'id="rel-swap"', 'id="rel-style-opts"',
+                 '<details class="rel-more control-group">', 'class="control-foot"', 'Definitions and methods')
+        for part in order:
             self.assertIn(part, pane)
+        self.assertEqual([pane.index(p) for p in order], sorted(pane.index(p) for p in order))
+        # the styles, and the levels in the Maps tab's order and words
+        styles = re.search(r"const STYLES = \{([^}]*)\}", rel).group(1)
+        self.assertEqual(re.findall(r"'(\w+)'", styles), ['Scatter', 'Bubbles', 'Thirds', 'Clouds'])
+        levels = re.search(r"const LEVELS = \[(.*?)\];", rel).group(1)
+        self.assertEqual(re.findall(r"\['(\w+)', '([^']+)'\]", levels),
+                         [('regional', 'Regions'), ('income', 'Income groups'), ('national', 'Countries'), ('municipal', 'Municipalities')])
+        maps = home[home.index('<div id="map-resolution"'):]
+        self.assertEqual(re.findall(r'data-level="(\w+)"', maps[:maps.index('</div>')]), ['regional', 'income', 'national', 'municipal'])
         main = rel[rel.index('<div class="analysis-view rel-main">'):]
-        self.assertLess(main.index('id="rel-title"'), main.index('id="rel-stage"'))
-        self.assertLess(main.index('id="rel-plot"'), main.index('id="rel-legend"'))
+        for a, b in (('id="rel-title"', 'class="map-where-bar"'), ('id="rel-detail" class="map-detail"', 'id="rel-reset" type="button" class="map-reset-all"'),
+                     ('class="map-where-bar"', 'id="rel-stage"'), ('id="rel-plot"', 'id="rel-legend"')):
+            self.assertLess(main.index(a), main.index(b))
+        # municipalities come one country at a time, from the municipal values the Maps tab reads
+        self.assertIn("'/api/municipal/values?' + new URLSearchParams({country: s.country", rel)
         for gone in ('Each circle is a country', 'countries and territories shown', 'class="chart-data"', 'click to open its profile', 'year)}</'):
             self.assertNotIn(gone, rel)
+        # the Save bar sits under the frame and takes the chart's own title and caption, which name the places shown
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
         self.assertIn("relationships: {\n      place: bar => { const stage = q('#rel-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true,", save)
+        self.assertIn("title: () => window.SPOTRelationships?.active?.title() || text(q('#rel-title')),", save)
+        self.assertIn("note: () => caption(window.SPOTRelationships?.active?.caption()", save)
 
     def test_globe_trial_sits_beside_the_homepage(self):
         # /home-globe is a trial homepage for feedback: its own page, same-origin scripts

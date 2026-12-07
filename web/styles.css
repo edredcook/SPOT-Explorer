@@ -652,9 +652,17 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .rel-main{padding:14px 16px 12px}
 .rel-heading{align-items:center;flex-wrap:nowrap}
 .rel-heading h1{min-width:0;flex:1 1 auto;font-size:26px;line-height:1.15}
-.rel-heading .map-reset-all{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 13px 4px 10px;border:1px solid #a9b6c4;border-radius:8px;background:#fff;color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap}
-.rel-heading .map-reset-all:hover{background:#eef2f6;border-color:var(--ink)}
-.rel-heading .map-reset-all svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rel-main .map-where-bar{margin-top:6px}
+/* a style that does not suit the Detail chosen (Clouds needs groups of places) */
+.map-style-tile.is-off{opacity:.45;cursor:not-allowed}
+.map-style-tile.is-off:hover{border-color:#c5cfda}
+/* Presets: ready-made pairs of measures, under the chart styles, as smaller buttons */
+.rel-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.rel-presets button{min-height:34px;padding:5px 8px;border:1px solid #c5cfda;border-radius:7px;background:#fff;font-size:12px;font-weight:500;line-height:1.2;color:var(--ink);text-align:left}
+.rel-presets button:hover{border-color:#7f8fa1;background:#f5f8fb}
+.rel-presets button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.rel-style-opts{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.rel-style-opts[hidden]{display:none}
 /* the measures' menus a touch smaller than the Maps tab's, so a unit such as Per person (kg/person/year) fits the pane */
 .rel-axes{margin-top:-2px;padding:10px 9px 11px}
 .rel-pane .map-style-panel select{font-size:13px;padding:6px 24px 6px 8px}
@@ -678,11 +686,16 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums;white-spa
 .rel-key-list{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none}
 .rel-key-list li{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .rel-key-list i{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
-.rel-key-size{display:flex;align-items:center;gap:4px;margin:0}
+.rel-key-size{display:flex;align-items:center;gap:8px;margin:0}
+.rel-key-size svg{flex:none;overflow:visible}
+.rel-key-sizes{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none;font-size:11.5px;line-height:1.35;color:#4a5868}
+.rel-key .bivariate-grid{margin:0}
+.rel-thirds line{stroke:#a9b6c4;stroke-width:1;stroke-dasharray:4 3}
 .rel-point{cursor:pointer;outline:none}
 .rel-point:focus .rel-mark{stroke:var(--ink);stroke-width:2}
 .rel-ring{fill:none;stroke:var(--ink);stroke-width:2}
 .rel-label{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.rel-label.is-chosen{font-weight:700}
 .rel-tooltip{position:absolute;z-index:5;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 11px;max-width:280px;font-size:12px;box-shadow:var(--shadow);pointer-events:none}
 .rel-tooltip p{margin-top:3px}
 
