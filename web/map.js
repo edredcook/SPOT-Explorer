@@ -295,6 +295,24 @@
     if (name && name !== 'NA') for (const g of groups) if (g.scheme === scheme && g.name === name) return g;
     return scheme === 'UN Intermediate region' ? groupFor(entity, 'UN Subregion', groups) : null;
   }
+  // Income groups have their own Detail tab beside Regions, as they are not regions (Ed, 6 Dec 2026). The map draws
+  // them as it draws regions, so the tab is the regional level with the income grouping; Regions goes back to the last
+  // regional grouping chosen. detailOf gives the tab for the map's state s, detailMove the level and grouping a tab
+  // asks for.
+  const INCOME_SCHEME = 'Income category';
+  function detailOf(s) { return s.level === 'regional' && s.scheme === INCOME_SCHEME ? 'income' : s.level; }
+  function detailMove(s, detail) {
+    if (detail === 'income') return {level: 'regional', scheme: INCOME_SCHEME};
+    if (detail === 'regional') return {level: 'regional', scheme: s.scheme === INCOME_SCHEME ? s.regionScheme || 'UN Region' : s.scheme};
+    return {level: detail, scheme: s.scheme};
+  }
+  // On the Income groups tab each group takes its colour from the Nature paper (catalog.js INCOME_COLOURS): the areas
+  // in Coloured areas and the circles in Proportional circles. null for any other place or tab.
+  function incomeColour(s, C, row) {
+    return s.level === 'regional' && s.scheme === INCOME_SCHEME ? C.INCOME_COLOURS?.[C.incomeCode?.(row)] || null : null;
+  }
+  // A circle's colour: the income group's on the Income groups tab, else the brand's magenta.
+  const symbolColour = (s, C, row) => incomeColour(s, C, row) || C.BRAND.magenta;
   // The next step down a place's card offers, if any.
   function stepFor(kind, level, municipalReleased) {
     if (kind === 'group' && level === 'regional') return 'Show its countries';
@@ -1272,7 +1290,8 @@
       if (!row) return null;
       if (s.style === 'bivariate' && s.level !== 'municipal') return bivariateColour(row, s.extra) || 'url(#map-missing)';
       if (s.style === 'symbols' || s.style === 'composition') return '#eef0ec';
-      const v = row.stats?.mean;
+      const v = row.stats?.mean, income = incomeColour(s, C, row);
+      if (income && finite(v)) return income;
       return valueColour(v, s.scale, ramp) || 'url(#map-missing)';
     }
     function rowForFeature(feature) {
@@ -1381,7 +1400,7 @@
           // Canvas angles from 12 o'clock are d3.arc's, less a quarter turn.
           const arc = d3.arc().innerRadius(0).outerRadius(r);
           mark.selectAll('path').data(wedges).join('path').attr('d', w => arc({startAngle: w.start + Math.PI / 2, endAngle: w.end + Math.PI / 2})).attr('fill', w => w.colour).attr('stroke', '#fff').attr('stroke-width', .5);
-        } else mark.append('circle').attr('r', r).attr('fill', C.BRAND.magenta).attr('fill-opacity', .62);
+        } else mark.append('circle').attr('r', r).attr('fill', symbolColour(s, C, d.row)).attr('fill-opacity', .62);
         mark.append('circle').attr('class', 'map-symbol-outline').attr('r', r).attr('fill', 'none');
       });
       marks.classed('map-symbol-selected', d => s.selected && d.id === s.selected.id);
@@ -1633,12 +1652,24 @@
       s.level = next;
       syncControls(); refresh();
     }
+    // The Detail switch: Regions, Income groups, Countries or Municipalities. A new grouping, as with the Grouping
+    // menu, keeps a country place; a group of the old grouping is gone.
+    function setDetail(detail) {
+      const next = detailMove(s, detail);
+      if (next.level === s.level && next.scheme === s.scheme) return;
+      push(); unpin();
+      if (next.scheme !== s.scheme) { useScheme(next.scheme); if (s.selected?.kind === 'group') setPlace(null); }
+      s.level = next.level;
+      syncControls(); refresh();
+    }
+    // Regions keeps the last regional grouping, for coming back from Income groups.
+    function useScheme(scheme) { if (s.scheme !== INCOME_SCHEME) s.regionScheme = s.scheme; s.scheme = scheme; }
 
     // ---------- navigation ----------
-    function snapshot() { return {level: s.level, scheme: s.scheme, focus: s.focus, country: s.country, selected: s.selected, transform, fit: fitted}; }
+    function snapshot() { return {level: s.level, scheme: s.scheme, regionScheme: s.regionScheme, focus: s.focus, country: s.country, selected: s.selected, transform, fit: fitted}; }
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
-      Object.assign(s, {level: state.level, scheme: state.scheme, focus: state.focus, country: state.country, selected: state.selected});
+      Object.assign(s, {level: state.level, scheme: state.scheme, regionScheme: state.regionScheme, focus: state.focus, country: state.country, selected: state.selected});
       unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding, state.fit.align) : state.transform));
     }
     function back() { const previous = s.history.pop(); if (previous) restore(previous); updateButtons(); }
@@ -1646,7 +1677,7 @@
       const group = groupsById.get(id); if (!group) return;
       push(); unpin();
       // A subregion drawn on the map of intermediate regions keeps that grouping.
-      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) s.scheme = group.scheme;
+      if (!(s.scheme === C.INTERMEDIATE && fillsIntermediate(group))) useScheme(group.scheme);
       setPlace(group.scheme === 'World' ? null : {kind: 'group', id, name: C.groupName(group)});
       options.onSelect?.(id);
       syncControls();
@@ -1696,7 +1727,7 @@
     }
     function resetAll() {
       s.history = []; unpin();
-      Object.assign(s, {level: 'national', scheme: 'UN Region', output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true});
+      Object.assign(s, {level: 'national', scheme: 'UN Region', regionScheme: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true});
       setPlace(null);
       syncControls(); attribution(); drawWater(); refresh().then(() => flyTo(worldView()));
     }
@@ -1817,12 +1848,13 @@
     function syncControls() {
       const detail = $('map-resolution');
       detail.dataset.value = s.level;
-      detail.querySelectorAll('button[data-level]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.level === s.level)));
-      $('map-grouping').value = s.scheme;
-      $('map-grouping-control').hidden = s.level !== 'regional';
+      detail.querySelectorAll('button[data-level]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.level === detailOf(s))));
+      // Grouping is for Regions only; income groups have their own tab.
+      $('map-grouping').value = s.scheme === INCOME_SCHEME ? s.regionScheme || 'UN Region' : s.scheme;
+      $('map-grouping-control').hidden = detailOf(s) !== 'regional';
       const profile = $('map-profile-link'), pid = s.selected?.kind === 'group' ? s.selected.id : s.country;
       profile.hidden = !pid;
-      if (pid) { profile.textContent = (groupsById.has(pid) ? 'Region profile: ' : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
+      if (pid) { profile.textContent = (groupsById.has(pid) ? (C.incomeCode(groupsById.get(pid)) ? 'Income group profile: ' : 'Region profile: ') : 'Country profile: ') + (entities.get(pid)?.name || C.groupName(groupsById.get(pid)) || pid); profile.dataset.profile = pid; }
       styleControls(); lookControls(); askForCountry();
       // Going into or out of the municipal level changes the frame's shape.
       if (shape() && svg) applySize();
@@ -1909,9 +1941,9 @@
 
     // ---------- wiring ----------
     function wire() {
-      $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
+      $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => setDetail(button.dataset.level)));
       // A new grouping keeps a country place; a group of the old grouping is gone.
-      $('map-grouping').addEventListener('change', () => { push(); s.scheme = $('map-grouping').value; if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
+      $('map-grouping').addEventListener('change', () => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
       $('map-reset-all').addEventListener('click', resetAll);
       $('map-profile-link').addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
       $('map-zoom-in').addEventListener('click', () => zoomBy(2));
@@ -1962,7 +1994,7 @@
     function goTo(level, scheme, country) {
       push(); unpin();
       s.level = level;
-      if (scheme) s.scheme = scheme;
+      if (scheme) useScheme(scheme);
       setPlace(level === 'municipal' && entities.has(country) ? {kind: 'country', id: country, name: entities.get(country).name} : null);
       syncControls();
       return refresh().then(() => flyTo(placeView(), true));
@@ -2063,10 +2095,15 @@
     if (s.style === 'symbols' || s.style === 'composition') {
       const pies = s.style === 'composition';
       // Sample circles at Regions and Countries; municipal circles grow as the map zooms in.
-      const sizes = s.level !== 'municipal' && finite(s.symbolMax) && s.symbolMax > 0 ? circleKey(s.symbolMax, spec, s.size, s.symbolWidth, C, pies) : '';
-      const keys = pies ? pieSplit(s.split).parts.map(p => `<span><i style="background:${p.colour}"></i>${esc(p.label)}</span>`).join('') : sizes ? '' : '<span><i class="legend-circle"></i>Circle area shows the value</span>';
+      const income = !pies && detailOf(s) === 'income';
+      const sizes = s.level !== 'municipal' && finite(s.symbolMax) && s.symbolMax > 0 ? circleKey(s.symbolMax, spec, s.size, s.symbolWidth, C, pies || income) : '';
+      // On the Income groups tab the circles take the groups' colours, named under the sizes.
+      const keys = pies ? pieSplit(s.split).parts.map(p => `<span><i style="background:${p.colour}"></i>${esc(p.label)}</span>`).join('')
+        : income ? incomeSwatches(s, C) : sizes ? '' : '<span><i class="legend-circle"></i>Circle area shows the value</span>';
       return out(unitTitle, '', sizes + (keys ? '<div class="legend-keys">' + keys + '</div>' : '') + notes(spec));
     }
+    // Income groups: each group's colour and name, with its value (the colours show the groups, so the key gives the values).
+    if (detailOf(s) === 'income') return out(unitTitle, '', '<div class="legend-keys legend-income">' + incomeSwatches(s, C, spec) + '</div>' + notes(spec));
     const sc = s.scale, stops = [0, .2, .4, .6, .8, 1].map(t => ramp(t)).join(',');
     // When every value shown is zero (no uncollected waste in any of
     // Germany's districts, say) the scale has no range: the key still shows
@@ -2080,6 +2117,12 @@
     // ticks show the steps), only the note that every value shown is 0 when it is.
     return out(unitTitle, allZero ? 'Every value shown is 0' : '',
       '<div class="legend-gradient" style="background:linear-gradient(to right,' + stops + ')"></div><div class="legend-ticks">' + ticks + '</div>' + notes(spec));
+  }
+  // The income groups for the key, low to high, each with its colour and name, and with spec its value too.
+  function incomeSwatches(s, C, spec) {
+    const rows = (C.INCOME_ORDER || []).map(code => (s.rows || []).find(r => C.incomeCode(r) === code)).filter(Boolean);
+    const value = v => !finite(v) ? '–' : C.compact(v) + (spec.kind === 'pct' ? '%' : '');
+    return rows.map(r => `<span><i style="background:${C.INCOME_COLOURS[C.incomeCode(r)]}"></i>${esc(r.name)}${spec ? ' <b>' + esc(value(r.stats?.mean)) + '</b>' : ''}</span>`).join('');
   }
   // The circle sizes for the key: up to three round values below the largest, each drawn at the size the map draws
   // it, with its label beside it.
@@ -2150,7 +2193,7 @@
     // A pinned municipality or country shows facts about the place; only
     // countries and regions link to their profile.
     const facts = pinnedView && hasFacts(target) ? '<div class="popup-facts" id="map-popup-facts">' + placeFacts(placeOf(target, null, entities), C) + '</div>' : '';
-    const profile = kind === 'country' || (kind === 'group' && groupsById.has(target.id)) ? '<button type="button" class="popup-profile" data-profile="' + esc(target.id) + '">' + (kind === 'group' ? 'Region profile' : 'Country profile') + ' →</button>' : '';
+    const profile = kind === 'country' || (kind === 'group' && groupsById.has(target.id)) ? '<button type="button" class="popup-profile" data-profile="' + esc(target.id) + '">' + (kind === 'group' ? (C.incomeCode(groupsById.get(target.id)) ? 'Income group profile' : 'Region profile') : 'Country profile') + ' →</button>' : '';
     // Buttons first, so they stay in view above the facts.
     const actions = pinnedView ? '<div class="popup-actions">' + profile + '</div><div class="popup-charts" id="map-popup-charts"></div>' + facts : '';
     return (pinnedView ? '<button type="button" class="popup-close" aria-label="Close">×</button>' : '') +
@@ -2300,6 +2343,7 @@
     STYLES, SYMBOL_SIZE, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
     styleMeasures, styleCaption,
     styleExtraMetrics, styleExtra, styleBounds, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
+    INCOME_SCHEME, detailOf, detailMove, incomeColour, symbolColour, incomeSwatches,
     BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT, fullView, leaveFull};
   if (typeof window !== 'undefined') window.SPOTMap = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

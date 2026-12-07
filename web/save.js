@@ -47,7 +47,7 @@
   //   hide: the parts left out (names, key)
   function mapNote(hide = new Set(), globe = false) {
     const view = (globe ? window.SPOTGlobeExplore?.active : window.SPOTMap?.view)?.saved?.();
-    const level = q('#map-resolution')?.dataset.value, grouping = q('#map-grouping')?.value, C = window.SPOTCatalog;
+    const level = q('#map-resolution')?.dataset.value, grouping = view?.scheme || q('#map-grouping')?.value, C = window.SPOTCatalog;
     const names = !hide.has('names') && (globe ? view?.labels : q('#world-map-chart')?.dataset.labels === 'on');
     const water = globe ? view?.water : q('.map-water path') && q('.map-water').getAttribute('display') !== 'none';
     const look = globe ? view?.look : null, layers = globe ? view?.layers || {} : {};
@@ -434,12 +434,12 @@
       }));
     }
     const where = municipal ? text(q('#map-breadcrumb [aria-current]')) || view.country : '';
-    const cols = [['id', municipal ? 'Municipality code' : 'Place code', 'text', 'place_id'], ['name', municipal ? 'Municipality' : level === 'regional' ? 'Region' : 'Country or territory', 'text', 'place'],
+    const cols = [['id', municipal ? 'Municipality code' : 'Place code', 'text', 'place_id'], ['name', municipal ? 'Municipality' : level === 'regional' ? (view.scheme === C.INCOME_SCHEME ? 'Income group' : 'Region') : 'Country or territory', 'text', 'place'],
       ...(municipal ? [['area', 'First-level area', 'text', 'admin_1'], ['population', 'Population (people)', 'int', 'population']] : []),
       ...(several ? [['measure', 'Measure', 'text', 'measure']] : []), ['unit', 'Unit', 'text', 'unit'], ...D.STAT_COLS];
     return D.make({
       name: base(key), title: CHARTS[key].title(),
-      eachRow: (municipal ? `One municipality of ${where}` : level === 'regional' ? `One region (${view.scheme})` : 'One country or territory') + (several ? ' and measure' : ''),
+      eachRow: (municipal ? `One municipality of ${where}` : level === 'regional' ? (view.scheme === C.INCOME_SCHEME ? 'One income group' : `One region (${view.scheme})`) : 'One country or territory') + (several ? ' and measure' : ''),
       shown: (view.caption || '') + (municipal ? '. Municipal areas derived from GADM' : ''),
       units: [...new Set(rows.map(r => r.unit))].join('; '),
       notes: level === 'regional' && view.scheme === C.WB ? [['Note', C.REGION_NOTE]] : [],

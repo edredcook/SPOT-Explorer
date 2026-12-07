@@ -160,6 +160,19 @@
   // Africa'); `plain` drops that where a list is already headed by scheme.
   const INCOME = {LIC: 'Low income', LMC: 'Lower middle income', UMC: 'Upper middle income', HIC: 'High income'};
   const WB = 'World Bank region';
+  // Income groups, low to high, in the colours of Cottom, Cook & Velis 2024 (Nature): the income category picture
+  // in Fig. 4 and the boxes of Fig. 3c, low income green, lower middle blue, upper middle purple and high income pink
+  // (Ed, 6 Dec 2026). The hex values are Fig. 4's, read from its vector original.
+  const INCOME_SCHEME = 'Income category';
+  const INCOME_ORDER = ['LIC', 'LMC', 'UMC', 'HIC'];
+  const INCOME_COLOURS = {LIC: '#92D33F', LMC: '#677DC7', UMC: '#AE7DC5', HIC: '#F36181'};
+  // An income group's code (LIC, LMC, UMC or HIC) from the group or a row of it, whose name may be spelt out
+  // (income-category:lic); null for any other place.
+  function incomeCode(group) {
+    if (group?.scheme !== INCOME_SCHEME) return null;
+    const code = INCOME[group.name] ? group.name : String(group.id || '').split(':')[1]?.toUpperCase();
+    return INCOME[code] ? code : null;
+  }
   function groupName(group, plain) {
     if (!group) return '';
     if (group.scheme === 'Income category' && INCOME[group.name]) return INCOME[group.name];
@@ -231,6 +244,7 @@
 
   const api = {GROUPS, OUTPUTS, DEFAULT, output, unitsFor, outputAvailable, resolve, available, source, unitLabel, title,
     statistics, calculatedNote, REGION_NOTE, INTERMEDIATE, INTERMEDIATE_NOTE, municipalStats, format, withUnit, compact, ordinal, ranks, groupName, shortName, SHORT_NAMES, INCOME,
+    INCOME_SCHEME, INCOME_ORDER, INCOME_COLOURS, incomeCode,
     WB, WB_COLOURS, REGION_SCHEMES, regionFilter, fillRegionFilter, BRAND, RAMP, MISSING, SOURCES, finite};
   if (typeof window !== 'undefined') window.SPOTCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

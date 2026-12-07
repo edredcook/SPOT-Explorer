@@ -219,14 +219,14 @@ class PageTests(unittest.TestCase):
         self.assertNotIn('data-app-foot', html)
 
     def test_maps_tab_has_a_detail_switch_beside_the_trail_and_search_not_go_to(self):
-        # Detail (what the colours show) is a three-way switch above the map,
-        # beside the trail. The old Level menu is gone, and so is Go to (Ed, 6 Dec 2026:
+        # Detail (what the colours show) is a switch above the map, beside the trail, with income groups
+        # beside Regions (Ed, 6 Dec 2026: they are not regions). The old Level menu is gone, and so is Go to (Ed, 6 Dec 2026:
         # what is it for now?): Search, on the map, opens on every country A to Z.
         html = APP.test_client().get('/').get_data(as_text=True)
         import re
         bar = re.search(r'<div class="map-where-bar">(.*?)</nav>', html, re.S)
         self.assertIsNotNone(bar)
-        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'national', 'municipal'])
+        self.assertEqual(re.findall(r'data-level="(\w+)"', bar.group(1)), ['regional', 'income', 'national', 'municipal'])
         self.assertIn('id="map-breadcrumb"', bar.group(1))
         self.assertNotIn('id="map-place"', html)
         self.assertNotIn('<label for="map-place">', html)

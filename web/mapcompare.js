@@ -315,6 +315,11 @@
       const v = shown(p), c = finite(v) && ctx.tint ? ctx.tint(v) : null;
       return c || C.MISSING;
     }
+    // A card's circle: in the income group's colour on the Income groups tab (map.js incomeColour), as on the map.
+    function circleOf(p) {
+      const c = p.kind === 'group' && M ? M.incomeColour(s, C, ctx.row(p.id)) : null;
+      return c ? d3.color(c).copy({opacity: .62}).toString() : CIRCLE;
+    }
     // The biggest value among the places, for the circles and pies on the cards.
     const biggest = () => Math.max(0, ...st.picks.map(shown).filter(finite));
     const wedgesOf = p => s.style === 'composition' && M ? M.rowWedges(rowOf(p), s) : null;
@@ -335,7 +340,7 @@
         swatch = `<svg class="cmp-swatch-pic" viewBox="0 0 14 14" aria-hidden="true">${wedges ? pieSVG(wedges, 7, 7, 6.5) : `<circle cx="7" cy="7" r="6.5" fill="${C.MISSING}"/>`}</svg>`;
         text = item(measures[0]?.name || '', shown(p), spec) + (wedges ? `<span class="cmp-parts">${wedges.map(w => `<span><i style="background:${esc(w.colour)}"></i>${esc(parts[w.index]?.name || '')} <b>${esc(share(w.share))}</b></span>`).join('')}</span>` : '');
       } else {
-        swatch = `<i class="cmp-swatch${s.style === 'symbols' ? ' is-circle' : ''}" style="background:${esc(s.style === 'symbols' ? CIRCLE : cardFill(p))}" aria-hidden="true"></i>`;
+        swatch = `<i class="cmp-swatch${s.style === 'symbols' ? ' is-circle' : ''}" style="background:${esc(s.style === 'symbols' ? circleOf(p) : cardFill(p))}" aria-hidden="true"></i>`;
         text = item(measures[0]?.name || C.output(s.output).label, shown(p), spec);
       }
       return `<p class="cmp-key">${swatch}<span class="cmp-key-text">${text}</span></p>`;
@@ -347,7 +352,7 @@
       const v = shown(p), max = biggest();
       if (!at || !finite(v) || !(v > 0) || !(max > 0)) return '';
       const r = Math.max(3.5, R * Math.sqrt(v / max)), [x, y] = at;
-      if (s.style === 'symbols') return `<circle class="cmp-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${CIRCLE}" stroke="#fff" stroke-width="1"/>`;
+      if (s.style === 'symbols') return `<circle class="cmp-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${circleOf(p)}" stroke="#fff" stroke-width="1"/>`;
       const wedges = wedgesOf(p);
       return `<g class="cmp-mark">${wedges ? pieSVG(wedges, x, y, r) : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${C.MISSING}"/>`}</g>`;
     }
