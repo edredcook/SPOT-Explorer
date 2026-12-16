@@ -819,7 +819,9 @@ class HomeTests(unittest.TestCase):
         for place in ('Waste characterisation study', 'Sanitary landfill', 'Incinerator', 'Recycling centre', 'Open dump'):
             self.assertIn("t: '%s'" % place, steps)
         self.assertIn('spots.study = [', (ROOT / 'web' / 'methods' / 'world.js').read_text(encoding='utf-8'))
-        self.assertIn('function Sorter(', (ROOT / 'web' / 'methods' / 'life.js').read_text(encoding='utf-8'))
+        life = (ROOT / 'web' / 'methods' / 'life.js').read_text(encoding='utf-8')
+        for actor in ('Sorter', 'Cow', 'Swimmer', 'Floater', 'BeachWalker', 'Sitter'):
+            self.assertIn(f'function {actor}(', life)
         for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]

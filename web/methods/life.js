@@ -648,6 +648,269 @@ window.startLife = function (svg, Wd, opt) {
     }};
     actors.push(M); return M;
   }
+  // ---------- animals: cows that wander a dump, grazing on the rubbish. Drawn like her figures (flat fill, thin ink line)
+  // but built in 3D like the people: the body is the outline of its two sides, so it turns smoothly.
+  const angTo = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
+  let cowN = 0;
+  function Cow(pts, o) {
+    o = o || {};
+    const id = 'cowc' + (cowN++), body = o.body || '#f4f1ea', patch = o.patch || null, face = o.face || body, zebu = !!o.zebu;
+    const H = holder(SPV), g = H.w, leg = shade(body, .82), legFar = shade(body, .7);
+    const defs = mk('defs', {}, g), cp = mk('clipPath', {id}, defs), cpPath = mk('path', {}, cp);
+    const LEGS = [[11, 3.6], [11, -3.6], [-11.5, 3.6], [-11.5, -3.6]];
+    const legEl = LEGS.map(() => { const e = mk('g', {}, g); return {g: e, p: [mk('path', {fill: 'none', stroke: INK, 'stroke-width': 3.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e), mk('path', {fill: 'none', stroke: leg, 'stroke-width': 2.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e)], hoof: mk('circle', {r: 1.5, fill: INK}, e)}; });
+    const tail = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1, 'stroke-linecap': 'round'}, g), tuft = mk('ellipse', {rx: 1.3, ry: 2, fill: '#3b3a3c', stroke: INK, 'stroke-width': .4}, g);
+    const bodyEl = mk('path', {fill: body, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
+    const patches = mk('g', {'clip-path': `url(#${id})`}, g), patchEls = patch ? [0, 1, 2].map(() => mk('path', {fill: patch}, patches)) : [];
+    const earB = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
+    const head = mk('path', {fill: face, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
+    const muzzle = mk('path', {fill: '#d9a7a0', stroke: INK, 'stroke-width': .5}, g);
+    const earF = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
+    const horns = mk('path', {fill: 'none', stroke: '#e6dcc4', 'stroke-width': 1.3, 'stroke-linecap': 'round'}, g), hornsI = mk('path', {fill: 'none', stroke: INK, 'stroke-width': .3, 'stroke-linecap': 'round'}, g);
+    const eye = mk('circle', {r: .75, fill: INK}, g);
+    const chew = flyer(o.eats != null ? o.eats : 1, 4.2);
+    // the body's side outline (x along, z up), a hump for the zebu, and patches on its sides
+    const SIDE = [[-15, 26], [-16.5, 24], [-17, 19.5], [-14.5, 15], [-6, 13.6], [5, 14], [13.5, 15.5], [16.5, 20], [15, 25.5], [11, 27.6], [-4, 26.4]].concat(zebu ? [[9, 31.5], [12.5, 29.6]] : []);
+    const PATCH = [[[-12, 25], [-5, 25.8], [-3, 21], [-8, 18], [-13, 20]], [[2, 26], [9, 26.8], [10, 21], [5, 17.5], [1, 21]], [[-14, 17], [-9, 16], [-10, 14], [-15, 15]]];
+    // the head and neck, turned about the shoulder: (u forward, v up)
+    const HEAD = [[-1, 6.5], [0, -5], [8, -4.6], [14, -4.4], [19, -2.6], [19.6, 0], [17, 2.6], [12, 4.4], [8, 5]];
+    const PIV = [12, 20];
+    // the route: graze at each point, turn, walk on
+    const V = o.v || 3.2, seq = []; let T = 0;
+    const W2 = pts.map(v => PQ(v[0], v[1]));
+    for (let i = 0; i < W2.length; i++) {
+      const a = W2[i], b = W2[(i + 1) % W2.length], h = Math.atan2(b[1] - a[1], b[0] - a[0]), dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const GZ = o.graze || [9000, 7000, 11000], gz = GZ[i % GZ.length];
+      seq.push({k: 'graze', t0: T, dur: gz, at: a}); T += gz;
+      seq.push({k: 'turn', t0: T, dur: 1800, at: a, h}); T += 1800;
+      seq.push({k: 'walk', t0: T, dur: dist / V * 1000, a, b, h}); T += dist / V * 1000;
+    }
+    seq.forEach((s, i) => { if (s.k === 'turn') { let j = i; do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); s.h0 = seq[j].h; } });
+    const M = {fp: [[W2[0][0], W2[0][1], 6]], update(ms) {
+      const u = (((ms + (o.off || 0)) % T) + T) % T;
+      let s = seq[0]; for (const x of seq) if (x.t0 <= u) s = x;
+      const k = u - s.t0;
+      let m, h, walking = 0, dist = 0, gz = 0;
+      if (s.k === 'walk') { const t = k / s.dur; m = [lerp(s.a[0], s.b[0], t), lerp(s.a[1], s.b[1], t), 0]; h = s.h; walking = Math.min(1, k / 600, (s.dur - k) / 600); dist = k / 1000 * V / SPV; }
+      else if (s.k === 'turn') { m = s.at; h = s.h0 + angTo(s.h0, s.h) * smooth(k / s.dur); walking = .45 * Math.sin(Math.PI * k / s.dur); dist = k / 1000 * 1.4 / SPV; }
+      else { m = s.at; let j = seq.indexOf(s); do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); h = seq[j].h; gz = Math.min(1, k / 900, (s.dur - k) / 900); }
+      M.fp[0] = [m[0], m[1], 6];
+      const Ps = S(m);
+      if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); chew.setAttribute('opacity', 0); return; }
+      H.hide(false);
+      const F = frame([0, 0, 0], h), c = Math.cos(h), near = c >= 0 ? 1 : -1;      // the side towards us
+      // head: up a little while walking, down to the rubbish while grazing, chewing, now and then looking up
+      const look = s.k === 'graze' && s.dur > 8000 ? Math.max(0, Math.sin(Math.PI * (k - s.dur * .45) / 2200)) * (k > s.dur * .45 && k < s.dur * .45 + 2200 ? 1 : 0) : 0;
+      const ang = lerp(-.25 + .06 * Math.sin(dist * .8), 1.12 + .04 * Math.sin(ms / 260), gz * (1 - look * .8));
+      const ca = Math.cos(ang), sa = Math.sin(ang), hp = (uu, vv, y) => [PIV[0] + uu * ca + vv * sa, y || 0, PIV[1] - uu * sa + vv * ca];
+      // body silhouette from both sides
+      const B = []; SIDE.forEach(([x, z]) => { const bob = walking * .5 * Math.sin(dist * .9); B.push(F.toS([x, 6, z + bob])); B.push(F.toS([x, -6, z + bob])); });
+      const bd = smoothClosed(hull2(B)); bodyEl.setAttribute('d', bd); cpPath.setAttribute('d', bd);
+      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(F.toS([x, near * 6.1, z]))).join('L') + 'Z'));
+      // head from both sides of the face
+      const Hd = []; HEAD.forEach(([uu, vv]) => { const w = uu < 4 ? 3.6 : 2.6; Hd.push(F.toS(hp(uu, vv, w))); Hd.push(F.toS(hp(uu, vv, -w))); });
+      head.setAttribute('d', smoothClosed(hull2(Hd)));
+      muzzle.setAttribute('d', smoothClosed(hull2([].concat(...[2.2, -2.2].map(y => [[17.4, -3.2], [19.9, -.2], [19.6, 1.2], [17.6, -.4]].map(([uu, vv]) => F.toS(hp(uu, vv, y))))))));
+      const ear = sd => { const r = F.toS(hp(10.5, 3.4, sd * 2.6)), tp = F.toS(hp(9, 4.2, sd * 7.2)), lo = F.toS(hp(11.8, 1.6, sd * 6.4)); return `M${P2(r)}Q${P2(tp)} ${P2(lo)}Z`; };
+      earB.setAttribute('d', ear(-near)); earF.setAttribute('d', ear(near));
+      if (o.horns !== false) { const hd = sd => `M${P2(F.toS(hp(11.4, 4.2, sd * 2)))}Q${P2(F.toS(hp(10, 8.2, sd * 4.6)))} ${P2(F.toS(hp(12.6, 8.4, sd * 5)))}`; horns.setAttribute('d', hd(1) + hd(-1)); hornsI.setAttribute('d', hd(1) + hd(-1)); }
+      const ey = F.toS(hp(14.2, 1.6, near * 2.7)); eye.setAttribute('cx', f2(ey[0])); eye.setAttribute('cy', f2(ey[1]));
+      // legs: diagonal pairs swing together while walking
+      LEGS.forEach(([x, y], j) => {
+        const ph = dist * .55 + ((j === 0 || j === 3) ? 0 : Math.PI), sw = walking * 3.6 * Math.sin(ph), lift = walking * Math.max(0, Math.cos(ph)) * 2.2;
+        const top = [x, y, 17], knee = [x + sw * .45 + (x > 0 ? .8 : -.8), y, 8.5 + lift * .6], hoof = [x + sw, y, lift];
+        const e = legEl[j], d = 'M' + [top, knee, hoof].map(v => P2(F.toS(v))).join('L');
+        e.p[0].setAttribute('d', d); e.p[1].setAttribute('d', d); e.p[1].setAttribute('stroke', y * near > 0 ? leg : legFar);
+        const hs = F.toS(hoof); e.hoof.setAttribute('cx', f2(hs[0])); e.hoof.setAttribute('cy', f2(hs[1] - .6));
+        e.dep = F.dep(top);
+      });
+      // tail swishing
+      const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = F.toS([-16.6, 0, 24.5]), t1 = F.toS([-18.6, sw * .6, 16]), t2 = F.toS([-18, sw, 9.5]);
+      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.2));
+      // order: far legs, tail if it is on the far side, body, patches, near legs, then the head and neck on whichever side
+      const headNear = F.dep([20, 0, 0]) > 0, tailNear = F.dep([-17, 0, 0]) > 0, order = [];
+      legEl.filter(e => e.dep < 0).forEach(e => order.push(e.g));
+      if (!headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
+      if (!tailNear) order.push(tail, tuft);
+      order.push(bodyEl, patches);
+      legEl.filter(e => e.dep >= 0).forEach(e => order.push(e.g));
+      if (tailNear) order.push(tail, tuft);
+      if (headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
+      const key = order.map(e => e === head ? 'h' : e === tail ? 't' : e === bodyEl ? 'b' : legEl.findIndex(l => l.g === e)).join();
+      if (key !== M.key) { M.key = key; order.forEach(e => g.appendChild(e)); }
+      H.at(m);
+      // a bit of plastic at its mouth while it grazes, gone when it lifts its head
+      if (gz > .6 && look < .2) { const mp = F.toS(hp(19.4, -2, 0)); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
+      else chew.setAttribute('opacity', 0);
+    }};
+    actors.push(M); return M;
+  }
+  // ---------- the sea and the beach: swimmers doing the crawl, someone floating in a ring, and beachgoers who drop litter
+  const limbPair = (parent, w, fill) => { const g = mk('g', {}, parent); return {g, p: [mk('path', {fill: 'none', stroke: INK, 'stroke-width': w + 1.14, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, g), mk('path', {fill: 'none', stroke: fill || '#fff', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, g)]}; };
+  const setLimb = (L, d) => { L.p[0].setAttribute('d', d); L.p[1].setAttribute('d', d); };
+  function ringPath(F, r, z, ry) { let d = ''; for (let i = 0; i <= 24; i++) { const t = i / 24 * TAU; d += (i ? 'L' : 'M') + P2(F.toS([Math.cos(t) * r, Math.sin(t) * (ry || r), z || 0])); } return d + 'Z'; }
+  function Swimmer(a, b, o) {
+    o = o || {};
+    const A = PQ(a[0], a[1]), B = PQ(b[0], b[1]), L = Math.hypot(B[0] - A[0], B[1] - A[1]), V = o.v || 4.2, TS = L / V * 1000, TT = 2600, T = 2 * (TS + TT);
+    const h0 = Math.atan2(B[1] - A[1], B[0] - A[0]);
+    const H = holder(SPV), g = H.w;
+    const under = mk('path', {fill: '#fff', opacity: .35}, g), wake = mk('path', {fill: 'none', stroke: '#fff', 'stroke-width': 1.1, 'stroke-linecap': 'round', opacity: .9}, g);
+    const rip = [0, 1].map(() => mk('path', {fill: 'none', stroke: '#fff', 'stroke-width': .9}, g));
+    const arms = [limbPair(g, 2.5), limbPair(g, 2.5)], head = mk('circle', {r: 3.75, fill: '#fff', stroke: INK, 'stroke-width': .57}, g);
+    const cap = o.cap ? mk('path', {fill: o.cap, stroke: INK, 'stroke-width': .45}, g) : null;
+    const splash = mk('g', {}, g), drops = [0, 1, 2].map(() => mk('circle', {r: .8, fill: '#fff', stroke: '#6eaada', 'stroke-width': .3}, splash));
+    const M = {update(ms) {
+      const u = (((ms + (o.off || 0)) % T) + T) % T;
+      let m, h, swim = 1;
+      if (u < TS) { const t = u / TS; m = [lerp(A[0], B[0], t), lerp(A[1], B[1], t), 0]; h = h0; }
+      else if (u < TS + TT) { const t = (u - TS) / TT; m = [B[0], B[1], 0]; h = h0 + Math.PI * smooth(t); swim = .35; }
+      else if (u < 2 * TS + TT) { const t = (u - TS - TT) / TS; m = [lerp(B[0], A[0], t), lerp(B[1], A[1], t), 0]; h = h0 + Math.PI; }
+      else { const t = (u - 2 * TS - TT) / TT; m = [A[0], A[1], 0]; h = h0 + Math.PI + Math.PI * smooth(t); swim = .35; }
+      const Ps = S(m);
+      if (!inView(Ps[0], Ps[1], 30)) { H.hide(true); return; }
+      H.hide(false);
+      const F = frame([0, 0, 0], h), near = Math.cos(h) >= 0 ? 1 : -1, bob = .5 * Math.sin(ms / 420);
+      // the body under the water, offset back from the head
+      let ud = ''; for (let i = 0; i <= 20; i++) { const t = i / 20 * TAU; ud += (i ? 'L' : 'M') + P2(F.toS([-6 + Math.cos(t) * 8, Math.sin(t) * 3, -.3])); } under.setAttribute('d', ud + 'Z');
+      wake.setAttribute('d', swim > .5 ? `M${P2(F.toS([-3, 2.6, 0]))}L${P2(F.toS([-16, 7, 0]))}M${P2(F.toS([-3, -2.6, 0]))}L${P2(F.toS([-16, -7, 0]))}` : '');
+      rip.forEach((r, j) => { const k = ((ms / 1400 + j / 2) % 1), rr = 5 + 9 * k; r.setAttribute('d', ringPath(F, rr, 0, rr)); r.setAttribute('opacity', f2((1 - k) * .9)); });
+      const hc = F.toS([2.6, 0, 2.2 + bob]); head.setAttribute('cx', f2(hc[0])); head.setAttribute('cy', f2(hc[1]));
+      if (cap) cap.setAttribute('d', `M${f2(hc[0] - 3.75)} ${f2(hc[1] - .2)}A3.75 3.75 0 0 1 ${f2(hc[0] + 3.75)} ${f2(hc[1] - .2)}Z`);
+      // the crawl: each arm comes over the water in turn
+      let sp = -1;
+      const order = [];
+      arms.forEach((L, i) => {
+        const sd = i ? -1 : 1, ph = ((ms * swim / 1500 + i / 2) % 1), w = ph * 2;
+        if (w < 1 && swim > .5) {
+          const sh = [.6, sd * 3.2, .6], el = [lerp(-3, 5, w), sd * 5, 1 + 6 * Math.sin(Math.PI * w)], hd = [lerp(-6, 11, w), sd * 3.8, 4.2 * Math.sin(Math.PI * w)];
+          setLimb(L, 'M' + [sh, el, hd].map(v => P2(F.toS(v))).join('L'));
+          if (w > .86) sp = i;
+        } else setLimb(L, '');
+        order.push([L.g, sd * near]);
+      });
+      if (sp >= 0) { const e = F.toS([11.5, (sp ? -1 : 1) * 3.8, 0]); drops.forEach((d, j) => { d.setAttribute('cx', f2(e[0] + (j - 1) * 2)); d.setAttribute('cy', f2(e[1] - 1.5 - (j % 2) * 1.5)); }); splash.setAttribute('opacity', 1); } else splash.setAttribute('opacity', 0);
+      const key = order.map(o_ => o_[1] > 0 ? 1 : 0).join();
+      if (key !== M.key) { M.key = key; order.filter(o_ => o_[1] < 0).forEach(o_ => g.appendChild(o_[0])); g.appendChild(head); if (cap) g.appendChild(cap); order.filter(o_ => o_[1] >= 0).forEach(o_ => g.appendChild(o_[0])); g.appendChild(splash); }
+      H.at(m);
+    }};
+    actors.push(M); return M;
+  }
+  // someone floating in a rubber ring, bobbing on the waves and waving now and then
+  function Floater(at_, o) {
+    o = o || {};
+    const G0 = PQ(at_[0], at_[1]), H = holder(SPV), g = H.w, h = o.h == null ? 1.9 : o.h, RC = o.ring || '#f6a542';
+    const rip = mk('path', {fill: 'none', stroke: '#fff', 'stroke-width': .9}, g);
+    const ringB = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 4.6, 'stroke-linejoin': 'round'}, g), ringF = mk('path', {fill: 'none', stroke: RC, 'stroke-width': 3.4, 'stroke-linejoin': 'round'}, g);
+    const torso = limbPair(g, 6.3), head = mk('circle', {r: 3.75, fill: '#fff', stroke: INK, 'stroke-width': .57}, g);
+    const ringN = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 4.6, 'stroke-linejoin': 'round'}, g), ringNF = mk('path', {fill: 'none', stroke: RC, 'stroke-width': 3.4, 'stroke-linejoin': 'round'}, g);
+    const stripe = mk('path', {fill: 'none', stroke: '#fff', 'stroke-width': 1.2, 'stroke-dasharray': '2.4 3.2'}, g);
+    const arms = [limbPair(g, 2.5), limbPair(g, 2.5)];
+    const M = {update(ms) {
+      ms += o.off || 0;
+      const Ps = S(G0);
+      if (!inView(Ps[0], Ps[1], 30)) { H.hide(true); return; }
+      H.hide(false);
+      const hh = h + .25 * Math.sin(ms / 2600), F = frame([0, 0, 0], hh), bob = .7 * Math.sin(ms / 700), z0 = 1 + bob;
+      rip.setAttribute('d', ringPath(F, 9.5 + .6 * Math.sin(ms / 500), 0));
+      // the ring in two halves, the far one behind the body and the near one in front of it
+      const half = (a0, a1) => { let d = ''; for (let i = 0; i <= 12; i++) { const t = a0 + (a1 - a0) * i / 12; d += (i ? 'L' : 'M') + P2(F.toS([Math.cos(t) * 5.6, Math.sin(t) * 5.6, z0])); } return d; };
+      const back = half(Math.PI - hh, TAU - hh), front = half(-hh, Math.PI - hh);
+      ringB.setAttribute('d', back); ringF.setAttribute('d', back); ringN.setAttribute('d', front); ringNF.setAttribute('d', front); stripe.setAttribute('d', front);
+      setLimb(torso, `M${P2(F.toS([0, 0, z0]))}L${P2(F.toS([0, 0, z0 + 5.2]))}`);
+      const hc = F.toS([.3, 0, z0 + 9.6]); head.setAttribute('cx', f2(hc[0])); head.setAttribute('cy', f2(hc[1]));
+      const wv = ms % 9000, waving = wv > 5200 && wv < 8200, sw = Math.sin(ms / 160);
+      arms.forEach((L, i) => {
+        const sd = i ? -1 : 1, sh = [0, sd * 2.9, z0 + 4.4];
+        if (i === 0 && waving) setLimb(L, 'M' + [sh, [.4, 6.4, z0 + 8.6], [.8, 7.4 + 1.5 * sw, z0 + 13.6]].map(v => P2(F.toS(v))).join('L'));
+        else setLimb(L, 'M' + [sh, [2.6, sd * 5.8, z0 + 2.6], [4.6, sd * 4.4, z0 + 1.4]].map(v => P2(F.toS(v))).join('L'));
+      });
+      H.at(G0);
+    }};
+    actors.push(M); return M;
+  }
+  // litter left on the sand: it lies there a while, then the tide takes it out to sea
+  const SEAWARD = (() => { const a = PQ(0, 0), b = PQ(.854, .521), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })();
+  function sandBit(kind) { const e = sprite(riverL, kind, 4.6); e.setAttribute('opacity', 0); return e; }
+  function showSand(e, rest, age, life, rot, drift) {
+    if (age < 0 || age >= life) { e.setAttribute('opacity', 0); return; }
+    const out = Math.max(0, (age - (life - 7000)) / 7000), d = (drift || 15) * smooth(out), w = [rest[0] + SEAWARD[0] * d, rest[1] + SEAWARD[1] * d, 0], p = S(w);
+    e.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1] - .6 * Math.sin(out * 9))}) rotate(${f2(rot + 160 * out)}) scale(${SPV})`);
+    e.setAttribute('opacity', f2(Math.min(1, age / 200, (1 - out) / .3)));
+  }
+  // a beachgoer walking along the sand, dropping what they have finished with as they go; a beach bag on one shoulder
+  function BeachWalker(acts, o) {
+    o = o || {};
+    const R = round(acts, {turn: 1.2});
+    const H = holder(SPV), P = Puppet(H.w), bag = sackOn(P, o.bag || '#6eaada'), carry = flyer(0, 4.2);
+    const DR = R.acts.map((a, i) => a.k === 'drop' ? i : -1).filter(i => i >= 0), kinds = o.kinds || [0, 2, 3, 5];
+    const LIFE = Math.min(R.T - 4000, o.life || 42000), sand = DR.map((_, j) => sandBit(kinds[j % kinds.length]));
+    const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
+      const st = M.at(ms), q = st.q, a = q.a, Ps = S(st.p), u = (((ms + M.off - M.lag) % R.T) + R.T) % R.T;
+      M.fp = [[st.p[0], st.p[1], 3]];
+      DR.forEach((i, j) => { const A = R.acts[i], td = A.t0 + .55 * A.dur, rest = A_(A); showSand(sand[j], rest, (u - td + R.T) % R.T, LIFE, j * 70, o.drift || 14); });
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); carry.setAttribute('opacity', 0); return; }
+      H.hide(false);
+      const pose = walkPose(st.dist / SPV, st.k, 5.2);
+      pose.arms[1] = {to: [-.8, -2.6, 32.4]};                     // hand on the bag's strap
+      let hand = true;
+      if (a.k === 'drop') {
+        const t = q.ms / a.dur, s_ = t < .35 ? smooth(t / .35) : t < .6 ? 1 : 1 - smooth((t - .6) / .4);
+        pose.arms[0] = {to: [lerp(5, 3, s_), lerp(2.2, 6.5, s_), lerp(17, 14, s_)]}; pose.lean = .06 * s_;
+        if (t > .42) hand = false;
+        if (t > .42 && t < .55) { const fr = P.hands[0] || [0, 0]; flyTo(carry, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], S([A_(a)[0], A_(a)[1], 0]), (t - .42) / .13, 0, 90, SPV); }
+      } else if (a.k === 'rest') {
+        const t = q.ms / a.dur, dr = Math.sin(Math.PI * Math.min(1, t * 1.6)) * (t < .62 ? 1 : 0);   // a drink, looking out to sea
+        pose.arms[0] = {to: [lerp(4, 3.2, dr), 1.6, lerp(17, 32, dr)]}; pose.lean = -.08 * dr;
+      }
+      draw3(P, [0, 0, 0], st.h, pose); H.at(st.p);
+      bag.depth = P.F.dep([-1, -4.5, 22]) + .1; bag.draw(P.F.toS([-1.2, -4.6, 22]), .62, .1);
+      // what they are holding: the next thing they will drop
+      let nj = DR.findIndex(i => i > q.i || (i === q.i && hand)); if (nj < 0) nj = 0;
+      const nk = kinds[nj % kinds.length];
+      if (hand) { setKind(carry, nk); const fr = P.hands[0]; flyTo(carry, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], [0, 0], 0, 0, -30, SPV); }
+      else if (!(a.k === 'drop' && q.ms / a.dur < .55)) carry.setAttribute('opacity', 0);
+    }};
+    const A_ = a => [a.at[0] + Math.cos(a.h) * 1.5 - Math.sin(a.h) * 4.2, a.at[1] + Math.sin(a.h) * 1.5 + Math.cos(a.h) * 4.2];   // beside them, on the hand's side
+    actors.push(M); return M;
+  }
+  // someone on a towel by an umbrella: eats, then tosses the wrapper or the can on the sand beside them
+  function Sitter(at_, faceTo, o) {
+    o = o || {};
+    const G0 = PQ(at_[0], at_[1]), FT = PQ(faceTo[0], faceTo[1]), hd = Math.atan2(FT[1] - G0[1], FT[0] - G0[0]);
+    const H = holder(SPV), P = Puppet(H.w), TP = o.tp || 9000, kinds = o.kinds || [3, 2, 5, 1], NB = 6, LIFE = o.life || 40000;
+    const towel = {name: 'towel', g: mk('g', {}, P.g), depth: -1e3};
+    const tw = mk('path', {fill: o.towel || '#de4e2b', stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, towel.g), ts = mk('path', {fill: 'none', stroke: '#fff', 'stroke-width': 1.3}, towel.g);
+    P.extra.push(towel);
+    const thrown = flyer(3, 4.2), food = flyer(kinds[0], 4), sand = Array.from({length: NB}, (_, j) => sandBit(kinds[j % kinds.length]));
+    const c = Math.cos(hd), sn = Math.sin(hd), toW = v => [G0[0] + (v[0] * c - v[1] * sn) * SPV, G0[1] + (v[0] * sn + v[1] * c) * SPV];
+    const spot = j => toW([lerp(2, 14, ((j * 37) % 11) / 10), 10 + ((j * 53) % 7) * .9, 0]);
+    const M = {fp: [[G0[0], G0[1], 6]], update(ms) {
+      ms += o.off || 0;
+      const n = Math.floor(ms / TP), w = ms - n * TP;
+      for (let k = 0; k < NB; k++) { const jj = n - k, el = sand[((jj % NB) + NB) % NB]; setKind(el, kinds[((jj % kinds.length) + kinds.length) % kinds.length]); showSand(el, spot(jj), ms - (jj * TP + 6500), LIFE, jj * 50, o.drift || 24); }
+      const Ps = S(G0);
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); thrown.setAttribute('opacity', 0); food.setAttribute('opacity', 0); return; }
+      H.hide(false);
+      const pose = walkPose(0, 0);
+      pose.hipY = 2.6; pose.hipX = 0; pose.lean = -.2; pose.feet = [[15.5, 0], [13.8, 0]];
+      pose.arms[1] = {to: [-6.5, -4.6, 1.2]};                     // leaning back on one hand
+      const eat = w < 5000 ? Math.max(0, Math.sin(Math.PI * ((w % 2500) / 2500) * 1.25)) : 0;
+      if (w < 5000) pose.arms[0] = {to: [lerp(7, 1.6, eat), 2.4, lerp(8, 17.2, eat)]};
+      else if (w < 6200) { const t = (w - 5000) / 1200; pose.arms[0] = {to: t < .5 ? [lerp(8, -1, smooth(t / .5)), lerp(3, 6, smooth(t / .5)), lerp(6.5, 9, smooth(t / .5))] : [lerp(-1, 6, smooth((t - .5) / .5)), lerp(6, 10, smooth((t - .5) / .5)), lerp(9, 15, smooth((t - .5) / .5))]}; }
+      else pose.arms[0] = {to: [8, 3, 6.5]};
+      const kind = kinds[n % kinds.length];
+      draw3(P, [0, 0, 0], hd, pose);
+      const tq = v => P2(P.F.toS(v));
+      tw.setAttribute('d', `M${tq([-9, -5.5, 0])}L${tq([19, -5.5, 0])}L${tq([19, 5.5, 0])}L${tq([-9, 5.5, 0])}Z`);
+      ts.setAttribute('d', `M${tq([-5, -5.5, 0])}L${tq([-5, 5.5, 0])}M${tq([15, -5.5, 0])}L${tq([15, 5.5, 0])}`);
+      H.at(G0);
+      const fr = P.hands[0];
+      if (w < 5900) { setKind(food, kind); flyTo(food, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], [0, 0], 0, 0, -20, SPV); } else food.setAttribute('opacity', 0);
+      if (w >= 5900 && w < 6500) { setKind(thrown, kind); const v = (w - 5900) / 600, rl = P.F.toS([6, 10, 15]); flyTo(thrown, [Ps[0] + rl[0] * SPV, Ps[1] + rl[1] * SPV], S([...spot(n), 0]), v, 6, 300 * v, SPV); }
+      else thrown.setAttribute('opacity', 0);
+    }};
+    actors.push(M); return M;
+  }
   // a handcart pulled by its shaft: the waste picker's cart (recyclables) or the farmer's (compost)
   const BROWN = '#7a6557';
   function Carter(acts, o) {
@@ -874,13 +1137,32 @@ window.startLife = function (svg, Wd, opt) {
   Litterer([536, 622], hdTo([536, 622], [536, 605.6]), [[536, 605.6], [548, 605.6], [566, 611], [584, 617], [597, 620]]);
   Sweeper([270, 349], hdTo([0, 0], [1, 0]));
 
+  // cows grazing on the rubbish: two on the open dump, clear of the flatbed's tipping place and the bike's path, one at the dump behind the hotels
+  Cow([[702, 128], [714, 132], [708, 120]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0});
+  Cow([[782, 146], [792, 140], [776, 139]], {body: '#a97c50', face: '#8a6240', off: 7000, graze: [10000, 8000, 6000], eats: 6});
+  Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
+  // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
+  // on the sand for the tide to take
+  { const BA = (t, d) => [lerp(962, 806, t) + .854 * d, lerp(336, 592, t) + .521 * d], SEA = (t, d) => PQ(...BA(t, d));
+    Swimmer(BA(.2, 78), BA(.44, 78), {off: 0, cap: '#de4e2b'});
+    Swimmer(BA(.58, 80), BA(.86, 76), {off: 9000});
+    Floater(BA(.5, 90), {off: 2000});
+    BeachWalker([
+      walk([BA(.18, 47), BA(.2, 44), BA(.3, 44)], {v: 13, ln: 0}), {k: 'drop', dur: 1600},
+      walk([BA(.3, 44), BA(.46, 44)], {v: 13, ln: 0}), {k: 'drop', dur: 1600},
+      walk([BA(.46, 44), BA(.62, 44)], {v: 13, ln: 0}), {k: 'drop', dur: 1600},
+      walk([BA(.62, 44), BA(.78, 44)], {v: 13, ln: 0}), {k: 'rest', dur: 6500, faceTo: SEA(.78, 80)}, {k: 'drop', dur: 1600},
+      walk([BA(.78, 44), BA(.78, 47), BA(.18, 47)], {v: 14, ln: 0}), {k: 'rest', dur: 5000, faceTo: SEA(.18, 80)},
+    ], {off: 0, bag: '#f6a542', kinds: [0, 2, 3, 5, 4]});
+    Sitter(BA(.93, 34), BA(.93, 80), {off: 1500, towel: '#6eaada', kinds: [3, 2, 1, 5]}); }
+
   // the waste characterisation study by the landfill: three sorters at the sample heap, a recorder at the scale
   { const HP = [190, 745], B = [167, 733], O = [173, 751], Mt = [164, 745], G = [207, 734], Y = [208, 752];
     Sorter([178, 737], HP, [[0, B], [8, O], [2, Mt], [6, B], [8, O], [5, B], [2, Mt]], {off: 0});
     Sorter([202, 744], HP, [[4, G], [7, Y], [4, G], [7, Y], [1, Y]], {off: 1300, tc: 2800});
     Recorder([236, 746], [224, 744.5], {off: 2000}); }
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'sorter 1', 'sorter 2', 'recorder'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
   const FIRES = (Wd.spots.fires || []).map(([p, q, s], j) => ({at: SPQ(p, q, 2), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
