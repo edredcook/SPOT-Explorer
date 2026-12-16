@@ -1,6 +1,8 @@
 /* Click-through methods figure (round 6). Needs world.js (window.buildWorld) and sprites.json.
    The viewer moves one step at a time with the numbered buttons, Back/Next or the arrow keys;
-   each step moves the camera, shows its labels and its explanation, then waits. */
+   each step moves the camera, shows its labels and its explanation, then waits.
+   The viewer can also look around on their own: drag to move, wheel / pinch / +− to zoom, and click a place
+   (a hotspot) for a card that says what happens there and which step covers it. */
 (() => {
 const root = document.querySelector('.mf'); if (!root) return;
 const BASE = root.dataset.base || '';
@@ -25,7 +27,7 @@ const PAPER = [null,
 const SHORT = ['Overview', 'Data', 'Predict', 'Flows', 'Emissions', 'Add up'];
 const TITLE = ['A town that could be anywhere', 'Start from measured data', 'Predict the rest, with a range', 'Follow the waste', 'Find the plastic that escapes', 'Add it all up'];
 const TEXT = [
-  "SPOT works out plastic pollution from the bottom up, for every municipality in the world. This town stands in for one of the 50,702. Click through the five steps to see how each part is worked out.",
+  "SPOT works out plastic pollution from the bottom up, for every municipality in the world. This town stands in for one of the 50,702. Click through the five steps to see how each part is worked out, or look around the town and click a place.",
   "We gathered what towns and cities have measured: how much waste people produce, how much is collected, what it is made of and where it ends up. Records from four global and two national databases were checked for errors and put on one footing.",
   "Most places have never measured their waste. Machine learning models, trained on the places that have, predict the same figures for every municipality from social and economic indicators. Each prediction comes with a range, and that uncertainty is carried through every later step.",
   "For each municipality, a material flow model traces the waste, and the plastic in it, through 81 processes: collected or not, sorted, recycled, composted, incinerated or put in landfill. It runs 5,000 times with different plausible values, so every flow has a range.",
@@ -35,7 +37,7 @@ const TEXT = [
 // camera: the part of the town (screen units of the town drawing) to fit in the stage
 const RECT = W => [[0, 0, W.w, W.h], [300, 215, 800, 540], [180, 150, 920, 560], [0, 20, W.w, W.h], [360, 110, 1300, 560], [0, 0, W.w, W.h]];
 
-let SPR, W, svg, V, cur = -1, timers = [], shown = [], life, lv;
+let SPR, W, svg, V, cur = -1, timers = [], shown = [], life, lv, HOT, card = -1, user = false, dragged = false;
 const $ = s => root.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const f1 = v => Math.round(v * 10) / 10;
@@ -58,6 +60,23 @@ const SRC = [[[500, 690, 8], [-20, 100], 'Uncollected waste', 'Burned in yards, 
   [[756, 124, 16], [-70, -46], 'Uncontrolled disposal', 'The open dump burns; bits blow away', () => BURN() + DEB()],
   [null, [-120, -40], 'Sorting rejects', 'Burned or dumped at the yard', () => BURN() + DEB()],
   [[800, 712, 0], [80, 40], 'Debris', 'Washed down the river to the sea', () => DEB()]];
+// places to click while looking around: at = [p, q, z], r = size in town units, s = the steps that cover it
+const PLACES = sp => [
+  {at: [200, 400, 10], r: 46, t: 'Homes', x: 'Every household makes waste. How much each person makes a day is one of the first numbers SPOT needs for each municipality.', s: [1, 2]},
+  {at: sp.cbd, r: 62, t: 'Offices and hotels', x: 'Businesses in the town centre add their waste to what households put out.', s: [1, 2]},
+  {at: sp.market, r: 34, t: 'Market', x: 'Stalls and shops make waste too, much of it food and packaging.', s: [1, 2]},
+  {at: sp.study, r: 30, t: 'Waste characterisation study', x: 'A small team sorts a sample of the town\'s waste by material and weighs each tub. Studies like this tell SPOT what the waste is made of, and how much of it is plastic.', s: [1, 2]},
+  {at: sp.skip, r: 20, t: 'Collection', x: 'Dust carts and lorries pick up from skips, bins and doorsteps. Some waste spills or is lost on the way.', s: [1, 3, 4]},
+  {at: sp.landfill, r: 58, t: 'Sanitary landfill', x: 'Controlled disposal: waste is buried in lined cells and covered over.', s: [3]},
+  {at: sp.inc, r: 38, t: 'Incinerator', x: 'Waste is burned under control, usually to make electricity.', s: [3]},
+  {at: sp.rec, r: 30, t: 'Recycling centre', x: 'Sorted plastic, paper, glass and metal are baled and sent to be made into new things.', s: [3]},
+  {at: sp.rejects, r: 16, t: 'Sorting yard', x: 'Waste pickers sell what they have gathered. What cannot be sold, the rejects, is dumped or burned here.', s: [3, 4]},
+  {at: sp.comp, r: 32, t: 'Composting', x: 'Food and garden waste is turned into compost for the fields.', s: [3]},
+  {at: sp.dump, r: 40, t: 'Open dump', x: 'Uncontrolled disposal: waste is tipped in the open. It often burns, and light plastic blows away.', s: [3, 4]},
+  {at: sp.home, r: 26, t: 'Uncollected waste', x: 'Where no one collects, people burn their waste in the yard or dump it nearby.', s: [3, 4]},
+  {at: sp.dump2, r: 20, t: 'Dump by the river', x: 'Waste dumped by the water burns, and what is left washes away downstream.', s: [4]},
+  {at: sp.beach, r: 34, t: 'Beach', x: 'Litter dropped on the beach and in the streets is one of the ways plastic escapes.', s: [4]},
+  {at: sp.mouth, r: 30, t: 'River mouth', x: 'Debris from the dumps, streets and drains is carried down the river to the sea.', s: [4]}];
 // labels for each step: at = [p, q, z] on the plateau, d = leader offset in px
 function PINS() {
   const range = (a, b, m) => `<span class="rg"><i style="left:${a}%;width:${b - a}%"></i><b style="left:${m}%"></b></span>`;
@@ -66,11 +85,11 @@ function PINS() {
   return [
     [],
     [{at: [200, 400, 10], d: [-60, -78], h: lab('Waste generated', 'kg per person a day')},
-     {at: [372, 402, 8], d: [40, -86], h: lab('What it is made of', 'share that is plastic')},
+     {at: sp.study, d: [44, 54], h: lab('What it is made of', 'share that is plastic')},
      {at: [220, 618, 8], d: [74, 18], h: lab('Collected', 'share picked up')},
      {at: [50, 680, 0], d: [-56, 46], h: lab('Where it goes', 'landfill, recycling, burning')}],
     [{at: [200, 400, 10], d: [-56, -74], h: lab('Waste generated', 'Predicted' + range(22, 64, 41))},
-     {at: [372, 402, 8], d: [40, -80], h: lab('What it is made of', 'Predicted' + range(30, 58, 45))},
+     {at: sp.study, d: [44, 50], h: lab('What it is made of', 'Predicted' + range(30, 58, 45))},
      {at: [220, 618, 8], d: [70, 18], h: lab('Collected', 'Predicted' + range(40, 86, 66))},
      {at: [50, 680, 0], d: [-54, 46], h: lab('Where it goes', 'Predicted' + range(15, 55, 33))}],
     [[0, ...sp.rec, 60, 30], [1, ...sp.comp, -64, 24], [2, ...sp.inc, 56, -40], [3, 50, 680, 0, -40, 50], [4, 756, 124, 16, -20, -66], [6, 500, 690, 8, -40, 66], [7, 880, 520, 2, 56, 20]]
@@ -82,7 +101,10 @@ function PINS() {
 // ---------------------------------------------------------------- build
 function build() {
   root.innerHTML = `<div class="top"><div class="stage" aria-label="A town drawn as a diorama, with labels for the current step">
-      <div class="cam"><div class="load">Drawing the town…</div></div><div class="pins"></div><div class="agg" aria-label="What is added up"></div></div>
+      <div class="cam"><div class="load">Drawing the town…</div></div><div class="hot"></div><div class="pins"></div><div class="agg" aria-label="What is added up"></div>
+      <div class="zb"><button class="zi" type="button" aria-label="Zoom in">+</button><button class="zo" type="button" aria-label="Zoom out">−</button><button class="zr" type="button" aria-label="Back to this step's view" title="Back to this step's view"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4.6 7.4A6.2 6.2 0 1 1 3.8 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.2 3.4v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="card" role="dialog" aria-live="polite" hidden></div>
+      <div class="hint" aria-hidden="true"><span class="ms">Drag to look around, scroll to zoom, click a place to find out more</span><span class="tc">Pinch to zoom, tap a place to find out more</span></div></div>
     <div class="panel" aria-live="polite"></div></div>
     <nav class="bar" aria-label="Steps"><button class="nav back" type="button">‹ Back</button>
       <ol class="dots">${[1, 2, 3, 4, 5].map(i => `<li><button type="button" data-i="${i}" aria-label="Step ${i}: ${SHORT[i]}"><b>${i}</b><span>${SHORT[i]}</span></button></li>`).join('')}</ol>
@@ -92,6 +114,7 @@ function build() {
   root.querySelectorAll('.dots button').forEach(b => b.onclick = () => go(+b.dataset.i));
   document.addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.key === 'Escape' && card >= 0) { closeCard(); return; }
     if (e.key === 'ArrowRight' && cur < 5) { go(cur + 1); e.preventDefault(); }
     if (e.key === 'ArrowLeft' && cur > 0) { go(cur - 1); e.preventDefault(); }
   });
@@ -181,6 +204,7 @@ function fit(r) {
 function seen() { const st = $('.stage'); return [-V.tx / V.k, -V.ty / V.k, (st.clientWidth - V.tx) / V.k, (st.clientHeight - V.ty) / V.k]; }
 function camera(now) {
   if (!svg || cur === 5) return;
+  cancelAnimationFrame(tw); user = false; $('.stage').classList.remove('moved', 'zoomed');
   const was = V && seen();
   V = fit(RECT(W)[cur]);
   svg.classList.toggle('now', !!now); if (now) void svg.getBoundingClientRect();
@@ -188,11 +212,13 @@ function camera(now) {
   if (life) { const r = seen(); clearTimeout(lv);
     life.view(was && !now ? [Math.min(was[0], r[0]), Math.min(was[1], r[1]), Math.max(was[2], r[2]), Math.max(was[3], r[3])] : r);
     if (was && !now) lv = setTimeout(() => life.view(seen()), 1300); }
+  placeHot(); zoomBtns();
 }
 const scr = (p, q, z) => { const s = W.S(p, q, z || 0); return [s[0] * V.k + V.tx, s[1] * V.k + V.ty]; };
 function placePin(d, P) {
   const st = $('.stage'), Wd = st.clientWidth, Hd = st.clientHeight, xy = scr(...P.at), lb = d.querySelector('.lab');
   d.style.left = xy[0] + 'px'; d.style.top = xy[1] + 'px';
+  d.classList.toggle('out', xy[0] < -4 || xy[1] < -4 || xy[0] > Wd + 4 || xy[1] > Hd + 4);
   const lw = lb.offsetWidth, lh = lb.offsetHeight;
   if (P.tag) { lb.style.left = Math.max(4 - xy[0], Math.min(Wd - 4 - lw - xy[0], -lw / 2)) + 'px'; lb.style.top = (-lh / 2) + 'px'; return; }
   let [dx, dy] = P.d; if (Wd < 600) { dx *= d.classList.contains('cmp') ? .45 : .7; dy *= d.classList.contains('cmp') ? .45 : .7; }
@@ -213,11 +239,113 @@ function showPins(list, t0) {
   });
 }
 
+// ---------------------------------------------------------------- looking around on your own
+let tw = 0, lvT = 0, lvTo, ptrs = new Map(), g0 = null, lastPass = 0;
+const kLim = () => { const k0 = fit(RECT(W)[0]).k; return [k0, k0 * 9]; };
+function clampV(k, tx, ty) {
+  const st = $('.stage'), w = st.clientWidth, h = st.clientHeight, [k0, k1] = kLim(), m = 40;
+  k = Math.max(k0, Math.min(k1, k));
+  const cl = (v, D) => Math.max(Math.min(D - m, D / 2), Math.min(Math.max(m, D / 2), v));   // the town can't be pushed off the stage
+  return {k, tx: cl(tx, w - W.w * k), ty: cl(ty, h - W.h * k)};
+}
+// the view on screen now, even half way through a glide between steps
+function syncV() { const m = getComputedStyle(svg).transform; if (m && m !== 'none') { const v = m.match(/-?[\d.e]+/g).map(Number); if (v.length >= 6) V = {k: v[0], tx: v[4], ty: v[5]}; } }
+function lifeView() {
+  if (!life) return; clearTimeout(lvTo);
+  const now = performance.now(); if (now - lvT > 120) { lvT = now; life.view(seen()); } else lvTo = setTimeout(() => { lvT = performance.now(); life.view(seen()); }, 130);
+}
+function zoomBtns() { if (!V || !W) return; const [k0, k1] = kLim(); $('.zi').disabled = V.k >= k1 * .999; $('.zo').disabled = V.k <= k0 * 1.001; $('.zr').disabled = !user; }
+function userView(v) {
+  const c = clampV(v.k, v.tx, v.ty), st = $('.stage');
+  user = true; V = c; st.classList.add('moved'); st.classList.toggle('zoomed', V.k > kLim()[0] * 1.02); hint(false);
+  svg.classList.add('now'); svg.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`;
+  shown.forEach(([d, P]) => placePin(d, P)); placeHot(); placeCard(); lifeView(); zoomBtns();
+}
+function zoomAt(f, x, y) { const k = clampV(V.k * f, 0, 0).k, g = k / V.k; userView({k, tx: x - (x - V.tx) * g, ty: y - (y - V.ty) * g}); }
+// glide to a view: the middle of the view moves in a straight line while the scale changes evenly
+function glideTo(to, ms, done) {
+  cancelAnimationFrame(tw); syncV();
+  const st = $('.stage'), w = st.clientWidth / 2, h = st.clientHeight / 2, A = V, t0 = performance.now();
+  const ca = [(w - A.tx) / A.k, (h - A.ty) / A.k], cb = [(w - to.tx) / to.k, (h - to.ty) / to.k];
+  const step = now => {
+    const u = reduced ? 1 : Math.min(1, (now - t0) / ms), e = u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2, k = A.k * Math.pow(to.k / A.k, e);
+    userView({k, tx: w - (ca[0] + (cb[0] - ca[0]) * e) * k, ty: h - (ca[1] + (cb[1] - ca[1]) * e) * k});
+    if (u < 1) tw = requestAnimationFrame(step); else if (done) done();
+  };
+  tw = requestAnimationFrame(step);
+}
+function zoomBy(f) { syncV(); const st = $('.stage'), w = st.clientWidth / 2, h = st.clientHeight / 2, k = clampV(V.k * f, 0, 0).k, g = k / V.k; glideTo({k, tx: w - (w - V.tx) * g, ty: h - (h - V.ty) * g}, 320); }
+function resetView() { glideTo(fit(RECT(W)[cur]), 700, () => { user = false; $('.stage').classList.remove('moved', 'zoomed'); zoomBtns(); }); }
+function hint(on) { const h = $('.hint'); if (h) h.classList.toggle('off', !on); }
+
+// hotspots: one button per place, kept over it as the view moves
+function hot() {
+  HOT = PLACES(W.spots).filter(h => h.at);
+  $('.hot').innerHTML = HOT.map((h, j) => `<button type="button" class="hs" data-j="${j}" aria-label="${esc(h.t)}: what happens here"><span>${esc(h.t)}</span></button>`).join('');
+  $('.hot').querySelectorAll('.hs').forEach(b => b.onclick = e => { e.stopPropagation(); if (!dragged) openCard(+b.dataset.j); });
+}
+function placeHot() {
+  if (!HOT || !V) return;
+  $('.hot').querySelectorAll('.hs').forEach((b, j) => {
+    const h = HOT[j], c = scr(...h.at), rx = Math.max(14, Math.min(130, h.r * V.k)), ry = rx * .72;
+    b.style.cssText = `left:${(c[0] - rx).toFixed(1)}px;top:${(c[1] - ry).toFixed(1)}px;width:${(2 * rx).toFixed(1)}px;height:${(2 * ry).toFixed(1)}px`;
+  });
+}
+function openCard(j) {
+  const h = HOT[j], c = $('.card');
+  card = j; hint(false);
+  $('.hot').querySelectorAll('.hs').forEach((b, k) => b.classList.toggle('sel', k === j));
+  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(h.t)}</h4><p>${esc(h.x)}</p><div class="gs">${h.s.map(n => `<button type="button" data-n="${n}">${n === cur ? 'This step' : 'Step ' + n}: ${SHORT[n]} ›</button>`).join('')}</div>`;
+  c.hidden = false; c.querySelector('.x').onclick = closeCard;
+  c.querySelectorAll('.gs button').forEach(b => b.onclick = () => { const n = +b.dataset.n; if (n === cur) { closeCard(); resetView(); } else go(n); });
+  placeCard();
+}
+function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); }
+function placeCard() {
+  if (card < 0) return;
+  const c = $('.card'), st = $('.stage'), w = st.clientWidth, h = st.clientHeight;
+  if (w < 600) { c.style.left = c.style.top = ''; return; }                 // phones: the card sits along the bottom
+  const H = HOT[card], p = scr(...H.at), rx = Math.max(14, Math.min(130, H.r * V.k)), cw = c.offsetWidth, ch = c.offsetHeight;
+  let x = p[0] + rx + 12; if (x + cw > w - 10) x = p[0] - rx - 12 - cw; x = Math.max(10, Math.min(w - 10 - cw, x));
+  const y = Math.max(10, Math.min(h - 10 - ch, p[1] - ch / 2));
+  c.style.left = x + 'px'; c.style.top = y + 'px';
+}
+
+function explore() {
+  const st = $('.stage');
+  $('.zi').onclick = () => zoomBy(1.6); $('.zo').onclick = () => zoomBy(1 / 1.6); $('.zr').onclick = resetView;
+  const gest = () => { const p = [...ptrs.values()], n = p.length; return {cx: p.reduce((a, v) => a + v[0], 0) / n, cy: p.reduce((a, v) => a + v[1], 0) / n, d: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0, V: Object.assign({}, V)}; };
+  st.addEventListener('pointerdown', e => {
+    if (cur === 5 || !svg || e.button > 0 || e.target.closest('.zb,.card')) return;
+    if (!ptrs.size) { dragged = false; cancelAnimationFrame(tw); syncV(); }
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]); g0 = gest();
+  });
+  st.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    const g = gest();
+    if (!dragged) { if (ptrs.size < 2 && Math.hypot(g.cx - g0.cx, g.cy - g0.cy) < 6) return; dragged = true; st.classList.add('drag'); try { st.setPointerCapture(e.pointerId); } catch (_) {} }
+    const r = st.getBoundingClientRect(), k = clampV(g0.V.k * (g0.d && g.d ? g.d / g0.d : 1), 0, 0).k, s = k / g0.V.k;
+    userView({k, tx: g.cx - r.left - (g0.cx - r.left - g0.V.tx) * s, ty: g.cy - r.top - (g0.cy - r.top - g0.V.ty) * s});
+  });
+  const up = e => { if (!ptrs.delete(e.pointerId)) return; if (ptrs.size) g0 = gest(); else st.classList.remove('drag'); };
+  st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  st.addEventListener('click', e => { if (!dragged && card >= 0 && !e.target.closest('.card,.zb,.hs')) closeCard(); });
+  st.addEventListener('wheel', e => {
+    if (cur === 5 || !svg) return;
+    const now = performance.now(), dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    if (!e.ctrlKey && (now - lastPass < 350 || (dy > 0 && V.k <= kLim()[0] * 1.001))) { lastPass = now; return; }   // a page scroll passing over, or zoomed right out: the page scrolls
+    e.preventDefault(); cancelAnimationFrame(tw); syncV();
+    const r = st.getBoundingClientRect();
+    zoomAt(Math.exp(-Math.max(-60, Math.min(60, dy)) * (e.ctrlKey ? .012 : .0035)), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
+}
+
 // ---------------------------------------------------------------- steps
 function go(i) {
   i = Math.max(0, Math.min(5, i)); if (i === cur || !W) return;
   const first = cur < 0;
-  timers.forEach(clearTimeout); timers = [];
+  timers.forEach(clearTimeout); timers = []; closeCard(); if (!first) hint(false);
   root.classList.remove('go3', 'go4', 'go5');
   shown.forEach(([d]) => d.classList.remove('on'));
   cur = i; root.dataset.s = i;
@@ -235,15 +363,22 @@ function go(i) {
   }, wait));
 }
 
-let rz;
-new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (!W) return; camera(true); shown.forEach(([d, P]) => placePin(d, P)); lines(); }, 120); }).observe(root);
+// a new stage size refits the step's view; a viewer's own view keeps its middle and scale
+let rz, sz = '';
+new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => {
+  if (!W) return;
+  const st = $('.stage'), now = st.clientWidth + 'x' + st.clientHeight;
+  if (now !== sz) { const was = sz; sz = now;
+    if (user && was) { const [w0, h0] = was.split('x').map(Number); userView({k: V.k, tx: V.tx + (st.clientWidth - w0) / 2, ty: V.ty + (st.clientHeight - h0) / 2}); }
+    else camera(true); }
+  shown.forEach(([d, P]) => placePin(d, P)); placeHot(); placeCard(); lines(); }, 120); }).observe(root);
 
 build();
 fetch(BASE + 'sprites.json').then(r => r.json()).then(sp => {
   SPR = sp; W = window.buildWorld(sp, {live: !!window.startLife});
   $('.cam').innerHTML = W.svg; svg = $('.cam svg');
   svg.setAttribute('width', W.w); svg.setAttribute('height', W.h); svg.setAttribute('aria-hidden', 'true');
-  fx(); $('.agg').innerHTML = aggHTML();
+  fx(); $('.agg').innerHTML = aggHTML(); hot(); explore();
   if (window.startLife) life = window.startLife(svg, W, {still: reduced});
   const s = /^#step-([0-5])$/.exec(location.hash); go(s ? +s[1] : 0);
   root.dataset.ready = 1;

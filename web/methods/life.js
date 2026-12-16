@@ -589,6 +589,65 @@ window.startLife = function (svg, Wd, opt) {
     }};
     actors.push(M); return M;
   }
+  // the waste characterisation team: sorters squat at the sample heap and drop each piece into the tub for its material;
+  // the recorder reads the scale and writes on a clipboard. Hi-vis vests: the torso's white inner stroke turns yellow.
+  const VEST = '#f6c623';
+  function Sorter(at_, heap, seq, o) {
+    o = o || {};
+    const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), A = PQ(heap[0], heap[1]), hd = Math.atan2(A[1] - G0[1], A[0] - G0[0]);
+    P.parts.torso.p[1].setAttribute('stroke', VEST);
+    const bit = flyer(seq[0][0], 4.2), TC = o.tc || 2600;
+    const M = {fp: [[G0[0], G0[1], 3]], update(ms) {
+      ms += o.off || 0;
+      const Ps = S(G0);
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); bit.setAttribute('opacity', 0); return; }
+      H.hide(false);
+      const n = Math.floor(ms / TC), w = (ms - n * TC) / TC, job = seq[n % seq.length];
+      setKind(bit, job[0]);
+      const r = w < .38 ? smooth(w / .38) : w < .56 ? 1 - smooth((w - .38) / .18) : 0, up = w < .38 ? 0 : w < .56 ? smooth((w - .38) / .18) : w < .72 ? 1 : 1 - smooth((w - .72) / .28);
+      const pose = walkPose(0, 0);
+      pose.feet = [[4.6, 0], [-1.6, 0]]; pose.hipY = 11.6 - .8 * r + .3 * Math.sin(ms / 900); pose.hipX = -1.2; pose.lean = .42 + .28 * r;
+      pose.arms[0] = {to: [8.2, 2.6, 10.6 - r]};
+      const rest = [4.5, -2.2, 14], low = [12.5, -1.4, 4.2], hi = [4.6, -3.6, 21.5];
+      const t = r > 0 && w < .38 ? low.map((v, k) => lerp(rest[k], v, r)) : w < .72 ? hi.map((v, k) => lerp(w < .38 ? rest[k] : low[k], v, w < .38 ? 0 : up)) : hi.map((v, k) => lerp(rest[k], v, up));
+      pose.arms[1] = {to: t};
+      draw3(P, [0, 0, 0], hd, pose); H.at(G0);
+      if (w > .3 && w < .6) { const h_ = P.hands[1]; flyTo(bit, [Ps[0] + h_[0] * SPV, Ps[1] + h_[1] * SPV], [0, 0], 0, 0, 0, SPV * 1.05); }
+      else if (w >= .6 && w < .86) { const v = (w - .6) / .26, h0 = P.F.toS(hi), T = SPQ(job[1][0], job[1][1], 3.4); flyTo(bit, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, v, 7, 260 * v, SPV * 1.05, v > .85 ? (1 - v) / .15 : 1); }
+      else bit.setAttribute('opacity', 0);
+    }};
+    actors.push(M); return M;
+  }
+  function Recorder(at_, look, o) {
+    o = o || {};
+    const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), L = PQ(look[0], look[1]), hd = Math.atan2(L[1] - G0[1], L[0] - G0[0]);
+    P.parts.torso.p[1].setAttribute('stroke', VEST);
+    const clip = {name: 'clip', g: mk('g', {}, P.g), depth: 0};
+    const board = mk('path', {fill: '#a97c50', stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, clip.g);
+    const paper = mk('path', {fill: '#fff', stroke: INK, 'stroke-width': .3, 'stroke-linejoin': 'round'}, clip.g);
+    const ruled = mk('path', {fill: 'none', stroke: '#6eaada', 'stroke-width': .35}, clip.g);
+    P.extra.push(clip);
+    const C4 = (x0, x1, y0, y1, z0, z1) => [[x0, y0, z0], [x0, y1, z0], [x1, y1, z1], [x1, y0, z1]];
+    const M = {fp: [[G0[0], G0[1], 3]], update(ms) {
+      ms += o.off || 0;
+      const Ps = S(G0);
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); return; }
+      H.hide(false);
+      const cyc = ms % 7000, look_ = cyc < 1600 ? Math.sin(Math.PI * cyc / 1600) : 0;   // looks up at the scale now and then, then writes
+      const pose = walkPose(0, 0); pose.hipY = 18.3 + .2 * Math.sin(ms / 1300); pose.lean = .1 - .14 * look_;
+      pose.arms[0] = {to: [8.4, 1.2, 20.5]};
+      const s = Math.sin(ms / 140), x = ((ms % 1400) / 1400 - .5) * 2.6;
+      pose.arms[1] = look_ > .05 ? {to: [6.6, -1, 21.5]} : {to: [8.6, x, 23.5 + .5 * s]};
+      clip.depth = frame([0, 0, 0], hd).dep([8.6, 0, 22]) - .2;
+      draw3(P, [0, 0, 0], hd, pose);
+      const tz = pose.lean > .05 ? 0 : -1, poly = a => 'M' + a.map(v => P2(P.F.toS(v))).join('L') + 'Z';
+      board.setAttribute('d', poly(C4(9.6, 7.4 + tz, -3.3, 3.3, 17.8, 26.4)));
+      paper.setAttribute('d', poly(C4(9.45, 7.55 + tz, -2.8, 2.8, 18.4, 25.6)));
+      ruled.setAttribute('d', [.25, .45, .65].map(u => 'M' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), -2.1, lerp(18.4, 25.6, u)])) + 'L' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), 1.8, lerp(18.4, 25.6, u)]))).join(''));
+      H.at(G0);
+    }};
+    actors.push(M); return M;
+  }
   // a handcart pulled by its shaft: the waste picker's cart (recyclables) or the farmer's (compost)
   const BROWN = '#7a6557';
   function Carter(acts, o) {
@@ -815,7 +874,13 @@ window.startLife = function (svg, Wd, opt) {
   Litterer([536, 622], hdTo([536, 622], [536, 605.6]), [[536, 605.6], [548, 605.6], [566, 611], [584, 617], [597, 620]]);
   Sweeper([270, 349], hdTo([0, 0], [1, 0]));
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  // the waste characterisation study by the landfill: three sorters at the sample heap, a recorder at the scale
+  { const HP = [190, 745], B = [167, 733], O = [173, 751], Mt = [164, 745], G = [207, 734], Y = [208, 752];
+    Sorter([178, 737], HP, [[0, B], [8, O], [2, Mt], [6, B], [8, O], [5, B], [2, Mt]], {off: 0});
+    Sorter([202, 744], HP, [[4, G], [7, Y], [4, G], [7, Y], [1, Y]], {off: 1300, tc: 2800});
+    Recorder([236, 746], [224, 744.5], {off: 2000}); }
+
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'sorter 1', 'sorter 2', 'recorder'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
   const FIRES = (Wd.spots.fires || []).map(([p, q, s], j) => ({at: SPQ(p, q, 2), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
