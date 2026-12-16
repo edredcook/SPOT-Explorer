@@ -53,7 +53,7 @@ body = rep(body, '<p class="what"><b>Homepage preview: globe, fire and litter</b
            '<p class="what"><b>Homepage trial: globe, fire and litter</b><br>Real 2020 results (V1.4.1-G-0426). A trial for feedback: the <a href="/">current homepage</a> is unchanged.</p>')
 body = rep(body, 'aria-label="Preview settings"', 'aria-label="Trial settings"')
 # the site's Globe page sits straight after Maps in the menu, as in the site masthead (Ed, 6 Dec 2026)
-body = rep(body, '<a href="/#maps">Maps</a>\n', '<a href="/#maps">Maps</a>\n    <a href="/globe">Globe</a>\n')
+body = rep(body, '<a href="/#maps">Maps</a>\n', '<a href="/#maps">Maps</a>\n    <a href="/#globe">Globe</a>\n')
 # the animated Methods figure (How it works, a trial page) ends the menu, 6 Dec 2026
 body = rep(body, '<a href="/#data">Data</a>\n  </nav>', '<a href="/#data">Data</a>\n    <a href="/methods">How it works</a>\n  </nav>')
 # Relationships is now Compare, and Compare is Charts (Ed, 7 Dec 2026): the menu and the cards, as on the explorer

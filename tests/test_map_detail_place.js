@@ -72,7 +72,8 @@ const C = require(path.join(root, 'web/catalog.js'));
 const html = name => fs.readFileSync(path.join(root, 'web', name), 'utf8');
 
 test('Detail has World first and an Income groups tab beside Regions, and Grouping lists neither', () => {
-  for (const page of ['index.html', 'globe.html']) {
+  // the globe shares the Maps tab's Detail and Grouping (mapglobe.js, 16 Dec 2026)
+  for (const page of ['index.html']) {
     const detail = html(page).match(/<div id="map-resolution"[\s\S]*?<\/div>/)[0];
     assert.deepEqual([...detail.matchAll(/data-level="([a-z]+)"[^>]*>([^<]+)</g)].map(m => [m[1], m[2]]),
       [['world', 'World'], ['regional', 'Regions'], ['income', 'Income groups'], ['national', 'Countries'], ['municipal', 'Municipalities']], page);

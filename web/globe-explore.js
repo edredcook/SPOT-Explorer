@@ -74,7 +74,12 @@
   }
 
   function create(o) {
-    const M = window.SPOTMap, C = window.SPOTCatalog, api = o.api, $ = id => document.getElementById(id);
+    // The globe and the flat map are one view on the Maps tab (mapglobe.js): they share its controls, and only the one on
+    // show (o.live) answers them; asleep, what the globe would write to them goes to stand-ins off the page (as map.js).
+    const live = () => !o.live || o.live(), gate = fn => function (...a) { if (live()) return fn.apply(this, a); };
+    const ghosts = new Map(), OWN = new Set(['atlas', 'gstage', 'globe-cv', 'gx-marks']);
+    const ghost = (id, el) => { if (!ghosts.has(id)) ghosts.set(id, el.cloneNode(true)); return ghosts.get(id); };
+    const M = window.SPOTMap, C = window.SPOTCatalog, api = o.api, $ = id => { const el = document.getElementById(id); return !el || OWN.has(id) || live() ? el : ghost(id, el); };
     const atlas = $('atlas'), stage = $('gstage'), cv = $('globe-cv'), popup = $('map-popup'), marksCv = $('gx-marks');
     const entities = new Map(o.meta.entities.map(e => [e.id, e]));
     const groupsById = new Map((o.meta.groups || []).map(g => [g.id, g]));
@@ -82,6 +87,7 @@
     const ramp = d3.interpolateRgbBasis(C.RAMP);
     const s = {level: 'national', scheme: 'UN Region', focus: null, country: null, output: C.DEFAULT.output, unit: C.DEFAULT.unit, ...M.STYLE_DEFAULTS, basemap: false, labels: true, water: o.water !== false,
       selected: null, pinned: null, history: [], rows: [], byId: new Map(), spec: null, scale: null, extra: {}, municipal: null, municipalRows: null, marks: [], marksMax: 0, revision: 0, loading: false, size: M.SYMBOL_SIZE.start, legendOpen: true, near: new Map(), nearCount: 0, world: null, worldMissing: false};
+    if (o.initial) M.takeState(s, o.initial);
     const cache = new Map(), municipalCache = new Map(), anchorSets = new Map();
     let cmp = null, muni = null, base = null, roads = null, hovered = null, hoverToken = 0, picks = [];
 
@@ -731,7 +737,7 @@
       if (s.basemap && !roads) roads = api.addTiles({id: 'roads', order: 3, water: false, maxLevel: BASEMAP_MAX_ZOOM, load: esri(ROADS_URL), paint: img => img});
       if (base) base.show(s.basemap);
       if (roads) roads.show(s.basemap);
-      atlas.classList.toggle('has-basemap', s.basemap);
+      atlas.classList.toggle('gx-street', s.basemap);
       attribution();
     }
     // The globe's sources (NASA for its looks, Natural Earth, GADM) are on the credits
@@ -769,12 +775,14 @@
       popup.style.top = Math.max(8, Math.min(oy + y + 14, ar.height - h - 8)) + 'px';
     }
     function showPopup(target) {
+      if (!live()) return;
       popup.innerHTML = M.popupMarkup(target, false, popupCtx()); popup.hidden = false; popup.classList.remove('pinned', 'docked'); placePopup(target.x, target.y);
     }
-    function hidePopup() { if (!s.pinned) popup.hidden = true; }
-    function goProfile(id) { location.href = '/?' + new URLSearchParams({entity: id}) + '#country'; }
+    function hidePopup() { if (!s.pinned && live()) popup.hidden = true; }
+    function goProfile(id) { if (o.onProfile) o.onProfile(id); else location.href = '/?' + new URLSearchParams({entity: id}) + '#country'; }
     function pin(target) {
       s.pinned = {...target, docked: true};
+      if (!live()) return;
       popup.innerHTML = M.popupMarkup(target, true, popupCtx()); popup.hidden = false; popup.classList.add('pinned', 'docked');
       popup.style.left = popup.style.top = '';
       popup.querySelector('.popup-close')?.addEventListener('click', () => { unpin(); });
@@ -811,7 +819,7 @@
     }
     function unpin() {
       const was = !!s.pinned;
-      s.pinned = null; popup.hidden = true; popup.classList.remove('pinned', 'docked'); popup.style.maxHeight = ''; if (atlas.classList.contains('has-card')) atlas.classList.remove('has-card');
+      s.pinned = null; if (!live()) return; popup.hidden = true; popup.classList.remove('pinned', 'docked'); popup.style.maxHeight = ''; if (atlas.classList.contains('has-card')) atlas.classList.remove('has-card');
       if (was) relayout();
     }
     async function showDetails(target, plastic) {
@@ -966,7 +974,8 @@
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
       Object.assign(s, {level: state.level, scheme: state.scheme, regionScheme: state.regionScheme, focus: state.focus, country: state.country, selected: state.selected});
-      unpin(); syncControls(); refresh().then(() => api.setView(state.view));
+      // a step handed over from the flat map has no view of its own: the globe turns to the place
+      unpin(); syncControls(); refresh().then(() => { if (state.view) api.setView(state.view); else { const v = placeView(); if (v) flyView(v); else api.resetTurning(); } });
     }
     function back() { const previous = s.history.pop(); if (previous) restore(previous); updateButtons(); }
     function goToGroup(id, how) {
@@ -1151,8 +1160,8 @@
     // Place names and the street map are switches under Layers, beside lakes and rivers, fires and litter (as the
     // Maps tab has its place names and lakes and rivers there); the side panel has how the values are drawn.
     function wireSwitches() {
-      $('map-labels-toggle')?.addEventListener('change', e => { s.labels = e.target.checked; showNames(); });
-      $('map-basemap-toggle')?.addEventListener('change', e => { s.basemap = e.target.checked; basemap(); });
+      $('map-labels-toggle')?.addEventListener('change', gate(e => { s.labels = e.target.checked; showNames(); }));
+      $('map-basemap-toggle')?.addEventListener('change', gate(e => { s.basemap = e.target.checked; basemap(); }));
     }
     function syncSwitches() {
       const names = $('map-labels-toggle'), street = $('map-basemap-toggle');
@@ -1193,32 +1202,32 @@
     }
 
     // ---------- wiring ----------
-    $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', () => setDetail(b.dataset.level)));
-    $('map-grouping').addEventListener('change', () => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
-    $('map-reset-all').addEventListener('click', resetAll);
-    $('map-profile-link').addEventListener('click', e => goProfile(e.currentTarget.dataset.profile));
-    $('map-zoom-in').addEventListener('click', () => api.zoomBy(2));
-    $('map-zoom-out').addEventListener('click', () => api.zoomBy(.5));
-    $('map-back').addEventListener('click', back);
-    $('map-fit').addEventListener('click', fit);
-    $('map-reset').addEventListener('click', goWorld);
+    $('map-resolution').querySelectorAll('button[data-level]').forEach(b => b.addEventListener('click', gate(() => setDetail(b.dataset.level))));
+    $('map-grouping').addEventListener('change', gate(() => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); }));
+    $('map-reset-all').addEventListener('click', gate(resetAll));
+    $('map-profile-link').addEventListener('click', gate(e => goProfile(e.currentTarget.dataset.profile)));
+    $('map-zoom-in').addEventListener('click', gate(() => api.zoomBy(2)));
+    $('map-zoom-out').addEventListener('click', gate(() => api.zoomBy(.5)));
+    $('map-back').addEventListener('click', gate(back));
+    $('map-fit').addEventListener('click', gate(fit));
+    $('map-reset').addEventListener('click', gate(goWorld));
     // Full screen, as on the Maps tab (map.js fullView): the globe takes the room at once.
-    M.fullView({button: $('map-full'), box: atlas, onChange: () => relayout()});
-    $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
-    $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
-    $('map-search-input').addEventListener('input', e => search(e.target.value.trim()));
-    $('map-search-input').addEventListener('keydown', e => { if (e.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
-    $('map-legend').addEventListener('click', e => { if (!e.target.closest('.legend-toggle')) return; s.legendOpen = s.legendOpen === false; legend(); relayout(); $('map-legend').querySelector('.legend-toggle')?.focus(); });
-    document.addEventListener('keydown', e => {
+    M.fullView({button: $('map-full'), box: atlas, onChange: () => { if (live()) relayout(); }});
+    $('map-tool-search').addEventListener('click', gate(() => togglePanel($('map-tool-search'), $('map-search-panel'))));
+    $('map-tool-layers').addEventListener('click', gate(() => togglePanel($('map-tool-layers'), $('map-layers-panel'))));
+    $('map-search-input').addEventListener('input', gate(e => search(e.target.value.trim())));
+    $('map-search-input').addEventListener('keydown', gate(e => { if (e.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); $('map-search-results').querySelector('button')?.click(); } }));
+    $('map-legend').addEventListener('click', gate(e => { if (!e.target.closest('.legend-toggle')) return; s.legendOpen = s.legendOpen === false; legend(); relayout(); $('map-legend').querySelector('.legend-toggle')?.focus(); }));
+    document.addEventListener('keydown', gate(e => {
       if (e.key !== 'Escape' || e.target.closest?.('input, select, textarea') || atlas.classList.contains('is-comparing') || cmp?.picking) return;
       const open = [$('map-search-panel'), $('map-layers-panel')].find(p => !p.hidden);
       if (open) { togglePanel(open.id === 'map-search-panel' ? $('map-tool-search') : $('map-tool-layers'), open); return; }
       if (s.pinned) unpin();
-    });
-    document.addEventListener('click', e => {
+    }));
+    document.addEventListener('click', gate(e => {
       for (const [b, p] of [[$('map-tool-search'), $('map-search-panel')], [$('map-tool-layers'), $('map-layers-panel')]]) if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); }
-    });
-    if (window.ResizeObserver) { const ro = new ResizeObserver(() => relayout()); ['gx-key', 'gstage'].forEach(id => $(id) && ro.observe($(id))); }
+    }));
+    if (window.ResizeObserver) { const ro = new ResizeObserver(gate(() => relayout())); ['gx-key', 'gstage', 'map-legend'].forEach(id => $(id) && ro.observe($(id))); }
 
     wireSwitches(); syncSwitches(); syncControls(); crumbs(); attribution(); showNames();
     // Compare places (mapcompare.js): the Maps tab's own, with the globe drawing the chosen places.
@@ -1236,15 +1245,17 @@
       values: id => load(s.level, {family: 'outputs', id}),
       async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
       json, status, unpin, resize: relayout, goTo,
-      onCompareTab: ids => { location.href = '/?' + new URLSearchParams({places: ids.join(',')}) + '#charts'; },
+      onCompareTab: o.onCompare || (ids => { location.href = '/?' + new URLSearchParams({places: ids.join(',')}) + '#charts'; }),
       repaintTiles() {},
-      linked: () => true,
+      // on the Maps tab a link's comparison is the flat map's to open
+      linked: () => !o.live, live,
       mark(state) { picks = state.picks.map(p => ({...p, anchor: state.anchor(p)})); outlines(); api.kick(); },
     }) || null;
     // the grid sits over the globe: the globe stops drawing under it
     // (only when that changes: any class change, even to the same classes, comes back here)
     let comparing = false;
     if (cmp) new MutationObserver(() => {
+      if (!live()) return;
       const on = atlas.classList.contains('is-comparing'); if (on === comparing) return;
       comparing = on; api.pause(on ? true : o.paused?.() ?? false); if (on) unpin(); api.kick();
     }).observe(atlas, {attributes: true, attributeFilter: ['class']});
@@ -1313,6 +1324,35 @@
     if (typeof window !== 'undefined' && window.SPOTGlobeExplore) window.SPOTGlobeExplore.active = saving;
     return {
       tap, frame, place, unpin, setWater,
+      // ---------- the globe and the flat map as one view (mapglobe.js) ----------
+      // what they hand each other (map.js sharedState): Detail and the place, Map style, the key, names, lakes, the card, Back
+      shared: () => M.sharedState(s),
+      take(state) { M.takeState(s, state); },
+      // the globe stops answering the shared controls and drops what it was doing; its picture stops (globe-core sleep)
+      sleep() {
+        s.revision++; s.loading = false; setHover(null);
+        for (const [b, p] of [['map-tool-search', 'map-search-panel'], ['map-tool-layers', 'map-layers-panel']]) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); }
+        popup.hidden = true; popup.classList.remove('pinned', 'docked'); popup.style.maxHeight = ''; atlas.classList.remove('has-card');
+        cmp?.sleep?.(); comparing = false;
+      },
+      // on show again: the controls show the globe's settings, and it draws the place handed over (and its card)
+      wake() {
+        cmp?.wake?.(); window.SPOTGlobeExplore.active = saving;
+        syncSwitches(); showNames(); basemap(); syncControls(); crumbs(); attribution(); updateButtons(); legend();
+        const card = s.pinned; s.pinned = null;
+        return refresh().then(() => {
+          if (!card || !live()) return;
+          const row = card.kind === 'municipality' ? s.municipalRows?.get(card.id) : s.byId.get(card.id);
+          if (card.kind === 'municipality') muni?.select?.(card.id);
+          pin(row ? {...card, row, stats: row.stats} : card);
+        });
+      },
+      // where the globe turns for the place in view (null for the whole world), as Zoom to the place frames it
+      placeView,
+      // Esri's street map over the globe's colours: the flat map's Street look is the globe's relief with it
+      setStreet(b) { s.basemap = !!b; basemap(); syncSwitches(); },
+      // whether the globe has drawn what it shows: its values and its map squares
+      settled: () => !s.loading && !(api.film?.loading?.()),
       zoomed() { updateButtons(); if (inkLines() !== linesDeep) outlines(); },
       looked() { fadeMunicipal(); api.kick(); },
       get state() { return s; },

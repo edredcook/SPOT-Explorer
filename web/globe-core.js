@@ -1302,7 +1302,7 @@ function mount(o) {
     if (live && !film && frames > 90 && raw < 250) { gaps.push(raw); if (gaps.length >= 60) { gaps.sort((a, b) => a - b); const med = gaps[30]; gaps.length = 0; if (med > 24 && dpr > 1.5) { dpr = 1.5; resize(); } } }
     if (need > 0) need--;
     inFrame = false;
-    if (!film && !raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
+    if (!film && !asleep && !raf && inView && !document.hidden && (!paused || drag || back || free || zGoal != null || need > 0 || (reduce && frames < 3))) raf = requestAnimationFrame(frame);
   }
   function project(v, lift) {
     v3.copy(v).multiplyScalar(lift || 1.012).applyMatrix4(spin.matrixWorld);
@@ -1318,7 +1318,9 @@ function mount(o) {
     }
     if (el._vis !== vis) { el._vis = vis; el.style.opacity = vis ? 1 : 0; }
   }
-  function kick() { if (!film && !raf && !inFrame && inView && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  // asleep (sleep(true)): the page shows the flat map in the globe's place, so the globe draws nothing until it wakes
+  let asleep = false;
+  function kick() { if (!film && !asleep && !raf && !inFrame && inView && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   new IntersectionObserver(es => { inView = es[0].isIntersecting; kick(); }, {threshold: 0.02}).observe(o.observe || stage);
   document.addEventListener('visibilitychange', kick);
   const ro = new ResizeObserver(resize); ro.observe(stage);
@@ -1393,6 +1395,41 @@ function mount(o) {
       finally { if (dpr !== old) { dpr = old; resize(); } need = 2; kick(); }
     },
     get radius() { return rPx; },
+    // Asleep while the flat map shows in its place (the Maps tab and the globe are one view, mapglobe.js): no frames are drawn
+    // until it wakes. Saved clips and the morph's pictures still draw frames through film.
+    sleep(b) { asleep = !!b; if (asleep) { if (raf) { cancelAnimationFrame(raf); raf = 0; } } else { need = 2; kick(); } },
+    get asleep() { return asleep; },
+    // The camera at zoom z, for the morph between the globe and the flat map (globe-morph.js): f, the lens's focal length in px;
+    // D, the camera's distance from the globe's middle in globe radii; cx, cy, where the globe's middle sits on the canvas; W, H.
+    // The globe's middle is then drawn D - 1 globe radii from the camera, at f / (D - 1) px a radian.
+    lens(z) {
+      z = z == null ? zoom : Math.max(ZMIN, Math.min(ZMAX, z));
+      const pl = o.place ? o.place(W, H) : {r: Math.min(W, H) * 0.42, cx: W / 2, cy: H / 2}, r = pl.r * z;
+      let alpha = Math.atan(r / (H / 2) * TANH), tc = TANH;
+      if (1 / Math.sin(alpha) < DMIN) { alpha = Math.asin(1 / DMIN); tc = Math.tan(alpha) * (H / 2) / r; }
+      return {f: H / 2 / tc, D: 1 / Math.sin(alpha), cx: pl.cx, cy: pl.cy, W, H, zoom: z};
+    },
+    zoomLimits: () => ({min: ZMIN, max: ZMAX}),
+    // measures the stage again now, as when it has just been shown (its observer only answers before the next paint)
+    measure() { if (stage.clientWidth !== W || stage.clientHeight !== H) resize(); },
+    // the turn that faces (lon, lat) with north up, as flyTo turns the globe, as getView's q
+    facing(lon, lat) { const ph = (lon + 180) * D2R; return new T.Quaternion().setFromAxisAngle(AX, lat * D2R).multiply(new T.Quaternion().setFromAxisAngle(AY, Math.PI / 2 - ph)).toArray(); },
+    // the turn of the globe turning by itself (Reset view) with lon in the middle: it leans PHI0 towards you, north up
+    natural(lon) { return natural(Math.PI / 2 - (lon + 180) * D2R, new T.Quaternion()).toArray(); },
+    tilt: PHI0 / D2R,
+    // the view at once, with no flight (the morph's last picture becomes the globe): q (getView's) and zoom; turning: the
+    // globe carries on turning from there, as after Reset view, else it holds still
+    put(q, z, turning) {
+      Q.fromArray(q); spin.quaternion.copy(Q); back = null; free = null; zGoal = null;
+      if (z != null) { z = Math.max(ZMIN, Math.min(ZMAX, z)); if (z !== zoom) { zoom = z; place(); if (on.zoom) on.zoom(zoom); } }
+      if (turning) { const vL = new T.Vector3(0, 0, 1).applyQuaternion(Q.clone().conjugate()); theta = -Math.atan2(vL.x, vL.z); mode = 'natural'; hold = false; if (on.free) on.free(false); }
+      else { goFree(); hold = true; }
+      need = 2; kick();
+    },
+    // the place in the middle of the view, {lon, lat}, from a view's q (getView's), or the view now
+    middle(q) { const v = new T.Vector3(0, 0, 1).applyQuaternion(new T.Quaternion().fromArray(q || Q.toArray()).conjugate()); let lon = Math.atan2(v.z, -v.x) / D2R - 180; if (lon < -180) lon += 360; return {lon, lat: Math.asin(Math.max(-1, Math.min(1, v.y))) / D2R}; },
+    // the globe's painted picture (plate carree: the land's colours, the sea and its relief), for the morph's far side
+    get picture() { return paint.map; },
     get scale() { return spanAt(1e-4, zoom) / 1e-4; }, spanAt,
     // what is under client point (x, y): {lon, lat} (lonLatAt), and the country there by the 0.25 degree grid (countryAt: {id, lon, lat}), or null off the globe
     lonLatAt(x, y) { const rc = cv.getBoundingClientRect(); spin.updateMatrixWorld(true); camera.updateMatrixWorld(); const h = hitLL(x - rc.left, y - rc.top); return h ? {lon: h.lon, lat: h.lat} : null; },
