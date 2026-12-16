@@ -2,7 +2,9 @@
 
 Usage: python tools/build_globe_explorer.py PREVIEW_INDEX_HTML .
 
-Writes web/globe.html, web/globe.css and web/globe.js. The site's CSP allows only
+Writes web/globe.html, web/globe.css and web/globe.js. globe.js also runs inside the Map + globe
+trial page (web/map-globe.html, tools/build_map_globe_page.py), where web/mapglobe.js loads it the
+first time the globe is wanted (16 Dec 2026). The site's CSP allows only
 same-origin script files, so the inline script moves to a file; three.js and the
 shared globe core are served from /static; fonts are the site's own Poppins.
 Country figures come from the site's /api/values (the release itself), the world
@@ -1003,12 +1005,12 @@ import re  # noqa: E402
 # the menu: the explorer's own, with links in place of its tabs (Globe after Maps, How it works last), the same Cite and
 # Methods (dialogs, as on the explorer: foot.js opens them) and the trial homepage link
 head = cut(INDEX, '<header class="app-header">', '</header>')
-tabs = re.findall(r'data-app-tab="([a-z]+)">([^<]+)</button>', head)
+tabs = [t for t in re.findall(r'data-app-tab="([a-z]+)">([^<]+)</button>', head) if t[0] != 'globe']
 assert [t for t, _ in tabs] == ['maps', 'country', 'compare', 'relationships', 'data'], tabs
 # (7 Dec 2026: the tabs keep their keys, but the address uses their names, as app.js's HASH: Charts is /#charts and
 # Compare, the scatter that was Relationships, /#compare)
 TAB_HASH = {'compare': 'charts', 'relationships': 'compare'}
-links = [('/#maps', 'Maps'), ('/globe', 'Globe')] + [('/#' + TAB_HASH.get(t, t), name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
+links = [('/#maps', 'Maps'), ('/globe', 'Globe'), ('/map-globe', 'Map + globe <span class="tab-trial">trial</span>')] + [('/#' + TAB_HASH.get(t, t), name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
 nav = ('  <div class="app-navrow">\n  <nav class="app-tabs" aria-label="Views">\n'
        + ''.join(f'    <a class="app-tablink" href="{h}"{" aria-current=\"page\"" if h == "/globe" else ""}>{n}</a>\n' for h, n in links)
        + '  </nav>\n  </div>\n')
@@ -1166,7 +1168,43 @@ const segHooks = {
 # The menu and Methods come from the explorer's page (above); the compare cards' link to the tab of places side by side
 # names it and goes to /?places=A,B#charts (globe-explore.js).
 html = rep(html, 'data-cmp-tab>Open in the Compare tab</button>', 'data-cmp-tab>Open in the Charts tab</button>')
-# the styles: the Maps tab's own do the page; these are the globe's own parts only
+# ---------- 16 Dec 2026: the same script in the Map + globe trial, where the flat map rolls up into it (Ed) ----------
+# Ed: "build that map globe flattening feature ... retain all the functionality and everything from the map and the globe,
+# but make them able to merge seamlessly from one to the other", then "add it as another tab until we are sure it's
+# working". On the trial page (map-globe.html) the globe lives in the Maps tab's frame beside the flat map: mapglobe.js loads
+# this script the first time the globe is wanted, hands it the map's settings (window.SPOTGlobeHost), and the two take turns
+# answering the tab's controls; there the script finds the tab's own controls (lakes and rivers is the map's switch, the
+# globe's look buttons those in the Layers panel). With no host, on this page, it runs as before.
+H = 'window.SPOTGlobeHost'
+js = rep(js, "const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};\n",
+         "const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};\n"
+         f"// the Maps tab hands over its look and switches (mapglobe.js), and says when the globe is on show\nconst HOST = {H} || null, onShow = () => !HOST || HOST.live();\nif (HOST) {{ S.look = HOST.look || S.look; S.water = HOST.water !== false; }}\n")
+js = rep(js, "$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };",
+         "const waterIn = $('o-water') || $('map-water-toggle');\nwaterIn.addEventListener('change', e => { if (!onShow()) return; S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); });")
+js = rep(js, "let strength = null;\n", "let strength = HOST && HOST.strength != null ? HOST.strength : null;\n")
+js = rep(js, "document.querySelectorAll('.seg, .map-look-seg[data-k]').forEach(g => {", "document.querySelectorAll('.gx-layers .seg, .map-look-seg[data-k]').forEach(g => {")
+js = rep(js, "  if (wide()) {\n    const pr = $('panel').getBoundingClientRect()", "  if (wide() && $('panel')) {\n    const pr = $('panel').getBoundingClientRect()")
+js = rep(js, "    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look,",
+         "    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, live: HOST && HOST.live, initial: HOST && HOST.state, onProfile: HOST && HOST.onProfile, onCompare: HOST && HOST.onCompare,")
+js = rep(js, "onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }",
+         "onWater: b => { S.water = b; waterIn.checked = b; api.refresh('water'); }}); }")
+js = rep(js, "  if (S.look !== 'painted' && !preLook) applyLook();\n",
+         "  if (S.look !== 'painted' && !preLook) applyLook();\n"
+         "  // for the Maps tab (mapglobe.js): the globe, its controls, and its look and switches to set as the map hands over\n"
+         "  if (HOST) HOST.ready({api, EX, S,\n"
+         "    look: () => ({look: S.look, strength}),\n"
+         "    setLook(look, k) { if (LOOKS[look]) S.look = look; strength = k != null ? k : null; document.querySelectorAll('.map-look-seg[data-k=look] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.look))); strengthControl(); return applyLook(); },\n"
+         "    setWater(b) { if (S.water === !!b) return; S.water = !!b; waterIn.checked = S.water; api.refresh('water'); if (EX) EX.setWater(S.water); },\n"
+         "    pause: p => { showPaused(api.pause(p)); },\n"
+         "    closeCard});\n")
+js = rep(js, "addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) closeCard(); });",
+         "addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden && onShow()) closeCard(); });")
+js = rep(js, "}).catch(err => { $('globe-msg').textContent = 'The data files did not load (' + err.message + ').'; });",
+         "}).catch(err => { $('globe-msg').textContent = 'The data files did not load (' + err.message + ').'; if (HOST) HOST.failed(err); });")
+# the look as it lands, so the Maps tab can wait for it before the globe's picture is taken
+js = rep(js, "function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[k]().then(", "function applyLook() { if (!api) return Promise.resolve(); const k = S.look, n = ++lookSeq; return LOOKS[k]().then(")
+assert "$('o-water')." not in js
+# the styles: the Maps tab's own do the page; these are the globe's own parts only (tools/globe_page.css)
 css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
 (REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')

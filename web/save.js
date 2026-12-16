@@ -110,7 +110,7 @@
   }
   function globeCrop() {
     const r = el => el && !el.hidden && el.offsetParent && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
-    const st = r(q('#gstage')), key = r(q('#gx-key')), tools = r(q('#globe-frame .map-tools'));
+    const st = r(q('#gstage')), key = r(q('#gx-key')), tools = r(q('#globe-frame .map-tools') || q('#map-stage .map-tools'));
     if (!st) return null;
     let L = st.left, R = st.right, T = st.top, B = st.bottom;
     // the tools down the right are left out, and as much again on the left, so the globe stays in the middle
@@ -123,9 +123,10 @@
   // Each chart: where its bar goes, what the picture shows, and its data.
   //   place(bar): puts the bar in the page; el, title, note (the caption), skip, collapse, fit, crop, raster: the picture;
   //   parts: [{id, label, skip}] that More options can leave out; data(fmt): its data file; formats: the quick buttons.
-  const CHARTS = {
-    // At the bottom of the Maps tab's map, under its key (Ed, 6 Dec 2026: "put the save chart controls at the bottom").
-    map: {
+  // The Maps tab shows the flat map or the globe in the same frame (mapglobe.js, 16 Dec 2026): one bar under it, saving
+  // whichever is showing.
+  const globeShown = () => window.SPOTMapGlobe?.mode === 'globe';
+  const MAP = {
       place: bar => { const stage = q('#map-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true, label: 'Save map',
       el: () => q('#map-stage'), arrange: keyLook,
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
@@ -135,7 +136,7 @@
       // Base maps and relief stay out of saved pictures (another site's tiles
       // cannot be read back), so the colours are saved at full strength. The
       // credit line goes too: the caption names the sources of what is saved.
-      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief,.map-attribution',
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,.map-basemap:not(.map-labels),.map-relief,.map-attribution,#gstage,.map-morph,.art-credit',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names', skip: '.map-labels'}],
       // the place names (a canvas) drawn again as sharp as the picture needs (ratio: pixels a page pixel, from the size and Resolution)
       raster: (node, ratio) => node.closest?.('.map-labels') ? window.SPOTMap?.view?.labels?.(ratio) : null,
@@ -147,15 +148,14 @@
         ? {holes: 'svg.world-map-svg,#map-legend .legend-gradient', rate: {mp4: .4, gif: .015}, moves: [{id: 'fill', label: 'Fill in by value'}], film: (id, f) => mapFilm(f)} : null; },
       extra: () => municipalFile(window.SPOTMap?.view?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
-    },
-    // The globe page: under the map frame, as on the Maps tab (6 Dec 2026: the page is the Maps tab's). The picture is the
-    // globe and its key on the dark sky.
-    globe: {
-      place: bar => { const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar); return true; }, bottom: true, label: 'Save globe',
-      el: () => q('#globe-frame'), crop: globeCrop, arrange: globeArrange,
+  };
+  // The globe: the picture is the globe and its key on the dark sky.
+  const GLOBE = {
+      place: MAP.place, bottom: true, label: 'Save globe',
+      el: () => q('#globe-frame') || q('#map-stage'), crop: globeCrop, arrange: globeArrange,
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: hide => mapNote(hide, true),
-      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only',
+      skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only,#world-map-chart,.map-morph',
       parts: [{id: 'key', label: 'Key', skip: '#map-legend'}, {id: 'names', label: 'Place names'}],
       // The WebGL globe is drawn again just as it is read, so the picture has it, and with its names and circles, as sharp as the
       // picture needs (ratio: pixels a page pixel, from the size and Resolution); place names leave the marks canvas while the
@@ -169,7 +169,14 @@
       data: fmt => mapData(fmt, window.SPOTGlobeExplore?.active?.saved(), 'globe'),
       extra: () => municipalFile(window.SPOTGlobeExplore?.active?.saved()),
       formats: ['png', 'svg', 'csv', 'xlsx'],
-    },
+  };
+  const CHARTS = {
+    // At the bottom of the Maps tab's map, under its key (Ed, 6 Dec 2026: "put the save chart controls at the bottom"):
+    // the map's or the globe's, whichever is showing.
+    map: new Proxy(MAP, {get: (_, k) => (globeShown() ? GLOBE : MAP)[k], has: (_, k) => k in (globeShown() ? GLOBE : MAP)}),
+    // The Globe page (/globe): under the map frame, as on the Maps tab (6 Dec 2026: the page is the Maps tab's). The
+    // picture is the globe and its key on the dark sky.
+    globe: {...GLOBE, place: bar => { const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar); return true; }},
     // The Maps tab's comparison grid (mapcompare.js): its own bar under the cards.
     mapcompare: {
       place: bar => { const host = q('#map-compare-save'); if (!host) return false; host.append(bar); return true; }, bottom: true,
@@ -177,7 +184,7 @@
       title: () => window.SPOTMapCompare?.active?.title() || text(q('#map-compare-title')),
       note: () => caption(...(window.SPOTMapCompare?.active?.caption() || [])),
       skip: 'button,.spot-bar',
-      bgs: () => q('#globe-cv') ? GLOBE_BGS : LIGHT,
+      bgs: () => (window.SPOTMapGlobe ? globeShown() : q('#globe-cv')) ? GLOBE_BGS : LIGHT,
       data: fmt => {
         const t = window.SPOTMapCompare?.active?.table(); if (!t) throw Error('no comparison');
         const plain = {place_id: 'Place code', place: 'Place'};

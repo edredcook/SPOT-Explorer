@@ -105,9 +105,11 @@ test('leaving the map for another tab ends full screen', () => {
   assert.equal(full.on, false);
 });
 
-test('both pages have Full screen as the last tool, and Zoom to the selected place no longer looks like it', () => {
+test('every map page has Full screen as the last tool, and Zoom to the selected place no longer looks like it', () => {
   const corners = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>';
-  for (const file of ['web/index.html', 'web/globe.html']) {
+  // the Map + globe trial has one tools column for both (mapglobe.js, 16 Dec 2026); Pause, shown only with the globe,
+  // sits just before Full screen
+  for (const file of ['web/index.html', 'web/globe.html', 'web/map-globe.html']) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
     const tools = html.slice(html.indexOf('<div class="map-tools"'), html.indexOf('<div id="map-search-panel"'));
     const buttons = [...tools.matchAll(/<button id="([a-z-]+)"/g)].map(m => m[1]);
@@ -118,6 +120,8 @@ test('both pages have Full screen as the last tool, and Zoom to the selected pla
     assert.ok(fullButton.includes(corners) && fullButton.includes('aria-label="Full screen"'), file);
   }
   assert.match(fs.readFileSync(path.join(root, 'web/globe-explore.js'), 'utf8'), /M\.fullView\(\{button: \$\('map-full'\), box: atlas/);
-  assert.match(fs.readFileSync(path.join(root, 'web/app.js'), 'utf8'), /if \(name !== 'maps'\) window\.SPOTMap\?\.leaveFull\?\.\(\);/);
+  // the two share one control on the one button: a second fullView on it listens rather than toggling twice
+  assert.ok(fs.readFileSync(path.join(root, 'web/map.js'), 'utf8').includes('if (button.spotFull) { button.spotFull.listen(onChange); return button.spotFull; }'));
+  assert.match(fs.readFileSync(path.join(root, 'web/app.js'), 'utf8'), /if \(!onMaps\(name\)\) window\.SPOTMap\?\.leaveFull\?\.\(\);/);
   assert.match(fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8'), /#app-main \.map-main\.is-full\{position:fixed;inset:0;/);
 });

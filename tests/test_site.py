@@ -419,7 +419,7 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(script.count("...STYLE_DEFAULTS, look: 'relief', colour: null, labels: true, water: true"), 2)
         self.assertIn("const STYLE_DEFAULTS = {style: 'choropleth',", script)
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
-        self.assertIn(".map-relief,.map-attribution'", save)
+        self.assertIn(".map-relief,.map-attribution,", save)
         self.assertIn('municipal areas derived from GADM', save)
         globe = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         line = globe[globe.index('    function attribution() {'):globe.index('    // ---------- the key ----------')]
@@ -492,7 +492,7 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(glayers.count('class="map-layer"'), 5)
         self.assertEqual(glayers.count('role="switch"'), 5)
         self.assertLess(glayers.index('map-labels-toggle'), glayers.index('o-water'))
-        self.assertIn("document.querySelectorAll('.seg, .map-look-seg[data-k]')", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
+        self.assertIn("document.querySelectorAll('.gx-layers .seg, .map-look-seg[data-k]')", (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8'))
         explore = (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8')
         controls = explore[explore.index('    function styleControls() {'):explore.index('    function setWater(b)')]
         self.assertIn("$('map-style-box')", controls)
@@ -612,7 +612,7 @@ class HomeTests(unittest.TestCase):
         self.assertIn("const HASH = {compare: 'charts', relationships: 'compare'};", app)
         self.assertIn("const FROM_HASH = {charts: 'compare', compare: 'relationships'};", app)
         self.assertIn("if (requested === 'compare' && new URLSearchParams(location.search).has('places')) return 'compare';", app)
-        self.assertIn("'#charts'; },", (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8'))
+        self.assertIn("'#charts'; }),", (ROOT / 'web' / 'globe-explore.js').read_text(encoding='utf-8'))
 
     def test_compare_tab_is_laid_out_like_the_maps_tab(self):
         # Ed (7 Dec 2026): the selectors in the left pane and the page designed like Maps and the Globe. The pane has the
@@ -653,6 +653,80 @@ class HomeTests(unittest.TestCase):
         self.assertIn("relationships: {\n      place: bar => { const stage = q('#rel-stage'); if (!stage) return false; stage.after(bar); return true; }, bottom: true,", save)
         self.assertIn("title: () => window.SPOTRelationships?.active?.title() || text(q('#rel-title')),", save)
         self.assertIn("note: () => caption(window.SPOTRelationships?.active?.caption()", save)
+
+    def test_map_globe_trial_sits_beside_maps_and_the_globe(self):
+        # Ed (16 Dec 2026): the map that rolls up into the globe and flattens back is a trial tab of its own, "instead of
+        # replacing the two existing tabs ... until we are sure it's working". /map-globe is the explorer built from
+        # index.html with its Maps tab joined to the globe; the Maps tab and /globe stay as they were.
+        client = APP.test_client()
+        response = client.get('/map-globe')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('<meta name="robots" content="noindex">', html)
+        self.assertIn('<title>Map + globe (trial) · SPOT Explorer</title>', html)
+        # the page is the build's, from the site's own page
+        sys.path.insert(0, str(ROOT / 'tools'))
+        try:
+            import build_map_globe_page
+        finally:
+            sys.path.pop(0)
+        index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        self.assertEqual(html, build_map_globe_page.build(index))
+        # the site's own pages keep their Maps tab and Globe page, and link the trial after Globe
+        self.assertEqual(client.get('/globe').status_code, 200)
+        for page in (index, client.get('/globe').get_data(as_text=True)):
+            for gone in ('id="map-morph"', 'id="atlas" data-view', 'mapglobe.js', 'globe-morph.js', 'mapglobe.css'):
+                self.assertNotIn(gone, page)
+            links = re.findall(r'<a class="app-tablink[^"]*" href="([^"]+)"', page)
+            self.assertEqual(links[links.index('/globe') + 1], '/map-globe', links)
+        self.assertIn('Map + globe <span class="tab-trial">trial</span></a>', index)
+        self.assertIn('.trial-link span,.tab-trial{', (ROOT / 'web' / 'styles.css').read_text(encoding='utf-8'))
+        # the trial's own menu: the site's Maps and Globe first, then the trial, marked as one
+        tabs = html[html.index('<div class="app-navrow">'):html.index('<div class="app-identity">')]
+        self.assertIn('data-app-tab="maps">Map + globe <span class="tab-trial">trial</span></button>', tabs)
+        self.assertNotIn('nav-globe', tabs)
+        self.assertEqual(re.findall(r'<a class="app-tablink app-tablink-first" href="([^"]+)">', tabs), ['/#maps', '/globe'])
+        self.assertNotIn('href="/map-globe"', tabs)
+        css = (ROOT / 'web' / 'mapglobe.css').read_text(encoding='utf-8')
+        self.assertIn('.app-navrow>.app-tablink-first{order:-1}', css)
+        # its Maps tab: the flat map and the globe in one frame, one tools column with Roll up first, Pause only with the globe
+        assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+        for path in ('/static/mapglobe.css', '/static/globe-morph.js', '/static/mapglobe.js'):
+            self.assertIn(path, assets)
+            self.assertEqual(client.get(path).status_code, 200, path)
+        self.assertNotIn('/static/globe.css', assets)
+        self.assertLess(assets.index('/static/map.js'), assets.index('/static/mapglobe.js'))
+        self.assertIn('<div class="analysis-view map-main" id="atlas" data-view="map">', html)
+        frame = html[html.index('<div class="map-stage" id="map-stage">'):html.index('<section id="map-compare-grid"')]
+        for text in ('id="world-map-chart"', 'id="gstage"', 'id="globe-cv"', 'id="map-morph"', 'class="map-tools"', 'id="map-morph-toggle"',
+                     'id="g-pause"', 'id="map-search-panel"', 'id="map-layers-panel"', 'id="map-popup"', 'id="gx-key"', 'id="map-legend"'):
+            self.assertEqual(frame.count(text), 1, text)
+        tools = frame[frame.index('<div class="map-tools"'):frame.index('<div id="map-search-panel"')]
+        self.assertEqual(re.findall(r'<button id="([a-z-]+)"', tools)[0], 'map-morph-toggle')
+        self.assertIn('class="map-tool gx-pause" data-only="globe"', frame)
+        layers = html[html.index('<div id="map-layers-panel"'):html.index('<p id="map-prompt"')]
+        for control in ('data-k="look"', 'id="o-fire"', 'id="o-litter"', 'id="map-basemap-toggle"', 'id="o-fstyle"', 'data-k="amount"', 'id="map-water-toggle"'):
+            self.assertEqual(layers.count(control), 1, control)
+        self.assertIn('<canvas id="burst" aria-hidden="true"></canvas>', html)
+        # the globe's scripts, the Globe page's own, load the first time the globe is wanted
+        host = (ROOT / 'web' / 'mapglobe.js').read_text(encoding='utf-8')
+        scripts = ['/static/' + name for name in re.findall(r"'([^']+\.js)'", re.search(r'const SCRIPTS = \[(.*?)\];', host).group(1))]
+        globe = client.get('/globe').get_data(as_text=True)
+        self.assertEqual(scripts, [src for src in re.findall(r'<script src="(/static/[^"]+)"', globe) if src in scripts])
+        for path in scripts:
+            self.assertEqual(client.get(path).status_code, 200, path)
+            self.assertNotIn(f'<script src="{path}"', html, path)
+        # app.js: #globe is the trial's globe and the bare address its map; elsewhere neither changes a thing
+        app = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("const JOINED = !!$('map-morph');", app)
+        self.assertIn("const TABS = ['maps', ...(JOINED ? ['globe'] : []), 'country', 'compare', 'relationships', 'data'];", app)
+        self.assertIn("requested || (JOINED ? 'maps' : 'home');", app)
+        # one Save bar under the frame saves whichever shows; the Globe page keeps its own
+        save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
+        self.assertIn("map: new Proxy(MAP, {get: (_, k) => (globeShown() ? GLOBE : MAP)[k],", save)
+        self.assertIn("globe: {...GLOBE, place: bar => { const frame = q('#globe-frame');", save)
+        # the Maps tab's own street tiles are fetched as before; only the trial reads them back for the bend
+        self.assertIn("if (window.SPOTMapGlobe) img.crossOrigin = 'anonymous';", (ROOT / 'web' / 'map.js').read_text(encoding='utf-8'))
 
     def test_globe_trial_sits_beside_the_homepage(self):
         # /home-globe is a trial homepage for feedback: its own page, same-origin scripts
@@ -887,9 +961,10 @@ class HomeTests(unittest.TestCase):
         client = APP.test_client()
         html = client.get('/globe').get_data(as_text=True)
         index = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
-        # the same menu, with links in place of the explorer's tabs: Globe after Maps, How it works last
+        # the same menu, with links in place of the explorer's tabs: Globe after Maps, then the Map + globe trial, How it
+        # works last
         nav = html[html.index('<nav class="app-tabs"'):html.index('</nav>')]
-        self.assertEqual(re.findall(r'<a class="app-tablink" href="([^"]+)"', nav), ['/#maps', '/globe', '/#country', '/#charts', '/#compare', '/#data', '/methods'])
+        self.assertEqual(re.findall(r'<a class="app-tablink" href="([^"]+)"', nav), ['/#maps', '/globe', '/map-globe', '/#country', '/#charts', '/#compare', '/#data', '/methods'])
         self.assertIn('<a class="app-tablink" href="/globe" aria-current="page">Globe</a>', nav)
         ident = lambda page: page[page.index('<div class="app-identity">'):page.index('</header>')]
         self.assertEqual(ident(html), ident(index))
@@ -911,7 +986,7 @@ class HomeTests(unittest.TestCase):
         self.assertLess(frame.index('id="gx-key"'), frame.index('id="map-legend"'))
         save = (ROOT / 'web' / 'save.js').read_text(encoding='utf-8')
         self.assertIn("const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar);", save)
-        self.assertIn("el: () => q('#globe-frame'), crop: globeCrop, arrange: globeArrange,", save)
+        self.assertIn("el: () => q('#globe-frame') || q('#map-stage'), crop: globeCrop, arrange: globeArrange,", save)
         for gone in ('About the globe', 'Lakes show at every zoom', 'Litter is drawn by', 'class="facing"', 'id="zoomv"', 'class="gtool"', 'gx-head', 'class="mast'):
             self.assertNotIn(gone, html)
         script = (ROOT / 'web' / 'globe.js').read_text(encoding='utf-8')

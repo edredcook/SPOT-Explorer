@@ -66,14 +66,14 @@ textarea{width:100%;resize:vertical}
 .app-identity .account-link{color:#fff;font-size:13px;border:1px solid rgba(255,255,255,.34)}
 /* link to the trial globe homepage (/home-globe), for colleagues' feedback. In the homepage masthead it
    comes last in the markup but shows just before Cite; on phones it is a slim bar under the tabs */
-.trial-link span{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
+.trial-link span,.tab-trial{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
 .app-header>.trial-link{order:1;margin:0 -20px 0 auto;border:1px solid transparent;border-radius:6px;padding:6px 10px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;white-space:nowrap}
 .app-header>.trial-link:hover{background:var(--mast-hover)}
 .app-header>.app-identity:has(~.trial-link){order:2;margin-left:0}
 .home-trial a{display:inline-block;padding:8px 14px;border-radius:10px;background:#fff;border:1px solid #c4ced9;color:var(--ink);font-size:14px;text-decoration:none;box-shadow:0 1px 2px rgba(22,39,58,.08)}
 .home-trial a:hover{border-color:var(--blue);background:#f4f8fc}
 .home-trial b{color:var(--blue)}
-/* the masthead is crowded below about 1400px: tighten it, then below 1270px put the tabs on their own
+/* the masthead is crowded below about 1400px: tighten it, then below 1380px put the tabs on their own
    row as on small screens (.app-header>.app-tabs before the Globe link's .app-navrow wrapper lands) */
 @media (max-width:1400px){
   .app-header{gap:18px;padding:0 16px}
@@ -81,13 +81,15 @@ textarea{width:100%;resize:vertical}
   .app-identity button,.app-identity a{padding:6px 7px}
   .app-header>.trial-link{margin-right:-12px;padding:6px 7px}
 }
-/* the menu gained How it works (6 Dec 2026): a little tighter still below 1360px, and the tabs wrap below 1270px */
-@media (min-width:1271px) and (max-width:1360px){
-  .app-header{gap:12px}
-  .app-tabs button,.app-tablink{padding:0 8px}
+/* the menu gained How it works (6 Dec 2026), then the Map + globe trial (16 Dec 2026): tighter still below 1520px,
+   and the tabs wrap below 1380px */
+@media (min-width:1381px) and (max-width:1520px){
+  .app-header{gap:12px;padding:0 16px}
+  .app-tabs button,.app-tablink{padding:0 7px;white-space:nowrap}
   .app-identity button,.app-identity a{padding:6px 5px}
+  .app-header>.trial-link{margin-right:-12px;padding:6px 7px}
 }
-@media (max-width:1270px){
+@media (max-width:1380px){
   .app-header{flex-wrap:wrap;gap:4px 14px;padding:6px 12px 0}
   .app-header>.app-tabs,.app-navrow{order:3;width:100%;overflow-x:auto}
   .app-tabs button,.app-tablink{padding:0 10px;min-height:42px;white-space:nowrap}

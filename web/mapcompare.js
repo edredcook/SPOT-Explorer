@@ -217,13 +217,15 @@
 
   function create(ctx) {
     const C = window.SPOTCatalog, s = ctx.state, $ = id => document.getElementById(id);
+    // The flat map and the globe each have their own (mapglobe.js): only the one on show answers the shared buttons.
+    const live = () => !ctx.live || ctx.live(), gate = fn => function (...a) { if (live()) return fn.apply(this, a); };
     const stage = ctx.stage, chart = ctx.chart, main = stage.closest('.map-main');
     // `actions` holds Compare and Cancel, beside the button.
     const button = $('map-compare'), actions = $('map-compare-actions'), tray = $('map-compare-tray'), grid = $('map-compare-grid'), cards = $('map-compare-cards');
     if (!button || !actions || !tray || !grid || !cards) return null;
     // Compare and Cancel are made once; renderTray relabels them. A button
     // drawn again while a finger is on it can lose the tap on an iPad.
-    actions.innerHTML = '<button type="button" class="button button-primary" data-cmp-go disabled>Compare</button><button type="button" class="plain-button" data-cmp-cancel>Cancel</button>';
+    if (!actions.querySelector('[data-cmp-go]')) actions.innerHTML = '<button type="button" class="button button-primary" data-cmp-go disabled>Compare</button><button type="button" class="plain-button" data-cmp-cancel>Cancel</button>';
     const goButton = actions.querySelector('[data-cmp-go]');
     const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
     const st = {picking: false, picks: [], key: null, view: 'map', data: new Map(), token: 0, note: '', busy: false};
@@ -864,36 +866,41 @@
     }
 
     // ---------- wiring ----------
-    button.addEventListener('click', () => { if (st.view !== 'grid') setPicking(!st.picking); });
-    for (const box of [actions, tray, grid]) box.addEventListener('click', event => {
+    button.addEventListener('click', gate(() => { if (st.view !== 'grid') setPicking(!st.picking); }));
+    for (const box of [actions, tray, grid]) box.addEventListener('click', gate(event => {
       const b = event.target.closest('button'); if (!b) return;
       if (b.dataset.cmpRemove) { if (st.view === 'grid') removeCard(b.dataset.cmpRemove); else { const p = st.picks.find(x => x.id === b.dataset.cmpRemove); if (p) toggle(p); } }
       else if ('cmpGo' in b.dataset) open();
       else if ('cmpCancel' in b.dataset) { setPicking(false); button.focus({preventScroll: true}); }
       else if ('cmpBack' in b.dataset) close();
       else if ('cmpTab' in b.dataset) ctx.onCompareTab?.(st.picks.map(p => p.id));
-    });
+    }));
     // Pointing at a figure lights it up in every card.
-    cards.addEventListener('pointerover', event => {
+    cards.addEventListener('pointerover', gate(event => {
       const row = event.target.closest('.cmp-row'), key = row?.dataset.stat;
       cards.querySelectorAll('.cmp-row.is-lit').forEach(r => { if (r.dataset.stat !== key) r.classList.remove('is-lit'); });
       if (key) cards.querySelectorAll(`.cmp-row[data-stat="${key}"]`).forEach(r => r.classList.add('is-lit'));
-    });
-    cards.addEventListener('pointerleave', () => cards.querySelectorAll('.cmp-row.is-lit').forEach(r => r.classList.remove('is-lit')));
-    document.addEventListener('keydown', event => {
+    }));
+    cards.addEventListener('pointerleave', gate(() => cards.querySelectorAll('.cmp-row.is-lit').forEach(r => r.classList.remove('is-lit'))));
+    document.addEventListener('keydown', gate(event => {
       if (event.key !== 'Escape' || !visible() || document.querySelector('.spot-share:not([hidden]), dialog[open]')) return;
       if (event.target.closest?.('input, select, textarea, .map-popover')) return;
       if (st.view === 'grid') { event.preventDefault(); close(); }
       else if (st.picking) { event.preventDefault(); setPicking(false); }
-    });
+    }));
     if (window.ResizeObserver) new ResizeObserver(() => {
-      if (st.view !== 'grid' || grid.clientWidth === lastWidth) return;
+      if (!live() || st.view !== 'grid' || grid.clientWidth === lastWidth) return;
       lastWidth = grid.clientWidth; layout(); drawSilhouettes();
     }).observe(grid);
     updateButton();
 
-    const instance = {click, hint, search, draw, paint, relative, refreshed, ready, municipalIds, table, title, caption,
-      get picking() { return st.picking; }, get open() { return st.view === 'grid'; }, picks: () => st.picks.map(p => ({...p}))};
+    const quiet = fn => (...a) => live() ? fn(...a) : undefined;
+    const instance = {click: (...a) => live() && click(...a), hint: quiet(hint), search: (...a) => live() && search(...a), draw: quiet(draw), paint: quiet(paint), relative: quiet(relative),
+      refreshed: quiet(refreshed), ready: quiet(ready), municipalIds, table, title, caption,
+      get picking() { return st.picking; }, get open() { return st.view === 'grid'; }, picks: () => st.picks.map(p => ({...p})),
+      // the map gives way to the globe, or the globe to the map: places being picked are let go, and the cards close
+      sleep() { if (st.view === 'grid') close(); if (st.picking) setPicking(false); },
+      wake() { api.active = instance; updateButton(); }};
     api.active = instance;
     return instance;
   }

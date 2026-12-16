@@ -14,6 +14,9 @@ const ord = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ({1: 'st', 2: 'nd', 
 const profile = r => '/?entity=' + encodeURIComponent(r.id) + '#country';
 const wide = () => innerWidth >= 900;
 const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};
+// the Maps tab hands over its look and switches (mapglobe.js), and says when the globe is on show
+const HOST = window.SPOTGlobeHost || null, onShow = () => !HOST || HOST.live();
+if (HOST) { S.look = HOST.look || S.look; S.water = HOST.water !== false; }
 const fmtX = m => '\u00d7' + (m < 0.995 ? m.toFixed(2) : m < 9.95 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m));
 let fireCountries = 0;
 const CREDIT = 'Illustration: <a href="https://bearbonesscience.com/">Dr Angeliki Savvantoglou, Bear Bones Science</a>';
@@ -90,7 +93,8 @@ Object.keys(G.SMOKE_ST).forEach(k => $('o-smoke').add(new Option(G.SMOKE_ST[k].n
 $('o-fstyle').onchange = e => { S.fstyle = e.target.value; api && api.refresh('fstyle'); };
 $('o-smoke').onchange = e => { S.smoke = e.target.value; api && api.refresh('smoke'); };
 $('o-fire').onchange = e => { S.fire = e.target.checked; api && api.refresh('fire'); };
-$('o-water').onchange = e => { S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); };
+const waterIn = $('o-water') || $('map-water-toggle');
+waterIn.addEventListener('change', e => { if (!onShow()) return; S.water = e.target.checked; api && api.refresh('water'); if (EX) EX.setWater(S.water); });
 $('o-litter').onchange = e => { S.litter = e.target.checked; $('gx-litter-credit').hidden = !S.litter; if (!S.litter) BURST.clear(); api && api.refresh('litter'); };
 const fireNote = () => { const m = G.mult(S.fireI), w = fireCountries ? ', in the ' + fireCountries + ' countries burning at least 40,000 t' : ''; $('fire-note').textContent = (m < 0.97 ? 'About one small fire for every ' + (Math.round(75 / m) * 1000).toLocaleString('en-GB') + ' t burned' : m > 1.03 ? 'One fire for every 75,000 t burned, drawn bigger (' + fmtX(m) + ')' : 'One small fire for every 75,000 t burned') + w; };
 [['o-fi', 'fireI'], ['o-li', 'litI']].forEach(([id, k]) => {
@@ -105,7 +109,7 @@ const LOOKIMG = {};
 const loadImg = src => LOOKIMG[src] || (LOOKIMG[src] = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(src)); im.src = src; }));
 // each look's strength: Relief strength, or the Colour strength over a picture (the Maps tab's defaults); the slider sets it
 const STRENGTH = {relief: 0.85, satellite: 0.62, night: 0.45};
-let strength = null;
+let strength = HOST && HOST.strength != null ? HOST.strength : null;
 const lookK = () => strength != null ? strength : STRENGTH[S.look];
 const LOOKS = {
   painted: () => Promise.resolve(null),
@@ -115,7 +119,7 @@ const LOOKS = {
   night: () => loadImg('/static/assets/globe/looks/night.jpg').then(image => ({image, overlay: lookK(), ink: [0.62, 0.74, 0.98, 0.26], glow: [0.2, 0.34, 0.8], ambient: 1.05, sun: 0, shine: 0}))
 };
 let lookSeq = 0;
-function applyLook() { if (!api) return; const k = S.look, n = ++lookSeq; LOOKS[k]().then(lk => { if (n === lookSeq) { api.setLook(lk); if (EX) EX.looked(); MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade')); } }).catch(() => {}); }
+function applyLook() { if (!api) return Promise.resolve(); const k = S.look, n = ++lookSeq; return LOOKS[k]().then(lk => { if (n === lookSeq) { api.setLook(lk); if (EX) EX.looked(); MLAY.forEach(L => L.m && L.m.edge(k === 'night' ? '#f4f1ea' : 'shade')); } }).catch(() => {}); }
 // the strength slider, as the Maps tab's: hidden for Painted, named for the look, back to the look's own strength on a change
 const strengthIn = $('g-strength'), strengthBox = strengthIn.closest('.map-look-strength');
 function strengthControl() {
@@ -134,7 +138,7 @@ const segHooks = {
   amount: () => api && api.refresh('amount'),
   mstyle: () => styleMarkers(),
 };
-document.querySelectorAll('.seg, .map-look-seg[data-k]').forEach(g => {
+document.querySelectorAll('.gx-layers .seg, .map-look-seg[data-k]').forEach(g => {
   const k = g.dataset.k, bs = [...g.querySelectorAll('button')];
   const mark = () => bs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S[k])));
   bs.forEach(b => { b.onclick = () => { S[k] = b.dataset.v; mark(); segHooks[k](); }; });
@@ -287,7 +291,7 @@ function place(W, H) {
   // with the Maps tab's ways on (globe-explore.js): clear of the panel, the heading, the tools, the key and a place's card
   if (EX) { const p = EX.place(W, H); facSize(p.r); return p; }
   let pl;
-  if (wide()) {
+  if (wide() && $('panel')) {
     const pr = $('panel').getBoundingClientRect(), sr = $('gstage').getBoundingClientRect(), left = pr.right - sr.left + 12;
     const right = card.hidden ? W - 16 : card.getBoundingClientRect().left - sr.left - 12, avail = Math.max(200, right - left);
     const r = Math.min(H * 0.43, avail * 0.46);
@@ -354,21 +358,28 @@ Promise.all([getJSON('/static/assets/home_world.json'), Promise.all(['P1', ...LA
   if (!api) return;
   // the Maps tab's ways on the globe: Detail, Place, the key, cards, Compare, styles, base map and place names
   if (window.SPOTGlobeExplore && window.d3 && window.SPOTMap && window.SPOTCatalog) {
-    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, strength: () => S.look === 'satellite' || S.look === 'night' ? lookK() : 1, paused: () => pauseBtn.getAttribute('aria-pressed') === 'true', onWater: b => { S.water = b; $('o-water').checked = b; api.refresh('water'); }}); }
+    try { EX = SPOTGlobeExplore.create({api, geo, meta, water: S.water, look: () => S.look, live: HOST && HOST.live, initial: HOST && HOST.state, onProfile: HOST && HOST.onProfile, onCompare: HOST && HOST.onCompare, strength: () => S.look === 'satellite' || S.look === 'night' ? lookK() : 1, paused: () => pauseBtn.getAttribute('aria-pressed') === 'true', onWater: b => { S.water = b; waterIn.checked = b; api.refresh('water'); }}); }
     catch (e) { EX = null; msg.textContent = 'The globe\'s map controls did not start (' + e.message + ').'; msg.hidden = false; }
   }
   api.markerTexture(atlasCv);
   if (FACILITIES && window.SPOTGlobeFacilities) FX = SPOTGlobeFacilities.create(api, {kinds: LAYERS, countries: rows, style: fxStyle});
   facFilter(); panelIcons(); api.relayout();
   if (S.look !== 'painted' && !preLook) applyLook();
+  // for the Maps tab (mapglobe.js): the globe, its controls, and its look and switches to set as the map hands over
+  if (HOST) HOST.ready({api, EX, S,
+    look: () => ({look: S.look, strength}),
+    setLook(look, k) { if (LOOKS[look]) S.look = look; strength = k != null ? k : null; document.querySelectorAll('.map-look-seg[data-k=look] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.look))); strengthControl(); return applyLook(); },
+    setWater(b) { if (S.water === !!b) return; S.water = !!b; waterIn.checked = S.water; api.refresh('water'); if (EX) EX.setWater(S.water); },
+    pause: p => { showPaused(api.pause(p)); },
+    closeCard});
   const art = () => { buildAtlas(); api.markerTexture(atlasCv); };
   if (artReady()) art(); else ART.addEventListener('load', art, {once: true});
-}).catch(err => { $('globe-msg').textContent = 'The data files did not load (' + err.message + ').'; });
+}).catch(err => { $('globe-msg').textContent = 'The data files did not load (' + err.message + ').'; if (HOST) HOST.failed(err); });
 
 
 const pauseBtn = $('g-pause');
 const showPaused = p => { pauseBtn.setAttribute('aria-pressed', String(p)); pauseBtn.title = p ? 'Play' : 'Pause'; pauseBtn.setAttribute('aria-label', p ? 'Set the globe going again' : 'Pause the globe'); };
 pauseBtn.onclick = () => { if (!api) return; showPaused(api.pause()); };
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) showPaused(true);
-addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) closeCard(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden && onShow()) closeCard(); });
 }

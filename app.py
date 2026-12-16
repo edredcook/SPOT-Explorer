@@ -129,6 +129,14 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def globe():
         return send_from_directory(BASE / 'web', 'globe.html')
 
+    # The Map + globe trial (Ed, 16 Dec 2026): the Maps tab's map rolls up into the globe and
+    # flattens back, every control shared. It sits beside the Maps tab and the Globe page, which
+    # stay as they are until it is shown to work; linked in the menu as "Map + globe (trial)".
+    # web/map-globe.html is built from index.html by tools/build_map_globe_page.py.
+    @app.get('/map-globe')
+    def map_globe():
+        return send_from_directory(BASE / 'web', 'map-globe.html')
+
     # How SPOT works: Angeliki Savvantoglou's Figure 1 from the Nature paper, animated step by
     # step. A trial for colleagues' feedback, linked from the main navigation as "How it works".
     @app.get('/methods')

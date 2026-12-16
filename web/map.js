@@ -80,6 +80,20 @@
     ['% of plastic waste generated', 'em_share', 'plas_em', 'pct_pwg', 'Plastic emissions (%)', 'plastic emissions as a share of plastic waste'],
   ].map(([group, id, output, unit, label, title]) => ({group, id, output, unit, label, title}));
   const STYLE_DEFAULTS = {style: 'choropleth', split: 'em_fate', pieUnit: 'mass', pairX: 'coverage', pairY: 'em_pc'};
+  // What the flat map and the globe hand each other as one turns into the other (mapglobe.js): every choice that is the
+  // same on both, the card on show (without where it was clicked) and Back's steps (without their views).
+  const SHARED = ['level', 'scheme', 'regionScheme', 'focus', 'country', 'selected', 'output', 'unit', 'none', ...Object.keys(STYLE_DEFAULTS), 'size', 'labels', 'water', 'legendOpen'];
+  function sharedState(s) {
+    const out = Object.fromEntries(SHARED.map(k => [k, s[k]]));
+    out.history = s.history.map(h => ({level: h.level, scheme: h.scheme, regionScheme: h.regionScheme, focus: h.focus, country: h.country, selected: h.selected}));
+    if (s.pinned) { const {x, y, box, position, ...card} = s.pinned; out.pinned = card; } else out.pinned = null;
+    return out;
+  }
+  function takeState(s, state) {
+    for (const k of SHARED) if (k in state) s[k] = state[k];
+    s.history = (state.history || []).map(h => ({...h}));
+    s.pinned = state.pinned ? {...state.pinned} : null;
+  }
   const pieSplit = id => PIE_SPLITS.find(p => p.id === id) || PIE_SPLITS[0];
   const pairOf = id => PAIRS.find(p => p.id === id) || PAIRS[0];
   const symbolDrawn = s => s.style === 'symbols' || s.style === 'composition';
@@ -777,7 +791,13 @@
   }
 
   function create(options) {
-    const C = window.SPOTCatalog, $ = id => document.getElementById(id);
+    // The flat map and the globe are one view (mapglobe.js): they share the Maps tab's controls, and only the one on
+    // show (live) answers them. While the globe is shown the map sleeps: its handlers on the shared controls do nothing,
+    // and what it would write to them goes to stand-ins off the page (ghost), so the globe's settings stay on show.
+    const C = window.SPOTCatalog, live = () => !options.live || options.live(), gate = fn => function (...a) { if (live()) return fn.apply(this, a); };
+    const ghosts = new Map(), OWN = new Set(['world-map-chart', 'map-stage']);
+    const ghost = (id, el) => { if (!ghosts.has(id)) ghosts.set(id, el.cloneNode(true)); return ghosts.get(id); };
+    const $ = id => { const el = document.getElementById(id); return !el || OWN.has(id) || live() ? el : ghost(id, el); };
     const chart = $('world-map-chart'), stage = $('map-stage'), popup = $('map-popup');
     const entities = new Map(options.entities.map(e => [e.id, e]));
     const groupsById = new Map((options.groups || []).map(g => [g.id, g]));
@@ -1195,7 +1215,9 @@
           wanted.add(key);
           let tile = store.get(key);
           if (!tile) {
-            const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
+            // read back by the morph into the globe on the Map + globe trial page (mapglobe.js), as the globe's own Esri
+            // tiles are (globe-explore.js); the Maps tab's own tiles stay as they were
+            const img = document.createElement('img'); img.alt = ''; if (window.SPOTMapGlobe) img.crossOrigin = 'anonymous'; img.decoding = 'async'; img.draggable = false;
             tile = {img, z, x, y, done: false};
             img.onload = img.onerror = () => { tile.done = true; redrawBasemap(); };
             img.src = url + z + '/' + y + '/' + wx;
@@ -1645,14 +1667,16 @@
       popup.style.top = Math.max(8, Math.min(y + 14, sh - h - 8)) + 'px';
     }
     function showPopup(target, x, y) {
+      if (!live()) return;
       popup.innerHTML = popupHTML(target, false); popup.hidden = false; popup.classList.remove('pinned'); placePopup(x, y);
     }
-    function hidePopup() { if (!s.pinned) popup.hidden = true; }
+    function hidePopup() { if (!s.pinned && live()) popup.hidden = true; }
     // A clicked place's card docks in the map's top-left corner and the place
     // is framed, or moved, clear of it: a card beside the place covered it on
     // a laptop (Ed, 5 Dec 2026). On a phone the card sits under the map.
     function pin(target) {
       s.pinned = {...target, docked: true};
+      if (!live()) return;
       popup.innerHTML = popupHTML(target, true); popup.hidden = false; popup.classList.add('pinned'); dockCard(); revealCard();
       popup.querySelector('.popup-close')?.addEventListener('click', unpin);
       popup.querySelector('.popup-profile')?.addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
@@ -1660,7 +1684,7 @@
       const plastic = C.output(styleOutput(s)).plastic && target.row;
       if (plastic || hasFacts(target)) showDetails(target, plastic);
     }
-    function unpin() { s.pinned = null; popup.hidden = true; popup.classList.remove('pinned'); popup.style.maxHeight = ''; }
+    function unpin() { s.pinned = null; if (!live()) return; popup.hidden = true; popup.classList.remove('pinned'); popup.style.maxHeight = ''; }
     const cardFloats = () => getComputedStyle(popup).position === 'absolute';
     // The card scrolls within the map's height, so it never covers the key.
     function dockCard() {
@@ -1914,7 +1938,7 @@
     function push() { s.history.push(snapshot()); if (s.history.length > 20) s.history.shift(); updateButtons(); }
     function restore(state) {
       Object.assign(s, {level: state.level, scheme: state.scheme, regionScheme: state.regionScheme, focus: state.focus, country: state.country, selected: state.selected});
-      unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding, state.fit.align) : state.transform));
+      unpin(); syncControls(); refresh().then(() => flyTo(state.fit ? viewFor(state.fit.bounds, state.fit.padding, state.fit.align) : state.transform || placeView()));
     }
     function back() { const previous = s.history.pop(); if (previous) restore(previous); updateButtons(); }
     function goToGroup(id, how) {
@@ -2151,13 +2175,13 @@
     // lookControls() shows the state.
     function wireLook() {
       const box = $('map-look-controls'); if (!box) return;
-      box.querySelectorAll('[data-look]').forEach(button => button.addEventListener('click', () => {
+      box.querySelectorAll('[data-look]').forEach(button => button.addEventListener('click', gate(() => {
         if (s.look === button.dataset.look) return;
         s.look = button.dataset.look; s.colour = null; tones.clear(); lookControls(); drawBasemap(); attribution(); refit();
-      }));
-      $('map-colour').addEventListener('input', e => { s.colour = Number(e.target.value); lookControls(); tones.clear(); drawBasemap(); });
-      $('map-labels-toggle').addEventListener('change', e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); });
-      $('map-water-toggle').addEventListener('change', e => { s.water = e.target.checked; drawWater(); });
+      })));
+      $('map-colour').addEventListener('input', gate(e => { s.colour = Number(e.target.value); lookControls(); tones.clear(); drawBasemap(); }));
+      $('map-labels-toggle').addEventListener('change', gate(e => { s.labels = e.target.checked; drawBasemap(); attribution(); refit(); }));
+      $('map-water-toggle').addEventListener('change', gate(e => { s.water = e.target.checked; drawWater(); }));
     }
     function lookControls() {
       const box = $('map-look-controls'); if (!box) return;
@@ -2217,35 +2241,35 @@
 
     // ---------- wiring ----------
     function wire() {
-      $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', () => setDetail(button.dataset.level)));
+      $('map-resolution').querySelectorAll('button[data-level]').forEach(button => button.addEventListener('click', gate(() => setDetail(button.dataset.level))));
       // A new grouping keeps a country place; a group of the old grouping is gone.
-      $('map-grouping').addEventListener('change', () => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); });
-      $('map-reset-all').addEventListener('click', resetAll);
-      $('map-profile-link').addEventListener('click', event => options.onProfile?.(event.currentTarget.dataset.profile));
-      $('map-zoom-in').addEventListener('click', () => zoomBy(2));
-      $('map-zoom-out').addEventListener('click', () => zoomBy(.5));
-      $('map-back').addEventListener('click', back);
-      $('map-fit').addEventListener('click', fit);
-      $('map-reset').addEventListener('click', goWorld);
+      $('map-grouping').addEventListener('change', gate(() => { push(); useScheme($('map-grouping').value); if (s.selected?.kind === 'group') setPlace(null); unpin(); syncControls(); refresh(); }));
+      $('map-reset-all').addEventListener('click', gate(resetAll));
+      $('map-profile-link').addEventListener('click', gate(event => options.onProfile?.(event.currentTarget.dataset.profile)));
+      $('map-zoom-in').addEventListener('click', gate(() => zoomBy(2)));
+      $('map-zoom-out').addEventListener('click', gate(() => zoomBy(.5)));
+      $('map-back').addEventListener('click', gate(back));
+      $('map-fit').addEventListener('click', gate(fit));
+      $('map-reset').addEventListener('click', gate(goWorld));
       // Full screen: the frame changes size at once, so the map follows at once (the world view moves to the middle).
-      fullView({button: $('map-full'), box: fullBox, onChange: on => { if (fitted?.bounds === WORLD) fitted.align = on ? 'equator' : 'top'; applySize(true); }});
-      $('map-tool-search').addEventListener('click', () => togglePanel($('map-tool-search'), $('map-search-panel')));
-      $('map-tool-layers').addEventListener('click', () => togglePanel($('map-tool-layers'), $('map-layers-panel')));
-      $('map-search-input').addEventListener('input', event => search(event.target.value.trim()));
-      $('map-search-input').addEventListener('keydown', event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter' && event.target.value.trim()) { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } });
+      fullView({button: $('map-full'), box: fullBox, onChange: on => { if (!live()) return; if (fitted?.bounds === WORLD) fitted.align = on ? 'equator' : 'top'; applySize(true); }});
+      $('map-tool-search').addEventListener('click', gate(() => togglePanel($('map-tool-search'), $('map-search-panel'))));
+      $('map-tool-layers').addEventListener('click', gate(() => togglePanel($('map-tool-layers'), $('map-layers-panel'))));
+      $('map-search-input').addEventListener('input', gate(event => search(event.target.value.trim())));
+      $('map-search-input').addEventListener('keydown', gate(event => { if (event.key === 'Escape') togglePanel($('map-tool-search'), $('map-search-panel')); if (event.key === 'Enter' && event.target.value.trim()) { event.preventDefault(); $('map-search-results').querySelector('button')?.click(); } }));
       let resizeTimer;
       // A new size keeps the camera, unless the view is still a fitted place:
       // then the place is fitted again, clear of the legend at its new size.
       const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applySize, 100); };
-      if (window.ResizeObserver) { const watch = new ResizeObserver(onResize); watch.observe(chart); if ($('map-legend')) watch.observe($('map-legend')); } else window.addEventListener('resize', onResize);
+      if (window.ResizeObserver) { const watch = new ResizeObserver(gate(onResize)); watch.observe(chart); if ($('map-legend')) watch.observe($('map-legend')); } else window.addEventListener('resize', onResize);
       // On phones, and screens with little height, the tools run along the top of the map.
       const narrow = window.matchMedia?.('(max-width: 600px), (max-height: 560px)'), orient = () => stage?.querySelector('.map-tools')?.setAttribute('aria-orientation', narrow?.matches ? 'horizontal' : 'vertical');
       orient(); narrow?.addEventListener?.('change', orient);
-      $('map-legend')?.addEventListener('click', event => {
+      $('map-legend')?.addEventListener('click', gate(event => {
         if (!event.target.closest('.legend-toggle')) return;
         s.legendOpen = s.legendOpen === false; legend(); refit();
         $('map-legend').querySelector('.legend-toggle')?.focus();
-      });
+      }));
     }
 
     wire(); wireLook(); syncControls(); measure(); build(); crumbs(); attribution();
@@ -2263,7 +2287,7 @@
       tint: v => valueColour(v, s.scale, ramp),
       values: id => load(s.level, {family: 'outputs', id}),
       async municipalAnchor(country, id) { const payload = await anchorsFor(country), point = payload?.available && payload.anchors?.[id]; return Array.isArray(point) && point.every(finite) ? point : null; },
-      json, status, unpin, resize: () => ensureSize(), goTo, onCompareTab: options.onCompare,
+      json, status, unpin, resize: () => ensureSize(), goTo, onCompareTab: options.onCompare, live,
       repaintTiles() { paintTiles(); drawMunicipalSymbols(); },
     }) || null;
     // Opens a level for a comparison from a link, with the whole place in view.
@@ -2310,7 +2334,7 @@
       cmp?.ready();
     }
     const view = {
-      resize: ensureSize,
+      resize: () => { if (live()) ensureSize(); },
       // From the country profile: a country's municipalities (its button asks
       // for them), or a region.
       show(id) {
@@ -2337,6 +2361,52 @@
         try { drawLabels(); return labelsShown ? labelCanvas.toDataURL('image/png') : null; } catch { return null; }
         finally { labelRatio = null; drawLabels(); }
       },
+
+      // ---------- the flat map and the globe as one view (mapglobe.js) ----------
+      // What they hand each other: Detail and the place, the grouping, Map style and its choices, the key open or folded,
+      // place names and lakes, the card on show and Back's steps (without their views: each draws its own).
+      shared: () => sharedState(s),
+      take(state) { takeState(s, state); },
+      // the map's look (Plain, Relief, Street or Satellite) and its strength (null: the look's own), handed over from the globe
+      setLook(look, colour) { if (LOOKS[look]) { s.look = look; s.colour = colour ?? null; tones.clear(); } },
+      // The map stops answering the shared controls (live() is false once the globe shows) and drops what it was doing.
+      sleep() {
+        s.revision++; s.loading = false; clearTimeout(settleTimer); setHover(null);
+        for (const [b, p] of [['map-tool-search', 'map-search-panel'], ['map-tool-layers', 'map-layers-panel']]) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); }
+        popup.hidden = true; popup.classList.remove('pinned'); popup.style.maxHeight = '';
+        cmp?.sleep?.();
+      },
+      // On show again: the controls show the map's settings, and it draws the place handed over (and its card).
+      wake() {
+        cmp?.wake?.();
+        measure(); zoom?.scaleExtent([minK, maxZoom()]); drawCountries(); drawBasemap(); tiles?.update();
+        syncControls(); lookControls(); attribution(); crumbs(); titles(); updateButtons(); legend();
+        const card = s.pinned;
+        return refresh().then(() => { if (card && live()) { const row = card.kind === 'municipality' ? s.municipalRows?.get(card.id) : s.byId.get(card.id); pin(row ? {...card, row, stats: row.stats} : card); } });
+      },
+      // Lays the frame out for the map's state (its shape follows Detail and the place) and says its size.
+      layout() { measure(); return {width, height}; },
+      // The camera: x = tx + scale * lon, y = ty - scale * mercY(lat), in the frame's px (lon, lat in radians). base: the
+      // whole world's, fitted: whether the view is a place's own framing (or the world's) rather than where someone left it.
+      camera: () => ({...camera(), width, height, whole: base?.scale || 1, min: (base?.scale || 1) * minK, max: (base?.scale || 1) * maxZoom(), fitted: !!fitted}),
+      // The camera for the place in view (or the whole world), as Reset or Zoom to the place frames it.
+      placeCamera() { const t = placeView(); return {...cameraOf(base, t), fit: t.fit || null}; },
+      // Puts the camera at once: a camera from placeCamera (fitted again on a new size), or {scale, lon, lat} for that
+      // place (radians) in the middle of the frame.
+      setCamera(cam) {
+        if (!svg || !base) return;
+        let t;
+        if (cam.fit) { t = viewFor(cam.fit.bounds, cam.fit.padding, cam.fit.align); }
+        else {
+          const scale = Math.max(base.scale * minK, Math.min(base.scale * maxZoom(), cam.scale));
+          const c = transformFor(base, {scale, tx: width / 2 - scale * cam.lon, ty: height / 2 + scale * Math.log(Math.tan(Math.PI / 4 + Math.max(-1.4844, Math.min(1.4844, cam.lat)) / 2))});
+          t = d3.zoomIdentity.translate(c.x, c.y).scale(c.k);
+        }
+        fitted = t.fit ? {...t.fit, view: t} : null; firstFit = false;
+        svg.call(zoom.transform, t); settle();
+      },
+      // Whether the map has drawn what it shows: its values, its municipal squares and its base map pictures.
+      settled: () => !s.loading && chart.getAttribute('aria-busy') !== 'true' && !(tiles?.stats?.().inFlight) && ![...chart.querySelectorAll('.map-basemap img')].some(img => !img.complete),
     };
     api.view = view;
     return view;
@@ -2575,6 +2645,9 @@
   let fullNow = null;
   function fullView({button, box, onChange}) {
     if (!button || !box || typeof document === 'undefined') return null;
+    // The map and the globe share the button (mapglobe.js): one control, which tells each of them.
+    if (button.spotFull) { button.spotFull.listen(onChange); return button.spotFull; }
+    const told = [onChange];
     const root = document.documentElement;
     const browserFull = () => document.fullscreenElement || document.webkitFullscreenElement || null;
     const ask = root.requestFullscreen || root.webkitRequestFullscreen, leave = document.exitFullscreen || document.webkitExitFullscreen;
@@ -2589,7 +2662,7 @@
       if (next === on) return;
       on = next; fullNow = on ? control : fullNow === control ? null : fullNow;
       box.classList.toggle('is-full', on); root.classList.toggle('has-full-map', on);
-      show(); onChange?.(on);
+      show(); for (const f of told) f?.(on);
     }
     function enter() {
       set(true);
@@ -2601,7 +2674,8 @@
       if (asked && browserFull() && leave) { try { leave.call(document)?.catch?.(() => {}); } catch (error) {} }
       asked = false;
     }
-    const control = {enter, exit, toggle: () => (on ? exit() : enter()), get on() { return on; }};
+    const control = {enter, exit, toggle: () => (on ? exit() : enter()), get on() { return on; }, listen: f => told.push(f)};
+    button.spotFull = control;
     button.addEventListener('click', control.toggle);
     // The browser's own way out (its Escape, its X, a swipe) ends ours too. Safari on an iPad leaves its full screen
     // when you type (it guards against fake pages); typing in Search keeps the column filling the window.
@@ -2625,7 +2699,7 @@
   const api = {WORLD, SCHEME_FIELDS, landBoxes, landBorders, countriesInView, nearNote,
     STYLES, SYMBOL_SIZE, STYLE_PICS, STYLE_DEFAULTS, PIE_SPLITS, SPLIT_FOR, PAIRS, pieSplit, pairOf, pairSpec, pieUnits, outputFits, styleSpec, styleOutput, setStyle, fitStyle, styleKey,
     styleMeasures, styleCaption,
-    styleExtraMetrics, styleExtra, styleBounds, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
+    styleExtraMetrics, styleExtra, styleBounds, SHARED, sharedState, takeState, bivariateColour, rowWedges, drawPie, styleTitle, styleMarkup, wireStyle, renderStyle, searchMatches, searchMarkup, circleKey,
     INCOME_SCHEME, WORLD_SCHEME, detailOf, detailMove, incomeColour, symbolColour, incomeSwatches,
     GROUPING_NAMES, noneDrawn, noneWorld, noneScheme, nonePalette, noneColour, noneUnit, noneTitle, noneTable, shadesOf,
     BIVARIATE, DEBRIS, BURNED, MUNICIPAL_BASE, MUNICIPAL_MISSING, popupMarkup, statsTable, placeOf, hasFacts, placeLoader, legendParts, groupFor, stepFor, hintFor, create, fitBounds, fitClear, worldHeight, cameraOf, transformFor, invert, viewMercator, worldBoxes, inPolygon, boundsOf, scaleFor, worldScale, valueColour, symbolRadius, markerScale, municipalMarks, zoomGrowth, pieWedges, markAt, thirds, classIndex, memberIndex, entityAnchors, stripSVG, placeFacts, popupWithUnit, popupNumber, sig3, SETTLEMENT, fullView, leaveFull};
