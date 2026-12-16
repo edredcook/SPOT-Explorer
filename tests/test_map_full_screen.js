@@ -105,10 +105,11 @@ test('leaving the map for another tab ends full screen', () => {
   assert.equal(full.on, false);
 });
 
-test('Full screen is the last tool of the map and the globe, and Zoom to the selected place no longer looks like it', () => {
+test('every map page has Full screen as the last tool, and Zoom to the selected place no longer looks like it', () => {
   const corners = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>';
-  // one tools column for both since 16 Dec 2026 (mapglobe.js); Pause, shown only with the globe, sits just before Full screen
-  for (const file of ['web/index.html']) {
+  // the Map + globe trial has one tools column for both (mapglobe.js, 16 Dec 2026); Pause, shown only with the globe,
+  // sits just before Full screen
+  for (const file of ['web/index.html', 'web/globe.html', 'web/map-globe.html']) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
     const tools = html.slice(html.indexOf('<div class="map-tools"'), html.indexOf('<div id="map-search-panel"'));
     const buttons = [...tools.matchAll(/<button id="([a-z-]+)"/g)].map(m => m[1]);

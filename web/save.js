@@ -110,7 +110,7 @@
   }
   function globeCrop() {
     const r = el => el && !el.hidden && el.offsetParent && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
-    const st = r(q('#gstage')), key = r(q('#gx-key')), tools = r(q('#map-stage .map-tools'));
+    const st = r(q('#gstage')), key = r(q('#gx-key')), tools = r(q('#globe-frame .map-tools') || q('#map-stage .map-tools'));
     if (!st) return null;
     let L = st.left, R = st.right, T = st.top, B = st.bottom;
     // the tools down the right are left out, and as much again on the left, so the globe stays in the middle
@@ -152,7 +152,7 @@
   // The globe: the picture is the globe and its key on the dark sky.
   const GLOBE = {
       place: MAP.place, bottom: true, label: 'Save globe',
-      el: () => q('#map-stage'), crop: globeCrop, arrange: globeArrange,
+      el: () => q('#globe-frame') || q('#map-stage'), crop: globeCrop, arrange: globeArrange,
       title: () => `${text(q('#map-chart-title'))}, ${text(q('#map-breadcrumb [aria-current]')) || 'World'}`,
       note: hide => mapNote(hide, true),
       skip: 'button,input,select,.spot-bar,.map-tools,.map-popover,.map-popup,.cmp-tray,#card,.tip,.stage-msg,.map-prompt,.map-attribution,.art-credit,.sr-only,#world-map-chart,.map-morph',
@@ -174,6 +174,9 @@
     // At the bottom of the Maps tab's map, under its key (Ed, 6 Dec 2026: "put the save chart controls at the bottom"):
     // the map's or the globe's, whichever is showing.
     map: new Proxy(MAP, {get: (_, k) => (globeShown() ? GLOBE : MAP)[k], has: (_, k) => k in (globeShown() ? GLOBE : MAP)}),
+    // The Globe page (/globe): under the map frame, as on the Maps tab (6 Dec 2026: the page is the Maps tab's). The
+    // picture is the globe and its key on the dark sky.
+    globe: {...GLOBE, place: bar => { const frame = q('#globe-frame'); if (!frame || !q('#globe-cv')) return false; frame.after(bar); return true; }},
     // The Maps tab's comparison grid (mapcompare.js): its own bar under the cards.
     mapcompare: {
       place: bar => { const host = q('#map-compare-save'); if (!host) return false; host.append(bar); return true; }, bottom: true,
@@ -181,7 +184,7 @@
       title: () => window.SPOTMapCompare?.active?.title() || text(q('#map-compare-title')),
       note: () => caption(...(window.SPOTMapCompare?.active?.caption() || [])),
       skip: 'button,.spot-bar',
-      bgs: () => globeShown() ? GLOBE_BGS : LIGHT,
+      bgs: () => (window.SPOTMapGlobe ? globeShown() : q('#globe-cv')) ? GLOBE_BGS : LIGHT,
       data: fmt => {
         const t = window.SPOTMapCompare?.active?.table(); if (!t) throw Error('no comparison');
         const plain = {place_id: 'Place code', place: 'Place'};

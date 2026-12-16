@@ -5,8 +5,10 @@
 (function () {
   const $ = id => document.getElementById(id);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const TABS = ['maps', 'globe', 'country', 'compare', 'relationships', 'data'];
-  // Globe is the Maps tab's own panel, its map rolled up into a globe (mapglobe.js; Ed, 16 Dec 2026)
+  // The Map + globe trial page (/map-globe, mapglobe.js; Ed, 16 Dec 2026): its Maps tab rolls up into a globe, and #globe
+  // opens it as the globe. The site's own Maps tab and Globe page stay as they were until it is shown to work.
+  const JOINED = !!$('map-morph');
+  const TABS = ['maps', ...(JOINED ? ['globe'] : []), 'country', 'compare', 'relationships', 'data'];
   const PANEL = {globe: 'maps'}, panelOf = name => PANEL[name] || name, onMaps = name => panelOf(name) === 'maps';
   const ALIASES = {'world-map': 'maps', downloads: 'data', profiles: 'country', rankings: 'compare'};
   // Ed (7 Dec 2026): the scatter of countries (relationships.js), once Relationships, is now Compare, and the tab that
@@ -18,7 +20,8 @@
   function tabFromHash() {
     const requested = location.hash.slice(1);
     if (requested === 'compare' && new URLSearchParams(location.search).has('places')) return 'compare';
-    return ALIASES[requested] || FROM_HASH[requested] || requested || 'home';
+    // the trial page's bare address opens its map (Home is the site's own, at /)
+    return ALIASES[requested] || FROM_HASH[requested] || requested || (JOINED ? 'maps' : 'home');
   }
   const state = {meta: null, entity: 'IND', tab: 'home', views: {}};
 
@@ -42,16 +45,18 @@
     // Maps and Globe: the map rolls up into the globe, or the globe flattens, when the tab was already on show
     if (onMaps(name)) window.SPOTMapGlobe?.show(name === 'globe' ? 'globe' : 'map', {animate: onMaps(was)});
     requestAnimationFrame(() => {
-      if (onMaps(name)) { window.SPOTMapGlobe?.resize(); return; }
-      const view = {country: state.views.profile, compare: state.views.compare, relationships: state.views.relationships}[name];
+      if (onMaps(name) && window.SPOTMapGlobe) { window.SPOTMapGlobe.resize(); return; }
+      const view = {maps: state.views.map, globe: state.views.map, country: state.views.profile, compare: state.views.compare, relationships: state.views.relationships}[name];
       view?.resize?.();
     });
   }
   // The tab marked as chosen, and the address: also when the map turns into the globe from its own tool (mapglobe.js)
   function markTab(name, focus) {
     state.tab = name;
-    document.querySelectorAll('[data-app-tab]').forEach((b, i) => { const on = b.dataset.appTab === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (name === 'home' && i === 0) ? 0 : -1; if (on && focus) b.focus(); });
-    $('tab-maps')?.setAttribute('aria-labelledby', name === 'globe' ? 'nav-globe' : 'nav-maps');
+    // the globe has no tab of its own on the trial page: Maps (now Map + globe) stays marked
+    const tab = document.querySelector(`[data-app-tab="${name}"]`) ? name : panelOf(name);
+    document.querySelectorAll('[data-app-tab]').forEach((b, i) => { const on = b.dataset.appTab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on || (name === 'home' && i === 0) ? 0 : -1; if (on && focus) b.focus(); });
+    $('tab-maps')?.setAttribute('aria-labelledby', name === 'globe' && $('nav-globe') ? 'nav-globe' : 'nav-maps');
     const url = new URL(location.href); url.hash = name === 'home' ? '' : HASH[name] || name;
     // the places chosen for Charts stay in the address there (a shared link keeps them), but not with #compare, which
     // they would turn into an old link to Charts

@@ -2,9 +2,9 @@
 
 Usage: python tools/build_globe_explorer.py PREVIEW_INDEX_HTML .
 
-Writes web/globe.css and web/globe.js (16 Dec 2026: the globe is the Maps tab rolled up, so the
-page itself is the Maps tab's in web/index.html; globe.js is loaded there by web/mapglobe.js the
-first time the globe is wanted, and the preview's page is only read for checks). The site's CSP allows only
+Writes web/globe.html, web/globe.css and web/globe.js. globe.js also runs inside the Map + globe
+trial page (web/map-globe.html, tools/build_map_globe_page.py), where web/mapglobe.js loads it the
+first time the globe is wanted (16 Dec 2026). The site's CSP allows only
 same-origin script files, so the inline script moves to a file; three.js and the
 shared globe core are served from /static; fonts are the site's own Poppins.
 Country figures come from the site's /api/values (the release itself), the world
@@ -1010,7 +1010,7 @@ assert [t for t, _ in tabs] == ['maps', 'country', 'compare', 'relationships', '
 # (7 Dec 2026: the tabs keep their keys, but the address uses their names, as app.js's HASH: Charts is /#charts and
 # Compare, the scatter that was Relationships, /#compare)
 TAB_HASH = {'compare': 'charts', 'relationships': 'compare'}
-links = [('/#maps', 'Maps'), ('/globe', 'Globe')] + [('/#' + TAB_HASH.get(t, t), name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
+links = [('/#maps', 'Maps'), ('/globe', 'Globe'), ('/map-globe', 'Map + globe <span class="tab-trial">trial</span>')] + [('/#' + TAB_HASH.get(t, t), name) for t, name in tabs[1:]] + [('/methods', 'How it works')]
 nav = ('  <div class="app-navrow">\n  <nav class="app-tabs" aria-label="Views">\n'
        + ''.join(f'    <a class="app-tablink" href="{h}"{" aria-current=\"page\"" if h == "/globe" else ""}>{n}</a>\n' for h, n in links)
        + '  </nav>\n  </div>\n')
@@ -1021,7 +1021,7 @@ pane = cut(INDEX, '    <aside class="analysis-controls map-controls" aria-label=
 pane = re.sub(r'\n *<!--.*?-->', '', pane, flags=re.S)
 pane = rep(pane, '<aside class="analysis-controls map-controls" aria-label="Map choices">', '<aside class="analysis-controls map-controls" id="panel" aria-label="Globe choices">')
 title = cut(INDEX, '      <div class="plot-heading">', '      <div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>')
-title = rep(title, 'Reset <span data-only="map">map</span><span data-only="globe">globe</span></button>', 'Reset globe</button>')
+title = rep(title, 'Reset map</button>', 'Reset globe</button>')
 title = rep(title, '<div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div>', '<div id="map-status" class="map-status" role="status" aria-live="polite"></div>')
 # what the frame holds: the globe, then over it the Maps tab's tools (with Pause), Search and Layers, the prompt and the
 # popup; the key and its credits along the foot
@@ -1168,13 +1168,13 @@ const segHooks = {
 # The menu and Methods come from the explorer's page (above); the compare cards' link to the tab of places side by side
 # names it and goes to /?places=A,B#charts (globe-explore.js).
 html = rep(html, 'data-cmp-tab>Open in the Compare tab</button>', 'data-cmp-tab>Open in the Charts tab</button>')
-# ---------- 16 Dec 2026: the globe is the Maps tab's, and the flat map rolls up into it (Ed) ----------
+# ---------- 16 Dec 2026: the same script in the Map + globe trial, where the flat map rolls up into it (Ed) ----------
 # Ed: "build that map globe flattening feature ... retain all the functionality and everything from the map and the globe,
-# but make them able to merge seamlessly from one to the other". The globe now lives in the Maps tab's frame (index.html),
-# beside the flat map: mapglobe.js loads this script the first time the globe is wanted, hands it the map's settings
-# (window.SPOTGlobeHost), and the two take turns answering the tab's controls. So there is no globe page any more (/globe
-# opens the Maps tab on the globe), and the script finds the tab's own controls: lakes and rivers is the map's switch, and
-# the globe's look buttons are those in the Layers panel.
+# but make them able to merge seamlessly from one to the other", then "add it as another tab until we are sure it's
+# working". On the trial page (map-globe.html) the globe lives in the Maps tab's frame beside the flat map: mapglobe.js loads
+# this script the first time the globe is wanted, hands it the map's settings (window.SPOTGlobeHost), and the two take turns
+# answering the tab's controls; there the script finds the tab's own controls (lakes and rivers is the map's switch, the
+# globe's look buttons those in the Layers panel). With no host, on this page, it runs as before.
 H = 'window.SPOTGlobeHost'
 js = rep(js, "const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};\n",
          "const S = {fire: false, fstyle: 'blaze', smoke: 'grey', litter: false, amount: 'lively', shade: 'off', mstyle: 'draw', fireI: 50, litI: 50, water: true, look: 'relief', muni: true, mshow: 'areas'};\n"
@@ -1206,6 +1206,7 @@ js = rep(js, "function applyLook() { if (!api) return; const k = S.look, n = ++l
 assert "$('o-water')." not in js
 # the styles: the Maps tab's own do the page; these are the globe's own parts only (tools/globe_page.css)
 css = (REPO / 'tools' / 'globe_page.css').read_text(encoding='utf-8')
+(REPO / 'web' / 'globe.html').write_text(html, encoding='utf-8')
 (REPO / 'web' / 'globe.css').write_text(css, encoding='utf-8')
 (REPO / 'web' / 'globe.js').write_text(js, encoding='utf-8')
-print('ok', len(css), len(js))
+print('ok', len(html), len(css), len(js))

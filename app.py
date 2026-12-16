@@ -12,7 +12,7 @@ import mimetypes
 import re
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, request, send_from_directory, Response
+from flask import Flask, jsonify, request, send_from_directory, Response
 from spot_auth import register_auth
 from municipal_api import register_municipal
 from site_api import register_site
@@ -123,13 +123,19 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def home_globe():
         return send_from_directory(BASE / 'web', 'home-globe.html')
 
-    # The globe is now the Maps tab rolled up (16 Dec 2026): the map and the globe share one
-    # page and every control, and bend from one into the other. Old links to /globe open it
-    # there, keeping any query.
+    # The globe explorer: fires, litter, waste facility layers (sample sites) and
+    # municipalities on a globe. Linked from the main navigation as "Globe".
     @app.get('/globe')
     def globe():
-        query = request.query_string.decode('utf-8', 'replace')
-        return redirect('/' + ('?' + query if query else '') + '#globe', 302)
+        return send_from_directory(BASE / 'web', 'globe.html')
+
+    # The Map + globe trial (Ed, 16 Dec 2026): the Maps tab's map rolls up into the globe and
+    # flattens back, every control shared. It sits beside the Maps tab and the Globe page, which
+    # stay as they are until it is shown to work; linked in the menu as "Map + globe (trial)".
+    # web/map-globe.html is built from index.html by tools/build_map_globe_page.py.
+    @app.get('/map-globe')
+    def map_globe():
+        return send_from_directory(BASE / 'web', 'map-globe.html')
 
     # How SPOT works: Angeliki Savvantoglou's Figure 1 from the Nature paper, animated step by
     # step. A trial for colleagues' feedback, linked from the main navigation as "How it works".

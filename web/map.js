@@ -1215,8 +1215,9 @@
           wanted.add(key);
           let tile = store.get(key);
           if (!tile) {
-            // read back by the morph into the globe (mapglobe.js), as the globe's own Esri tiles are (globe-explore.js)
-            const img = document.createElement('img'); img.alt = ''; img.crossOrigin = 'anonymous'; img.decoding = 'async'; img.draggable = false;
+            // read back by the morph into the globe on the Map + globe trial page (mapglobe.js), as the globe's own Esri
+            // tiles are (globe-explore.js); the Maps tab's own tiles stay as they were
+            const img = document.createElement('img'); img.alt = ''; if (window.SPOTMapGlobe) img.crossOrigin = 'anonymous'; img.decoding = 'async'; img.draggable = false;
             tile = {img, z, x, y, done: false};
             img.onload = img.onerror = () => { tile.done = true; redrawBasemap(); };
             img.src = url + z + '/' + y + '/' + wx;

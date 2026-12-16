@@ -92,7 +92,7 @@ body = body.replace(mast_mock, '''<header class="mast gut">
   <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
   <nav class="tabs" aria-label="Views">
     <a href="/#maps">Maps</a>
-    <a href="/#globe">Globe</a>
+    <a href="/globe">Globe</a>
     <a href="/#country">Country profile</a>
     <a href="/#charts">Charts</a>
     <a href="/#compare">Compare</a>
