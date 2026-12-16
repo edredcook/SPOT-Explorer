@@ -719,9 +719,9 @@ window.buildWorld = function (SP, opt) {
   for (let t = .08, i = 0; t < .92; t += .07, i++) { const [p, q] = roadAt(t), m = 20 + (i % 2) * 8; umbrella(p - landN[0] * m, q - landN[1] * m, UMB[i % UMB.length]); }
   // beach bar
   { const [p, q] = roadAt(.5), pc = p - landN[0] * 16, qc = q - landN[1] * 16; stall(pc, qc, 3); }
-  [[.2, 'pdman'], [.38, 'plman'], [.58, 'pkman'], [.76, 'pdman']].forEach(v => { const [p, q] = roadAt(v[0]); put(v[1], p - landN[0] * 34, q - landN[1] * 34, .55); });
+  if (!LIVE) [[.2, 'pdman'], [.38, 'plman'], [.58, 'pkman'], [.76, 'pdman']].forEach(v => { const [p, q] = roadAt(v[0]); put(v[1], p - landN[0] * 34, q - landN[1] * 34, .55); });
   // swimmers
-  { let s = ''; [[905, 470], [930, 452], [880, 520], [960, 430]].forEach(v => { const [x, y] = S(v[0] + 14, v[1] + 12); s += `<circle cx="${f(x)}" cy="${f(y - 1.5)}" r="1.6" fill="#f4efe4" stroke="${INK}" stroke-width=".5"/><path d="M${f(x - 4)} ${f(y)}q2-1.2 4 0t4 0" fill="none" stroke="#fff" stroke-width=".6"/>`; }); out.top.push(s); }
+  if (!LIVE) { let s = ''; [[905, 470], [930, 452], [880, 520], [960, 430]].forEach(v => { const [x, y] = S(v[0] + 14, v[1] + 12); s += `<circle cx="${f(x)}" cy="${f(y - 1.5)}" r="1.6" fill="#f4efe4" stroke="${INK}" stroke-width=".5"/><path d="M${f(x - 4)} ${f(y)}q2-1.2 4 0t4 0" fill="none" stroke="#fff" stroke-width=".6"/>`; }); out.top.push(s); }
   spots.beach = [880, 520, 0];
 
   // ---------- the waste plants, each on its own site (Ed's fifth notes): the incinerator under the right-hand hills by the
@@ -791,7 +791,7 @@ window.buildWorld = function (SP, opt) {
     put('dump', 748, 122, 1.25); put('dump', 770, 132, .95, 0, null, true);
     [[724, 136, .5], [782, 118, .5], [760, 142, .45], [736, 112, .45]].forEach(v => put('litterbits', v[0], v[1], v[2]));
     put('bagbits', 716, 124, .5); put('bagbits', 790, 136, .45);
-    put('pkman', 726, 144, .55); put('pkman', 786, 146, .55); put('pdman', 770, 150, .55);
+    put('pkman', 726, 144, .55); if (!LIVE) { put('pkman', 786, 146, .55); put('pdman', 770, 150, .55); }   // live: the brown cow grazes here
     spots.dump = [756, 124, 16]; }
   // pickers' shacks on the near side of the dump, between it and the hills
   OCC.splice(SHI, 3); claim(681, 93, 696, 108); claim(662, 139, 675, 153);   // the huts
@@ -803,7 +803,7 @@ window.buildWorld = function (SP, opt) {
     sh += `<path d="${ln}" stroke="${INK}" stroke-width=".3" opacity=".55"/>` + win(p + w * .55, q + d, 0, w * .22, h * .6, 'q', '#5a3f28');
     item(ys([[p + w, q + d]]), `<g>${sh}</g>`); claim(p, q, p + w, q + d); n++;
   }
-  put('bagbits', 700, 150, .45); put('pkman', 708, 132, .55); put('litterbits', 806, 150, .4);
+  put('bagbits', 700, 150, .45); if (!LIVE) put('pkman', 708, 132, .55); put('litterbits', 806, 150, .4);   // live: a cow grazes where the picker stands
 
   // ---------- reeds where the river meets the sea
   for (let i = 0; i < 46; i++) { const t = R(0, 1), p = 730 + t * 70 + R(-20, 20), q = 650 + t * 70 + R(-18, 18); if (inRiver(p, q, -1) || inSea(p, q, -2) || onRoad(p, q, 1)) continue; const [x, y] = S(p, q); out.top.push(`<path d="M${f(x)} ${f(y)}l-1.2-4M${f(x)} ${f(y)}l.3-5M${f(x)} ${f(y)}l1.5-3.6" stroke="#5d8a4c" stroke-width=".7" stroke-linecap="round"/>`); }

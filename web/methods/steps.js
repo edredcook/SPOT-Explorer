@@ -72,10 +72,10 @@ const PLACES = sp => [
   {at: sp.rec, r: 30, t: 'Recycling centre', x: 'Sorted plastic, paper, glass and metal are baled and sent to be made into new things.', s: [3]},
   {at: sp.rejects, r: 16, t: 'Sorting yard', x: 'Waste pickers sell what they have gathered. What cannot be sold, the rejects, is dumped or burned here.', s: [3, 4]},
   {at: sp.comp, r: 32, t: 'Composting', x: 'Food and garden waste is turned into compost for the fields.', s: [3]},
-  {at: sp.dump, r: 40, t: 'Open dump', x: 'Uncontrolled disposal: waste is tipped in the open. It often burns, and light plastic blows away.', s: [3, 4]},
+  {at: sp.dump, r: 40, t: 'Open dump', x: 'Uncontrolled disposal: waste is tipped in the open. It often burns, light plastic blows away, and animals graze on it.', s: [3, 4]},
   {at: sp.home, r: 26, t: 'Uncollected waste', x: 'Where no one collects, people burn their waste in the yard or dump it nearby.', s: [3, 4]},
   {at: sp.dump2, r: 20, t: 'Dump by the river', x: 'Waste dumped by the water burns, and what is left washes away downstream.', s: [4]},
-  {at: sp.beach, r: 34, t: 'Beach', x: 'Litter dropped on the beach and in the streets is one of the ways plastic escapes.', s: [4]},
+  {at: sp.beach, r: 34, t: 'Beach', x: 'Litter dropped on the beach and in the streets is one of the ways plastic escapes. Left on the sand, it is soon washed into the sea.', s: [4]},
   {at: sp.mouth, r: 30, t: 'River mouth', x: 'Debris from the dumps, streets and drains is carried down the river to the sea.', s: [4]}];
 // labels for each step: at = [p, q, z] on the plateau, d = leader offset in px
 function PINS() {
