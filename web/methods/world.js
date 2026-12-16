@@ -293,7 +293,7 @@ window.buildWorld = function (SP, opt) {
   claim(748, 598, 816, 624);   // where the beach road narrows into the footpath
   claim(548, 712, 574, 734);   // a yard where a household burns its rubbish
   const TREES = ['tree0', 'tree1', 'tree2', 'tree4', 'tree5', 'tree6'];
-  function tree(p, q, s, id, ghost) { if (onRoad(p, q, 2) || inRiver(p, q, 3) || onHill(p, q, 4) || inSea(p, q, 6)) return; if (OCC.some(o => p > o[0] - 2 && p < o[2] + 2 && q > o[1] - 2 && q < o[3] + 2)) return; if (ghost) { if (!id) pick(TREES); return; } item(S(p, q)[1], sprite(id || pick(TREES), p, q, s || R(.75, 1.05))); }
+  function tree(p, q, s, id, ghost) { if (onRoad(p, q, 2) || inRiver(p, q, 3) || onHill(p, q, 4) || inSea(p, q, 6)) return; if (OCC.some(o => p > o[0] - 2 && p < o[2] + 2 && q > o[1] - 2 && q < o[3] + 2)) return; if (ghost || (p > 148 && p < 222 && q > 725)) { if (!id) pick(TREES); return; } item(S(p, q)[1], sprite(id || pick(TREES), p, q, s || R(.75, 1.05))); }
 
   // ---------- buildings drawn in her manner: walls, roof, windows, outlined in ink
   function box(p0, q0, p1, q1, h, wall, sideC, roof) {
@@ -631,7 +631,7 @@ window.buildWorld = function (SP, opt) {
   // the houses spread on toward the front edge and the settlement by the river
   block(178, 299, 605, 682, {E: 1, N: 1, S: 1}); block(178, 299, 698, 758, {E: 1, N: 1});
   for (let p = 6; p < 124; p += R(9, 12)) tree(p, R(578, 586), R(.8, 1));     // a belt of trees along the lane opposite the landfill
-  for (let q = 612; q < 754; q += R(9, 12)) tree(R(152, 170), q, R(.8, 1));    // and along the street beside it
+  for (let q = 612; q < 754; q += R(9, 12)) { const p = R(152, 170); tree(p, q, R(.8, 1), null, q > 726); }    // and along the street beside it (none where the study team works)
   block(318, 402, 605, 682, {W: 1, N: 1, S: 1}); block(318, 402, 698, 758, {W: 1, N: 1});
 
   // ---------- farmland under the hills, from the business district to the river: smallholder plots, homesteads, paddies
@@ -851,6 +851,22 @@ window.buildWorld = function (SP, opt) {
   // ---------- small dumps: on the river bank below the road bridge, and behind the hotels
   put('pileA', 600, 506, .45); put('litterbits', 594, 512, .45); put('bagbits', 606, 500, .38); spots.bank = [600, 506, 4];
   put('pileB', 866, 372, .42); put('bagbits', 872, 378, .4); put('litterbits', 860, 368, .4); spots.hoteldump = [866, 372, 4];
+  // ---------- a waste characterisation study by the landfill: a sample on a tarp, sorted by material into tubs and weighed
+  // ---------- a waste characterisation study between the landfill and the houses: a tarp, the sample heap,
+  // one tub per material, a platform scale; the sorters and the recorder are in the moving layer
+  { const T = [156, 729, 216, 757];
+    out.ground.push(poly([[T[0], T[1]], [T[2], T[1]], [T[2], T[3]], [T[0], T[3]]], `fill="#6eaada" stroke="#3f6f97" stroke-width=".7" stroke-linejoin="round"`) +
+      [T[0] + 19, T[0] + 39].map(p0 => line([[p0, T[1]], [p0, T[3]]], `stroke="#8fc0e6" stroke-width=".5"`)).join(''));
+    put('pileA', 190, 745, .36); put('litterbits', 186, 750, .32); put('litterbits', 194, 740, .26);
+    // tubs: plastic, food and garden, metal, glass, paper and card
+    const TUBS = [[164, 730, '#4a78b0'], [170, 748, '#a97c50'], [161, 742, '#bcbec0'], [204, 731, '#5d9844'], [205, 749, '#f3ce2f']];
+    TUBS.forEach(([p0, q0, c]) => item(S(p0 + 6, q0 + 6)[1], `<g>${prism(p0, q0, p0 + 6, q0 + 6, 0, 5, c, shade(c, .84), shade(c, .55))}<path d="M${[[p0 + .9, q0 + .9], [p0 + 5.1, q0 + .9], [p0 + 5.1, q0 + 5.1], [p0 + .9, q0 + 5.1]].map(([pp, qq]) => S(pp, qq, 5).map(f).join(' ')).join('L')}Z" fill="${shade(c, .4)}" stroke="none"/></g>`));
+    // a platform scale with a tub on it, its dial on a post
+    item(S(228, 748)[1], `<g>${prism(219, 740, 228, 749, 0, 1.4, '#a7a9ac', '#939598', '#d1d3d4')}${prism(221, 742, 226, 747, 1.4, 6, '#4a78b0', shade('#4a78b0', .84), shade('#4a78b0', .55))}</g>`);
+    item(S(230, 740)[1], `<g>${prism(228.6, 738.6, 230.2, 740.2, 0, 10, '#808285', '#6d6e71', '#939598')}<circle cx="${f(S(230.2, 740.2, 10.6)[0])}" cy="${f(S(230.2, 740.2, 10.6)[1])}" r="2.1" fill="#fff" stroke="${INK}" stroke-width=".5"/><path d="M${f(S(230.2, 740.2, 10.6)[0])} ${f(S(230.2, 740.2, 10.6)[1])}l1.1 -1.1" stroke="#be1e2d" stroke-width=".45"/></g>`);
+    // sample sacks waiting their turn
+    [[151, 737], [152.5, 744], [150, 750]].forEach(([p0, q0], i) => put('bagbits', p0, q0, .36 + .03 * i));
+    spots.study = [190, 745, 4]; }
   // ---------- people (her figures, smaller still)
   if (!LIVE) [[270, 342, 'swman'], [698, 730, 'pdman'], [514, 647, 'pdman'], [314, 640, 'pkman'], [170, 342, 'pkman'], [536, 622, 'plman']].forEach(v => put(v[2], v[0], v[1], .7));
 

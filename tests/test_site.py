@@ -811,6 +811,15 @@ class HomeTests(unittest.TestCase):
                      "window.startLife(svg, W, {still: reduced})"):
             self.assertIn(hook, steps)
         self.assertNotIn('setInterval', steps)
+        # Ed (16 Dec 2026): readers can also look around the town themselves (drag, wheel, pinch, + and -) and
+        # click a place for a card that links to its steps; a step's button still brings back that step's view.
+        for hook in ("st.addEventListener('wheel'", "st.addEventListener('pointermove'", "$('.zi').onclick", "$('.zr').onclick = resetView",
+                     "function openCard(", "user = false; $('.stage').classList.remove('moved', 'zoomed')"):
+            self.assertIn(hook, steps)
+        for place in ('Waste characterisation study', 'Sanitary landfill', 'Incinerator', 'Recycling centre', 'Open dump'):
+            self.assertIn("t: '%s'" % place, steps)
+        self.assertIn('spots.study = [', (ROOT / 'web' / 'methods' / 'world.js').read_text(encoding='utf-8'))
+        self.assertIn('function Sorter(', (ROOT / 'web' / 'methods' / 'life.js').read_text(encoding='utf-8'))
         for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]
