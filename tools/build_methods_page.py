@@ -1,5 +1,9 @@
 """Turn the animated Methods figure preview into the SPOT site's /methods trial page.
 
+SUPERSEDED (16 Dec 2026): /methods is now the click-through town in web/methods/ (world.js, life.js, steps.js,
+mf.css, sprites.json, copied from project files methods-graphic/round6/). Running this script would bring back
+the round 5 page and overwrite web/methods.html and web/methods.css.
+
 The preview is Angeliki Savvantoglou's Figure 1 from Cottom, Cook and Velis (2024), Nature,
 brought to life step by step (project files methods-graphic/: preview/ and build/).
 
