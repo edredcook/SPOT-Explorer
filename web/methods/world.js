@@ -17,10 +17,15 @@ window.buildWorld = function (SP, opt) {
   const poly = (a, at) => `<polygon points="${pts(P3(a))}" ${at}/>`;
   const line = (a, at) => `<polyline points="${pts(P3(a))}" fill="none" ${at}/>`;
   let seed = opt.seed || 11, LFCLIP = '';
-  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // two random streams: the first draws the town exactly as before; everything added in round 7 draws from the second,
+  // inside extra(() => ...), so nothing that was already placed moves
+  const mkRnd = s0 => { let sd = s0; return () => { sd |= 0; sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const rndA = mkRnd(seed), rndB = mkRnd(7719);
+  let rnd = rndA;
+  const extra = fn => { const keep = rnd; rnd = rndB; try { return fn(); } finally { rnd = keep; } };
   const R = (a, b) => a + (b - a) * rnd();
   const pick = a => a[Math.floor(rnd() * a.length)];
-  const out = {under: [], ground: [], fields: [], hills: [], items: [], top: []}, spots = {}, AUD = [];
+  const out = {under: [], ground: [], fields: [], pit: [], hills: [], items: [], top: []}, spots = {}, AUD = [];
   const item = (key, svg) => out.items.push({key, svg});
   const ys = a => Math.max(...P3(a).map(v => v[1]));
   const ST = `stroke="${INK}" stroke-width=".6" stroke-linejoin="round"`;
@@ -67,14 +72,48 @@ window.buildWorld = function (SP, opt) {
   const coastQ = p => { if (p >= P) return 380; if (p <= 768) return 1e9; for (let i = 0; i < COAST.length - 1; i++) { const a = COAST[i], b = COAST[i + 1]; if (p <= a[0] && p >= b[0]) return lerp(a[1], b[1], (a[0] - p) / (a[0] - b[0])); } return 1e9; };
   const inSea = (p, q, m) => q > coastQ(p) - (m || 0);
   const pSea = 768;
+  // ---------- round 7: the municipality is no longer a square block but an irregular piece of an invented island. Its
+  // outline runs from the foot of the landfill face (which stays straight, so the section still shows) round the south
+  // shore, out to sea, back in over the headland, along the ridge behind the hills and down the west side
+  const COASTX = [[1135, 236], [1100, 268], [1062, 310], [1030, 348]].concat(COAST, [[748, 796], [722, 836], [694, 872], [668, 902], [650, 930]]);
+  const coastQX = p => { if (p >= 1135) return 236; if (p <= 650) return 1e9; for (let i = 0; i < COASTX.length - 1; i++) { const a = COASTX[i], b = COASTX[i + 1]; if (p <= a[0] && p >= b[0]) return lerp(a[1], b[1], (a[0] - p) / (a[0] - b[0])); } return 1e9; };
+  const sea = (p, q, m) => q > coastQX(p) - (m || 0);
+  const OUTC = [[0, 748], [4, 772], [26, 806], [70, 838], [130, 858], [210, 872], [300, 866], [380, 880], [470, 872], [550, 888], [620, 902],
+    [700, 940], [800, 968], [900, 972], [1000, 950], [1090, 896], [1150, 810], [1185, 700], [1196, 580], [1180, 460], [1150, 350], [1128, 262],
+    [1118, 170], [1098, 80], [1064, 0], [1020, -62],
+    [940, -104], [850, -128], [750, -112], [650, -134], [540, -112], [430, -126], [320, -98], [210, -112], [100, -104], [10, -84],
+    [-58, -36], [-106, 40], [-140, 130], [-152, 240], [-134, 350], [-142, 450], [-120, 540], [-64, 590], [-20, 603], [0, 606]];
+  const OUT = dense(OUTC.map(v => [v[0], v[1], 0]), 8).map(v => [v[0], v[1]]);
+  const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const dOut = (p, q) => { let d = 1e9; for (let i = 0, j = OUT.length - 1; i < OUT.length; j = i++) { const a = OUT[j], b = OUT[i], dp = b[0] - a[0], dq = b[1] - a[1], t = Math.max(0, Math.min(1, ((p - a[0]) * dp + (q - a[1]) * dq) / (dp * dp + dq * dq || 1))); d = Math.min(d, Math.hypot(p - a[0] - t * dp, q - a[1] - t * dq)); } return d; };
+  const inTown = (p, q, m) => inPoly(OUT, p, q) && (!m || dOut(p, q) > m);
+  const SOUT = OUT.map(v => S(v[0], v[1]));
   const edgeL = [], edgeF = [];
   for (let i = 0; i <= 24; i++) { edgeL.push([0, Q * i / 24]); edgeF.push([pSea * i / 24, Q]); }
   const side = (top, at) => { const a = P3(top), b = a.slice().reverse().map(v => [v[0], v[1] + DEPTH]); return `<polygon points="${pts(a.concat(b))}" ${at}/>`; };
   // landfill: rim p 0..W, q a..b; walls slope in by s to a floor D down; waste filled to w below the rim
   const LF = {a: 610, b: 744, W: 106, D: 24, w: 9, s: 15}; LF.sw = LF.s * LF.w / LF.D;
   const faceL = at => { const top = P3([[0, 0, 0], [0, LF.a, 0], [0, LF.a + LF.sw, -LF.w], [0, LF.b - LF.sw, -LF.w], [0, LF.b, 0], [0, Q, 0]]), bot = [Q, 0].map(q => { const v = S(0, q); return [v[0], v[1] + DEPTH]; }); return `<polygon points="${pts(top.concat(bot))}" ${at}/>`; };
-  out.under.push(faceL('fill="#b4a39c"')); out.under.push(faceL(`fill="url(#pt4)" stroke="${INK}" stroke-width="1" stroke-linejoin="round"`));
-  for (const e of [edgeF]) { out.under.push(side(e, 'fill="#b4a39c"')); out.under.push(side(e, `fill="url(#pt4)" stroke="${INK}" stroke-width="1" stroke-linejoin="round"`)); }
+  { const n = OUT.length, E = [];
+    for (let i = 0; i < n; i++) { const a = SOUT[i], b = SOUT[(i + 1) % n], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      let nx = dy / l, ny = -dx / l; if (inPoly(SOUT, mx + nx * .6, my + ny * .6)) { nx = -nx; ny = -ny; }
+      const A = OUT[i], B = OUT[(i + 1) % n];
+      E.push({i, front: ny > .02, wet: sea((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, 0), lf: i === n - 1}); }
+    let st = E.findIndex((e, i) => !e.front && E[(i + 1) % n].front); st = (st + 1) % n;
+    const runs = []; let run = null;
+    for (let k = 0; k < n; k++) { const e = E[(st + k) % n]; if (!e.front) { run = null; continue; } if (!run || run.wet !== e.wet) { run = {wet: e.wet, es: []}; runs.push(run); } run.es.push(e); }
+    for (const r of runs) {
+      const top = [], bot = [];
+      r.es.forEach((e, k) => { const A = OUT[e.i], B = OUT[(e.i + 1) % n];
+        if (!k) { top.push(S(A[0], A[1])); bot.push(S(A[0], A[1])); }
+        if (e.lf) for (const v of [[0, LF.a, 0], [0, LF.a + LF.sw, -LF.w], [0, LF.b - LF.sw, -LF.w], [0, LF.b, 0]]) top.push(S(v[0], v[1], v[2]));
+        top.push(S(B[0], B[1])); bot.push(S(B[0], B[1])); });
+      const pg = pts(top.concat(bot.slice().reverse().map(v => [v[0], v[1] + DEPTH])));
+      if (r.wet) { out.under.push(`<polygon points="${pg}" fill="#8cc4e8" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
+        let s2 = '', acc = 0; for (let k = 1; k < bot.length; k++) { acc += Math.hypot(bot[k][0] - bot[k - 1][0], bot[k][1] - bot[k - 1][1]); if (acc > 15) { acc = 0; s2 += `M${f(bot[k][0] - 2)} ${f(bot[k][1] + 5 + (k % 3) * 6)}l6 ${f(DEPTH * .3)}`; } }
+        out.under.push(`<path d="${s2}" stroke="#fff" stroke-width=".8" stroke-linecap="round" opacity=".8"/>`); }
+      else { out.under.push(`<polygon points="${pg}" fill="#b4a39c"/>`); out.under.push(`<polygon points="${pg}" fill="url(#pt4)" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`); }
+    } }
   { // the section through the landfill on the cut face: waste in layers with cover soil between, on a black liner
     const {a, b, D, w, s: sl, sw} = LF, at = z => [a + sl * -z / D, b - sl * -z / D];
     let sec = poly([[0, a + sw, -w], [0, b - sw, -w], [0, b - sl, -D], [0, a + sl, -D]], `fill="#8f9193"`);
@@ -82,16 +121,15 @@ window.buildWorld = function (SP, opt) {
     let dots = ''; for (let i = 0; i < 60; i++) { const z = R(-D + 1, -w - 1), [l, r] = at(z), [x, y] = S(0, R(l + 1, r - 1), z); dots += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.8))}" height=".9" fill="${pick(['#e6e1d3', '#6eaada', '#de4e2b', '#f6a542', '#5f6062'])}"/>`; }
     sec += dots + line([[0, a + sw, -w], [0, a + sl, -D], [0, b - sl, -D], [0, b - sw, -w]], `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"`);
     out.under.push(sec); }
-  out.under.push(side([[pSea, Q], [P, Q]], `fill="#8cc4e8" stroke="${INK}" stroke-width="1"`));
-  { const a = S(pSea, Q), b = S(P, Q); let s = ''; for (let i = 0; i < 16; i++) { const u = (i + .5) / 16, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; s += `M${f(x - 2)} ${f(y + 5 + (i % 3) * 6)}l6 ${f(DEPTH * .3)}`; } out.under.push(`<path d="${s}" stroke="#fff" stroke-width=".8" stroke-linecap="round" opacity=".8"/>`); }
-  out.ground.push(poly([[0, 0], [P, 0], [P, Q], [0, Q]], `fill="#c6e0a2" stroke="${INK}" stroke-width="1" stroke-linejoin="round"`));
+  out.ground.push(`<polygon id="twEdge" points="${pts(SOUT)}" fill="#c6e0a2" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
 
   // ---------- the river: out of the valley at the back corner, winding across the plain, under the road, out to the sea
   const RIV0 = [[960, 0, 3.5], [944, 22, 4.2], [921, 46, 5], [896, 70, 5.8], [872, 92, 6.5], [835, 128, 7.5], [812, 172, 8.5], [772, 200, 9], [728, 212, 9.5], [694, 246, 10], [690, 296, 10.5], [708, 342, 11], [684, 392, 11.5], [646, 424, 12], [624, 466, 12.5], [630, 498, 13], [622, 528, 13.5], [606, 556, 14], [600, 586, 14.5], [614, 614, 15.5], [648, 636, 16.5], [694, 654, 18.5], [740, 672, 22], [772, 688, 29], [798, 700, 44], [822, 712, 68], [848, 726, 94], [876, 740, 120]];
   const RIV = dense(RIV0, 8);
   // a tributary rises in the farmland, winds through the town and joins above the road bridge
   const TRIB = dense([[518, 88, 2.4], [548, 122, 2.8], [514, 158, 3.2], [552, 194, 3.6], [522, 228, 4], [568, 260, 4.4], [552, 294, 4.8], [598, 322, 5.2], [588, 356, 5.6], [622, 386, 6.4], [636, 408, 7.6], [647, 428, 11]], 8);
-  const inRiver = (p, q, m) => RIV.some(v => Math.hypot(v[0] - p, v[1] - q) < v[2] + (m || 0)) || TRIB.some(v => Math.hypot(v[0] - p, v[1] - q) < v[2] + (m || 0));
+  const RIVUP = dense([[1034, -150, 2.2], [1016, -112, 2.4], [1000, -72, 2.7], [978, -34, 3.1], [960, 0, 3.5]], 8);   // upstream of the old block, in from the island
+  const inRiver = (p, q, m) => RIV.some(v => Math.hypot(v[0] - p, v[1] - q) < v[2] + (m || 0)) || TRIB.some(v => Math.hypot(v[0] - p, v[1] - q) < v[2] + (m || 0)) || (q < 4 && RIVUP.some(v => Math.hypot(v[0] - p, v[1] - q) < v[2] + (m || 0)));
   const near = (L, p, q) => { let best = 0, bd = 1e9; L.forEach((v, i) => { const d = Math.hypot(v[0] - p, v[1] - q); if (d < bd) { bd = d; best = i; } }); return best; };
 
   // ---------- hills: rolling mounds either side of the valley, back to front
@@ -184,6 +222,13 @@ window.buildWorld = function (SP, opt) {
     {a: [962, 336], b: [806, 592], w: 16},           // beachfront road
     {a: [962, 336], b: [936, 326], w: 12}, {a: [936, 326], b: [842, 326], w: 12}, {a: [842, 326], b: [842, 176], w: 11}  // to the waste plants
   ];
+  // round 7: the old roads run on to the edge of the municipality (and on across the island), and a coast road leaves north-east
+  const ROADS2 = [
+    {a: [-170, 466.5], b: [0, 466.5], w: 23}, {a: [-170, 339], b: [0, 339], w: 18}, {a: [-170, 165], b: [0, 165], w: 18},
+    {a: [138, -130], b: [138, 0], w: 16}, {a: [138, 760], b: [138, 880], w: 16}, {a: [309, -130], b: [309, 0], w: 18}, {a: [309, 760], b: [309, 826], w: 18},
+    {a: [-80, 597], b: [0, 597], w: 14},
+    {a: [962, 336], b: [1012, 296], w: 14}, {a: [1012, 296], b: [1050, 246], w: 14}, {a: [1050, 246], b: [1074, 180], w: 14}, {a: [1074, 180], b: [1086, 100], w: 14}, {a: [1086, 100], b: [1088, 20], w: 14}, {a: [1088, 20], b: [1070, -60], w: 14}, {a: [1070, -60], b: [1040, -130], w: 14}
+  ];
   const TRACKS = [
     {a: [309, 165], b: [FB2.W[0] - 4, 165], w: 9, farm: 1},   // farm track to the upper footbridge
     {a: [463.5, 104], b: [463.5, 339], w: 8, farm: 1},
@@ -206,10 +251,11 @@ window.buildWorld = function (SP, opt) {
   const quad = r => { const dp = r.b[0] - r.a[0], dq = r.b[1] - r.a[1], n = Math.hypot(dp, dq), np = -dq / n * r.w / 2, nq = dp / n * r.w / 2; return [[r.a[0] + np, r.a[1] + nq], [r.b[0] + np, r.b[1] + nq], [r.b[0] - np, r.b[1] - nq], [r.a[0] - np, r.a[1] - nq]]; };
   const segD = (r, p, q) => { const dp = r.b[0] - r.a[0], dq = r.b[1] - r.a[1], t = Math.max(0, Math.min(1, ((p - r.a[0]) * dp + (q - r.a[1]) * dq) / (dp * dp + dq * dq))); return Math.hypot(p - r.a[0] - t * dp, q - r.a[1] - t * dq); };
   const onRoad = (p, q, m) => ROADS.concat(TRACKS).some(r => segD(r, p, q) < r.w / 2 + (m || 0));
+  const onRoad2 = (p, q, m) => onRoad(p, q, m) || ROADS2.some(r => segD(r, p, q) < r.w / 2 + (m || 0));
   const TR = TRACKS.filter(r => !r.hidden), RIB = PATHS.map(L => { const [l, r] = banks(L); return P3(l).concat(P3(r).reverse()); });
   out.ground.push(`<g stroke="#c2b59b" stroke-width="1.2" stroke-linejoin="round">${TR.map(r => poly(quad(r), 'fill="#c2b59b"')).join('')}${RIB.map(a => `<polygon points="${pts(a)}" fill="#c2b59b"/>`).join('')}</g><g>${TR.map(r => poly(quad(r), 'fill="#ecdfb8"')).join('')}${RIB.map(a => `<polygon points="${pts(a)}" fill="#ecdfb8"/>`).join('')}</g>`);
-  out.ground.push(`<g stroke="#939598" stroke-width="1.5" stroke-linejoin="round">${ROADS.map(r => poly(quad(r), 'fill="#939598"')).join('')}</g>`);
-  out.ground.push(`<g>${ROADS.map(r => poly(quad(r), 'fill="#d1d3d4"')).join('')}</g>`);
+  out.ground.push(`<g stroke="#939598" stroke-width="1.5" stroke-linejoin="round">${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#939598"')).join('')}</g>`);
+  out.ground.push(`<g>${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#d1d3d4"')).join('')}${ROADS2.slice(8, -1).map(r => { const [x, y] = S(r.b[0], r.b[1]); return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r.w / 2 * .78)}" fill="#d1d3d4"/>`; }).join('')}</g>`);
   { const T = dense([[812, 582, 8], [806, 592, 8], [801, 602, 7.2], [793, 609, 5.8], [782, 613, 4.4], [771, 614, 3.2], [761, 613, 2.3]], 6), [l, r] = banks(T);
     out.ground.push(`<polygon points="${pts(P3(l).concat(P3(r).reverse()))}" fill="#d1d3d4"/><path d="M${pts(P3(l))}M${pts(P3(r))}" fill="none" stroke="#939598" stroke-width="1.2" stroke-linejoin="round"/>`);
     for (let i = 0; i < T.length - 1; i++) TRACKS.push({a: T[i], b: T[i + 1], w: T[i][2] * 2 + 1, hidden: true}); }
@@ -227,18 +273,20 @@ window.buildWorld = function (SP, opt) {
   spots.drain = [598, 481, 2];
 
   // ---------- beach, river, sea
-  const BEACH = COAST.map(v => [v[0] - 34, v[1] - 22]);
-  out.ground.push(`<polygon points="${pts(P3(BEACH).concat(P3(COAST).reverse()))}" fill="#f1e2b8"/>`);
-  const [BL, BR] = banks(RIV), [TL, TRr] = banks(TRIB);
-  out.ground.push(`<g clip-path="url(#plat)"><polygon points="${pts(P3(BL).concat(P3(BR).reverse()))}" fill="#a8d4f1"/><polygon points="${pts(P3(TL).concat(P3(TRr).reverse()))}" fill="#a8d4f1"/></g>`);
-  out.ground.push(`<path d="${curve(P3(COAST))}L${pts([S(P, Q)])}Z" fill="#a8d4f1"/>`);
+  const BEACH = COASTX.map(v => [v[0] - 34, v[1] - 22]);
+  out.ground.push(`<polygon points="${pts(P3(BEACH).concat(P3(COASTX).reverse()))}" fill="#f1e2b8"/>`);
+  const [BL, BR] = banks(RIV), [TL, TRr] = banks(TRIB), [UL, UR] = banks(RIVUP);
+  out.ground.push(`<g><polygon points="${pts(P3(UL).concat(P3(UR).reverse()))}" fill="#a8d4f1"/><polygon points="${pts(P3(BL).concat(P3(BR).reverse()))}" fill="#a8d4f1"/><polygon points="${pts(P3(TL).concat(P3(TRr).reverse()))}" fill="#a8d4f1"/></g>`);
+  { const seaD = `${curve(P3(COASTX))}L${pts(P3([[650, 1300], [1500, 1300], [1500, 236]]))}Z`;   // the sea, paler in the shallows (as round the rest of the island): bands of even width on the ground
+    const cd = 'M' + dense([[1244, 139, 0]].concat(COASTX.map(v => [v[0], v[1], 0]), [[600, 995, 0]]), 6).map(v => { const g2 = G(v[0], v[1]); return f(g2[0]) + ' ' + f(g2[1]); }).join('L');
+    out.ground.push(`<path d="${seaD}" fill="#a8d4f1"/><clipPath id="twSea"><path d="${seaD}"/></clipPath><g clip-path="url(#twSea)"><g transform="scale(1 ${K})"><path d="${cd}" fill="none" stroke="#c4e4f7" stroke-width="330" stroke-linejoin="round"/><path d="${cd}" fill="none" stroke="#d6eefb" stroke-width="150" stroke-linejoin="round"/></g></g>`); }
   // the banks stop where they meet the sea, and the shore line breaks at the mouth, so the river opens into the sea
   const strokeRuns = (L, keep) => { let d = '', run = []; const flush = () => { if (run.length > 1) d += curve(P3(run)); run = []; }; L.forEach(v => { if (keep(v)) run.push(v); else flush(); }); flush(); return d; };
-  const onBlock = v => v[0] >= 0 && v[0] <= P - .5 && v[1] >= .5 && v[1] <= Q;
+  const onBlock = v => inTown(v[0], v[1], .4);
   const nearRiv = (v, m) => RIV.some(u => Math.hypot(u[0] - v[0], u[1] - v[1]) < u[2] - m);
   const inTrib = v => TRIB.slice(-40).some(u => Math.hypot(u[0] - v[0], u[1] - v[1]) < u[2] - .3);
-  out.ground.push(`<path d="${strokeRuns(BL, v => !inSea(v[0], v[1], -1) && onBlock(v) && !inTrib(v)) + strokeRuns(BR, v => !inSea(v[0], v[1], -1) && onBlock(v) && !inTrib(v)) + strokeRuns(TL, v => !nearRiv(v, .5) && onBlock(v)) + strokeRuns(TRr, v => !nearRiv(v, .5) && onBlock(v))}" fill="none" stroke="${INK}" stroke-width=".8" stroke-linecap="round"/>`);
-  const COASTD = dense(COAST.map(v => [v[0], v[1], 0]), 10);
+  out.ground.push(`<path d="${strokeRuns(BL, v => !inSea(v[0], v[1], -1) && onBlock(v) && !inTrib(v)) + strokeRuns(BR, v => !inSea(v[0], v[1], -1) && onBlock(v) && !inTrib(v)) + strokeRuns(TL, v => !nearRiv(v, .5) && onBlock(v)) + strokeRuns(TRr, v => !nearRiv(v, .5) && onBlock(v)) + strokeRuns(UL.slice(0, -2), onBlock) + strokeRuns(UR.slice(0, -2), onBlock)}" fill="none" stroke="${INK}" stroke-width=".8" stroke-linecap="round"/>`);
+  const COASTD = dense(COASTX.map(v => [v[0], v[1], 0]), 10).filter(v => inTown(v[0], v[1], .4));
   const RIVL = RIV.filter(v => !inSea(v[0], v[1], 0));
   out.ground.push(`<path d="${strokeRuns(COASTD, v => !RIVL.some(u => Math.hypot(u[0] - v[0], u[1] - v[1]) < u[2] + 1))}" fill="none" stroke="${INK}" stroke-width=".8" stroke-linecap="round"/>`);
   { let d = '';
@@ -765,7 +813,7 @@ window.buildWorld = function (SP, opt) {
     const heaps = []; for (let i = 0; i < 16; i++) heaps.push([R(8, W - sw - 10), R(662, b - sw - 4), R(.6, 1.05), pick(['pileA', 'pileB'])]);
     heaps.sort((m, n) => S(m[0], m[1])[1] - S(n[0], n[1])[1]).forEach(h => { g += sprite(h[3], h[0], h[1], h[2], -w); });
     g += sprite('litterbits', 50, 700, .6, -w) + sprite('bagbits', 80, 690, .5, -w);
-    out.ground.push(`<g clip-path="url(#lfclip)">${g}</g>` + poly([[0, a], [W, a], [W, b], [0, b]], `fill="none" stroke="${INK}" stroke-width=".9"`));
+    out.pit.push(`<g clip-path="url(#lfclip)">${g}</g>` + poly([[0, a], [W, a], [W, b], [0, b]], `fill="none" stroke="${INK}" stroke-width=".9"`));
     // fence along the rim, a tipping pad off the cross street
     out.ground.push(line([[2, a - 3], [W + 3, a - 3], [W + 3, b + 2]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
     out.ground.push(poly([[W + 3, 664], [131, 664], [131, 690], [W + 3, 690]], `fill="#d1d3d4" stroke="#939598" stroke-width=".8"`));
@@ -898,10 +946,11 @@ window.buildWorld = function (SP, opt) {
 
   HILLS.sort((a, b) => a.key - b.key).forEach(H => out.hills.push(H.svg));
   out.items.sort((a, b) => a.key - b.key);
-  const W = Math.ceil(S(P, Q)[0] + 30), H = Math.ceil(S(0, Q)[1] + DEPTH + 16);
+  const X0 = Math.floor(Math.min(...SOUT.map(v => v[0])) - 14), X1 = Math.ceil(Math.max(...SOUT.map(v => v[0])) + 14), Y0 = Math.floor(Math.min(...SOUT.map(v => v[1])) - 100), Y1 = Math.ceil(Math.max(...SOUT.map(v => v[1])) + DEPTH + 16);
+  const W = X1, H = Y1;
   // live mode: items in bands two units deep by their sort key, so a mover can be dropped into the band it stands in
-  function bands() { const NB = Math.ceil(H / 2) + 2, B = Array.from({length: NB}, () => []); out.items.forEach(i => B[Math.max(0, Math.min(NB - 1, Math.floor(i.key / 2)))].push(i.svg)); return B.map((a, k) => `<g data-b="${k}">${a.join('')}</g>`).join(''); }
-  const net = {RIV, TRIB, FB1, FB2, DRAINS, LF, INCY, INCF, RECY, CMPY, DU, P, Q, RD: ROADS.concat(TRACKS).map(r => ({a: r.a, b: r.b, w: r.w}))};
-  return {w: W, h: H, S, G, P, Q, F, spots, net, aud: opt.audit ? {AUD, OCC, inRiver, onRoad, onHill, inSea, inDump} : null,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><defs>${SP.defs.base}${SP.defs.over}<linearGradient id="cyl" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#231f20" stop-opacity=".22"/></linearGradient><clipPath id="plat"><polygon points="${pts(P3([[0, 0], [P, 0], [P, Q], [0, Q]]))}"/></clipPath>${LFCLIP}</defs>${out.under.join('')}${out.ground[0]}${out.fields.join('')}${out.ground.slice(1).join('')}${LIVE ? '<g id="lifeRiver"></g>' : ''}${out.hills.join('')}${LIVE ? bands() : out.items.map(i => i.svg).join('')}${out.top.join('')}${LIVE ? '<g id="lifeTop"></g>' : ''}</svg>`};
+  function bands() { const NB = Math.ceil((H - Y0) / 2) + 2, B = Array.from({length: NB}, () => []); out.items.forEach(i => B[Math.max(0, Math.min(NB - 1, Math.floor((i.key - Y0) / 2)))].push(i.svg)); return B.map((a, k) => `<g data-b="${k}">${a.join('')}</g>`).join(''); }
+  const net = {RIV, RIVUP, TRIB, FB1, FB2, DRAINS, LF, INCY, INCF, RECY, CMPY, DU, P, Q, OUT, COASTX, RD: ROADS.concat(ROADS2, TRACKS).map(r => ({a: r.a, b: r.b, w: r.w}))};
+  return {w: W, h: H, box: [X0, Y0, X1, Y1], S, G, P, Q, F, spots, net, inTown, sea, aud: opt.audit ? {AUD, OCC, inRiver, onRoad, onHill, inSea, inDump} : null,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${X0} ${Y0} ${X1 - X0} ${Y1 - Y0}"><defs>${SP.defs.base}${SP.defs.over}<linearGradient id="cyl" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#231f20" stop-opacity=".22"/></linearGradient><clipPath id="plat"><polygon points="${pts(SOUT)}"/></clipPath>${LFCLIP}</defs><g id="twUnder">${out.under.join('')}</g>${out.ground[0]}<g clip-path="url(#plat)">${out.fields.join('')}${out.ground.slice(1).join('')}</g>${out.pit.join('')}${LIVE ? '<g id="lifeRiver"></g>' : ''}${out.hills.join('')}${LIVE ? bands() : out.items.map(i => i.svg).join('')}${out.top.join('')}${LIVE ? '<g id="lifeTop"></g>' : ''}</svg>`};
 };

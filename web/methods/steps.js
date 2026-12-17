@@ -1,8 +1,10 @@
-/* Click-through methods figure (round 6). Needs world.js (window.buildWorld) and sprites.json.
+/* Click-through methods figure (round 7). Needs world.js (window.buildWorld), island.js (window.buildIsland) and sprites.json.
    The viewer moves one step at a time with the numbered buttons, Back/Next or the arrow keys;
    each step moves the camera, shows its labels and its explanation, then waits.
    The viewer can also look around on their own: drag to move, wheel / pinch / +− to zoom, and click a place
-   (a hotspot) for a card that says what happens there and which step covers it. */
+   (a hotspot) for a card that says what happens there and which step covers it.
+   The town is one municipality of an invented island (island.js): zooming right out, or step 5, shows the whole island,
+   where every municipality's emissions rise as a column and are added up; clicking a municipality shows its numbers. */
 (() => {
 const root = document.querySelector('.mf'); if (!root) return;
 const BASE = root.dataset.base || '';
@@ -27,17 +29,18 @@ const PAPER = [null,
 const SHORT = ['Overview', 'Data', 'Predict', 'Flows', 'Emissions', 'Add up'];
 const TITLE = ['A town that could be anywhere', 'Start from measured data', 'Predict the rest, with a range', 'Follow the waste', 'Find the plastic that escapes', 'Add it all up'];
 const TEXT = [
-  "SPOT works out plastic pollution from the bottom up, for every municipality in the world. This town stands in for one of the 50,702. Click through the five steps to see how each part is worked out, or look around the town and click a place.",
+  "SPOT works out plastic pollution from the bottom up, for every municipality in the world. This town stands in for one of the 50,702. Click through the five steps to see how each part is worked out, or look around and click a place. Zoom right out to see the island the town belongs to.",
   "We gathered what towns and cities have measured: how much waste people produce, how much is collected, what it is made of and where it ends up. Records from four global and two national databases were checked for errors and put on one footing.",
   "Most places have never measured their waste. Machine learning models, trained on the places that have, predict the same figures for every municipality from social and economic indicators. Each prediction comes with a range, and that uncertainty is carried through every later step.",
   "For each municipality, a material flow model traces the waste, and the plastic in it, through 81 processes: collected or not, sorted, recycled, composted, incinerated or put in landfill. It runs 5,000 times with different plausible values, so every flow has a range.",
   "Five sub-models estimate the plastic that gets out of the waste system. Each source is split into plastic burned in the open, which goes up as smoke, and debris, which stays on land or washes into rivers and the sea.",
-  "Every municipality's flows and emissions, with their ranges, are added up. Nigeria's 756 municipalities make its national inventory, 51 countries make Sub-Saharan Africa, and every region together makes the world."];
+  "The town is one of 31 municipalities on this invented island. Each one's emissions are worked out the same way, with a range, and added up into a national inventory. One municipality's range is wide; added together, the national range is much narrower."];
 
 // camera: the part of the town (screen units of the town drawing) to fit in the stage
-const RECT = W => [[0, 0, W.w, W.h], [300, 215, 800, 540], [180, 150, 920, 560], [0, 20, W.w, W.h], [360, 110, 1300, 560], [0, 0, W.w, W.h]];
+const RECT = W => { const B = W.box; return [[B[0], B[1] + 50, B[2], B[3]], [300, 215, 800, 540], [180, 150, 920, 560], [B[0], B[1] + 70, B[2], B[3]], [360, 110, 1300, 560], IS ? IS.view : B]; };
+const IBOX = () => IS ? IS.box : [-4259, -1658, 2179, 2207];       // the island drawing (a close guess until it has been drawn)
 
-let SPR, W, svg, V, cur = -1, timers = [], shown = [], life, lv, HOT, card = -1, user = false, dragged = false;
+let SPR, W, svg, cam, IS, ov, V, cur = -1, timers = [], shown = [], life, lv, HOT, card = -1, user = false, dragged = false, isOn = false, lifeOff = false, sumRaf = 0;
 const $ = s => root.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const f1 = v => Math.round(v * 10) / 10;
@@ -101,8 +104,9 @@ function PINS() {
 // ---------------------------------------------------------------- build
 function build() {
   root.innerHTML = `<div class="top"><div class="stage" aria-label="A town drawn as a diorama, with labels for the current step">
-      <div class="cam"><div class="load">Drawing the town…</div></div><div class="hot"></div><div class="pins"></div><div class="agg" aria-label="What is added up"></div>
-      <div class="zb"><button class="zi" type="button" aria-label="Zoom in">+</button><button class="zo" type="button" aria-label="Zoom out">−</button><button class="zr" type="button" aria-label="Back to this step's view" title="Back to this step's view"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4.6 7.4A6.2 6.2 0 1 1 3.8 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.2 3.4v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="cam"><div class="world"></div><div class="load">Drawing the town…</div></div><div class="hot"></div><div class="pins"></div>
+      <div class="isum" aria-live="off"></div><div class="agg" aria-label="The same sum with real data"></div>
+      <div class="zb"><button class="zi" type="button" aria-label="Zoom in">+</button><button class="zo" type="button" aria-label="Zoom out">−</button><button class="zw" type="button" aria-label="See the whole island" title="See the whole island"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M2.6 12.2c.6-3 3.300-5.200 6.400-5.400 2.300-.2 3.200 1 5 .9 1.600-.1 3.100 1.300 3.300 3 .3 2.400-2 3.900-4.600 4.300-3 .5-6.800.6-8.800-.4-1-.5-1.500-1.300-1.300-2.400Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12.600" cy="10.700" r="1.500" fill="currentColor"/></svg></button><button class="zr" type="button" aria-label="Back to this step's view" title="Back to this step's view"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M4.6 7.4A6.2 6.2 0 1 1 3.8 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M3.2 3.4v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
       <div class="card" role="dialog" aria-live="polite" hidden></div>
       <div class="hint" aria-hidden="true"><span class="ms">Drag to look around, scroll to zoom, click a place to find out more</span><span class="tc">Pinch to zoom, tap a place to find out more</span></div></div>
     <div class="panel" aria-live="polite"></div></div>
@@ -146,7 +150,7 @@ function aggHTML() {
   const bar = s => `<div class="mini">${s.map((v, i) => `<i style="width:${v}%;background:${COL[i]}"></i>`).join('')}</div>`;
   const em = (b, d) => `<div class="mini" style="height:7px;margin-top:3px"><i style="width:${b / (b + d) * 100}%;background:${BURNC}"></i><i style="width:${d / (b + d) * 100}%;background:${DEBC}"></i></div>`;
   const tiles = ['ct0', 'ct2', 'ct3', 'ct1'];
-  let h = '<div class="muns">' + AGG.muns.map((m, i) => `<div class="mun it" style="--d:${150 + i * 200}ms">${tile(tiles[i])}<h5>${esc(m.name)}${m.state !== m.name ? ` <span>${esc(m.state)}</span>` : ''}</h5><div class="nt">${ppl(m.pop)} people · ${t(m.wg)} waste a year</div>${bar(m.shares)}<div class="nt" style="grid-column:2">Plastic emitted: <b style="color:var(--ink)">${t(m.em)}</b>${em(m.burn, m.deb)}</div></div>`).join('') +
+  let h = '<button class="aggx" type="button">‹ Back to the island</button><div class="muns">' + AGG.muns.map((m, i) => `<div class="mun it" style="--d:${150 + i * 200}ms">${tile(tiles[i])}<h5>${esc(m.name)}${m.state !== m.name ? ` <span>${esc(m.state)}</span>` : ''}</h5><div class="nt">${ppl(m.pop)} people · ${t(m.wg)} waste a year</div>${bar(m.shares)}<div class="nt" style="grid-column:2">Plastic emitted: <b style="color:var(--ink)">${t(m.em)}</b>${em(m.burn, m.deb)}</div></div>`).join('') +
     `<div class="more it" style="--d:950ms">+ ${AGG.rest} more municipalities in Nigeria</div></div>`;
   const N = AGG.nga, S = AGG.ssa, Wd = AGG.world;
   h += `<div class="right"><div class="nat it" style="--d:1500ms">${tile('regional')}<h4>Nigeria</h4><div class="nt">${N.n} municipalities · ${ppl(N.pop)} people</div>${bar(N.shares)}<div class="fig2" style="grid-column:1/-1"><div><b>${t(N.wg)}</b>waste a year</div><div><b>${t(N.em)}</b>plastic emitted</div></div></div>`;
@@ -159,7 +163,7 @@ function aggHTML() {
 
 function lines() {
   const st = $('.stage'), agg = $('.agg'), old = agg.querySelector('.lines'); if (old) old.remove();
-  if (cur !== 5 || innerWidth <= 640) return;
+  if (!root.classList.contains('real') || innerWidth <= 640) return;
   const r0 = agg.getBoundingClientRect(), nat = agg.querySelector('.nat').getBoundingClientRect();
   let s = `<svg class="lines" width="${r0.width}" height="${r0.height}" aria-hidden="true">`;
   agg.querySelectorAll('.mun,.more').forEach((m, j) => { const r = m.getBoundingClientRect(), x0 = r.right - r0.left, y0 = r.top + r.height / 2 - r0.top, x1 = nat.left - r0.left, y1 = nat.top + nat.height / 2 - r0.top;
@@ -182,10 +186,12 @@ function panel(i) {
   if (i === 3) x += `<div class="mfn">Where the world's municipal waste goes, 2020</div><div class="sbar">${sh.map((v, j) => `<i style="width:${v}%;background:${COL[j]}" title="${FATE[j]} ${pct(v)}"></i>`).join('')}</div>
     <div class="sleg">${FATE.map((n, j) => `<span><i style="background:${COL[j]}"></i>${n}<b>${pct(sh[j])}</b></span>`).join('')}</div><div class="mfn">The arrows on the town use the same colours, widths by share.</div>`;
   if (i === 4) x += `<ol class="srcs">${SRC.map((v, j) => `<li>${j < 5 ? `<b class="no">${j + 1}</b>` : DEB()}<span><b>${v[2]}:</b> ${v[3][0].toLowerCase() + v[3].slice(1)}</span></li>`).join('')}</ol><div class="key"><i>${BURN()}Open burning</i><i>${DEB()}Debris</i></div>`;
-  if (i === 5) x += `<div class="key"><i><span style="width:14px;height:10px;border-radius:2px;background:${BURNC}"></span>Open burned</i><i><span style="width:14px;height:10px;border-radius:2px;background:${DEBC}"></span>Debris</i></div><div class="mfn">Numbers from SPOT's 2020 release, means. Nigeria's municipalities add up exactly to its national total.</div>`;
+  if (i === 5) { const N = AGG.nga, S = AGG.ssa, Wd = AGG.world;
+    const row = (name, v, n, b, d, j) => `<div class="r it" style="--d:${j}ms"><h5>${name} <span>${n}</span></h5><span class="v">${t(v)}</span><div class="hb"><i style="--w:${b / Wd.em * 100}%;--d:${j + 200}ms;background:${BURNC}"></i><i style="--w:${d / Wd.em * 100}%;--d:${j + 200}ms;background:${DEBC}"></i></div></div>`;
+    x += `<div class="key"><i><span style="width:14px;height:10px;border-radius:2px;background:${BURNC}"></span>Open burned</i><i><span style="width:14px;height:10px;border-radius:2px;background:${DEBC}"></span>Debris</i><i><span class="whk"></span>Range</i></div>
+      <div class="mfn">SPOT does this with real data. Plastic emitted in 2020 (means):</div><div class="lad">${row('Nigeria', N.em, N.n + ' municipalities', N.burn, N.deb, 2600)}${row('Sub-Saharan Africa', S.em, S.n + ' countries', S.burn, S.deb, 3000)}${row('World', Wd.em, 'every region', Wd.burn, Wd.deb, 3400)}</div>`; }
   if (PAPER[i]) x += `<details><summary>In the paper's words</summary><p>${PAPER[i]}</p></details>`;
   if (i === 0) x += `<button class="start" type="button">Start with step 1</button>`;
-  if (i === 5) x += `<button class="start" type="button">Back to the town</button>`;
   p.innerHTML = x; p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap');
   const b = p.querySelector('.start'); if (b) b.onclick = () => go(i === 0 ? 1 : 0);
   const c = p.querySelector('[data-count]');
@@ -202,17 +208,29 @@ function fit(r) {
 }
 // the part of the town on screen, so the moving people and vehicles outside it can rest
 function seen() { const st = $('.stage'); return [-V.tx / V.k, -V.ty / V.k, (st.clientWidth - V.tx) / V.k, (st.clientHeight - V.ty) / V.k]; }
+const K0 = () => fit(RECT(W)[0]).k, KI = () => fit(IBOX()).k;
+const apply = () => { cam.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`; cam.style.setProperty('--k', V.k); };
+// the island shows (and the town loses its cut sides) at step 5 and whenever the viewer zooms out past the town
+function island(on) { if (on && !ensureIsland()) on = false; isOn = on; root.classList.toggle('island', on); }
+// far out: the town's hotspots and its moving people would be specks, so they rest
+function far() {
+  const f = V.k < K0() * .55; root.classList.toggle('far', f);
+  if (life && cur !== 5) { if (f && !lifeOff) { lifeOff = true; life.stop(); } else if (!f && lifeOff) { lifeOff = false; life.start(); } }
+}
 function camera(now) {
-  if (!svg || cur === 5) return;
+  if (!svg) return;
   cancelAnimationFrame(tw); user = false; $('.stage').classList.remove('moved', 'zoomed');
-  const was = V && seen();
+  const was = V && seen(), wasK = V && V.k;
+  if (cur === 5) ensureIsland();
   V = fit(RECT(W)[cur]);
-  svg.classList.toggle('now', !!now); if (now) void svg.getBoundingClientRect();
-  svg.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`;
-  if (life) { const r = seen(); clearTimeout(lv);
+  island(cur === 5 && !!IS);
+  cam.style.setProperty('--ms', (wasK && Math.abs(Math.log(V.k / wasK)) > .8 ? 2000 : 1250) + 'ms');     // the long pull back to the island takes longer
+  cam.classList.toggle('now', !!now); if (now) void cam.getBoundingClientRect();
+  apply();
+  if (life && cur !== 5) { const r = seen(); clearTimeout(lv);
     life.view(was && !now ? [Math.min(was[0], r[0]), Math.min(was[1], r[1]), Math.max(was[2], r[2]), Math.max(was[3], r[3])] : r);
     if (was && !now) lv = setTimeout(() => life.view(seen()), 1300); }
-  placeHot(); zoomBtns();
+  placeHot(); zoomBtns(); far();
 }
 const scr = (p, q, z) => { const s = W.S(p, q, z || 0); return [s[0] * V.k + V.tx, s[1] * V.k + V.ty]; };
 function placePin(d, P) {
@@ -241,27 +259,29 @@ function showPins(list, t0) {
 
 // ---------------------------------------------------------------- looking around on your own
 let tw = 0, lvT = 0, lvTo, ptrs = new Map(), g0 = null, lastPass = 0;
-const kLim = () => { const k0 = fit(RECT(W)[0]).k; return [k0, k0 * 9]; };
-function clampV(k, tx, ty) {
+const kLim = () => [window.buildIsland ? KI() : K0(), K0() * 14];
+function clampV(k, tx, ty, lo) {
   const st = $('.stage'), w = st.clientWidth, h = st.clientHeight, [k0, k1] = kLim(), m = 40;
-  k = Math.max(k0, Math.min(k1, k));
-  const cl = (v, D) => Math.max(Math.min(D - m, D / 2), Math.min(Math.max(m, D / 2), v));   // the town can't be pushed off the stage
-  return {k, tx: cl(tx, w - W.w * k), ty: cl(ty, h - W.h * k)};
+  k = Math.max(lo || k0, Math.min(k1, k));
+  const B = isOn || k < K0() * .999 ? IBOX() : W.box, cl = (v, D) => Math.max(Math.min(D - m, D / 2), Math.min(Math.max(m, D / 2), v));   // the drawing can't be pushed off the stage
+  return {k, tx: cl(tx + B[0] * k, w - (B[2] - B[0]) * k) - B[0] * k, ty: cl(ty + B[1] * k, h - (B[3] - B[1]) * k) - B[1] * k};
 }
 // the view on screen now, even half way through a glide between steps
-function syncV() { const m = getComputedStyle(svg).transform; if (m && m !== 'none') { const v = m.match(/-?[\d.e]+/g).map(Number); if (v.length >= 6) V = {k: v[0], tx: v[4], ty: v[5]}; } }
+function syncV() { const m = getComputedStyle(cam).transform; if (m && m !== 'none') { const v = m.match(/-?[\d.e]+/g).map(Number); if (v.length >= 6) V = {k: v[0], tx: v[4], ty: v[5]}; } }
 function lifeView() {
   if (!life) return; clearTimeout(lvTo);
   const now = performance.now(); if (now - lvT > 120) { lvT = now; life.view(seen()); } else lvTo = setTimeout(() => { lvT = performance.now(); life.view(seen()); }, 130);
 }
-function zoomBtns() { if (!V || !W) return; const [k0, k1] = kLim(); $('.zi').disabled = V.k >= k1 * .999; $('.zo').disabled = V.k <= k0 * 1.001; $('.zr').disabled = !user; }
+function zoomBtns() { if (!V || !W) return; const [k0, k1] = kLim(); $('.zi').disabled = V.k >= k1 * .999; $('.zo').disabled = V.k <= k0 * 1.001; $('.zr').disabled = !user;
+  const zw = $('.zw'), out = isOn && V.k < KI() * 1.25; zw.hidden = !window.buildIsland; zw.classList.toggle('in', out); zw.title = out ? 'Back to the town' : 'See the whole island'; zw.setAttribute('aria-label', zw.title); }
 function userView(v) {
   const c = clampV(v.k, v.tx, v.ty), st = $('.stage');
-  user = true; V = c; st.classList.add('moved'); st.classList.toggle('zoomed', V.k > kLim()[0] * 1.02); hint(false);
-  svg.classList.add('now'); svg.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`;
-  shown.forEach(([d, P]) => placePin(d, P)); placeHot(); placeCard(); lifeView(); zoomBtns();
+  user = true; V = c; if (!isOn && V.k < K0() * .9) island(true);
+  st.classList.add('moved'); st.classList.toggle('zoomed', V.k > (isOn ? KI() : K0()) * 1.02); hint(false);
+  cam.classList.add('now'); apply();
+  shown.forEach(([d, P]) => placePin(d, P)); placeHot(); placeCard(); lifeView(); zoomBtns(); far();
 }
-function zoomAt(f, x, y) { const k = clampV(V.k * f, 0, 0).k, g = k / V.k; userView({k, tx: x - (x - V.tx) * g, ty: y - (y - V.ty) * g}); }
+function zoomAt(f, x, y, lo) { const k = clampV(V.k * f, 0, 0, lo).k, g = k / V.k; userView({k, tx: x - (x - V.tx) * g, ty: y - (y - V.ty) * g}); }
 // glide to a view: the middle of the view moves in a straight line while the scale changes evenly
 function glideTo(to, ms, done) {
   cancelAnimationFrame(tw); syncV();
@@ -275,7 +295,10 @@ function glideTo(to, ms, done) {
   tw = requestAnimationFrame(step);
 }
 function zoomBy(f) { syncV(); const st = $('.stage'), w = st.clientWidth / 2, h = st.clientHeight / 2, k = clampV(V.k * f, 0, 0).k, g = k / V.k; glideTo({k, tx: w - (w - V.tx) * g, ty: h - (h - V.ty) * g}, 320); }
-function resetView() { glideTo(fit(RECT(W)[cur]), 700, () => { user = false; $('.stage').classList.remove('moved', 'zoomed'); zoomBtns(); }); }
+const glideMs = to => Math.round(700 + 520 * Math.abs(Math.log(to.k / V.k)));
+function resetView() { syncV(); const to = fit(RECT(W)[cur]); glideTo(to, glideMs(to), () => { user = false; $('.stage').classList.remove('moved', 'zoomed'); if (cur !== 5) island(false); zoomBtns(); }); }
+function wholeIsland() { if (!ensureIsland()) return; syncV(); closeCard(); if (isOn && V.k < KI() * 1.25) { const to = cur === 5 ? fit(RECT(W)[0]) : fit(RECT(W)[cur]); glideTo(to, glideMs(to), () => { if (cur !== 5) { user = false; $('.stage').classList.remove('moved', 'zoomed'); island(false); } zoomBtns(); }); return; }
+  island(true); const to = fit(IS.view); glideTo(to, glideMs(to)); }
 function hint(on) { const h = $('.hint'); if (h) h.classList.toggle('off', !on); }
 
 // hotspots: one button per place, kept over it as the view moves
@@ -300,23 +323,100 @@ function openCard(j) {
   c.querySelectorAll('.gs button').forEach(b => b.onclick = () => { const n = +b.dataset.n; if (n === cur) { closeCard(); resetView(); } else go(n); });
   placeCard();
 }
-function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); }
+function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); if (ov) ov.querySelectorAll('.sel').forEach(b => b.classList.remove('sel')); }
+function cardAnchor() {
+  if (card >= 1000) { const m = IS.muns[card - 1000], s = IS.S(m.c[0], m.c[1]); return {p: [s[0] * V.k + V.tx, s[1] * V.k + V.ty], rx: 18}; }
+  const H = HOT[card]; return {p: scr(...H.at), rx: Math.max(14, Math.min(130, H.r * V.k))};
+}
 function placeCard() {
   if (card < 0) return;
   const c = $('.card'), st = $('.stage'), w = st.clientWidth, h = st.clientHeight;
   if (w < 600) { c.style.left = c.style.top = ''; return; }                 // phones: the card sits along the bottom
-  const H = HOT[card], p = scr(...H.at), rx = Math.max(14, Math.min(130, H.r * V.k)), cw = c.offsetWidth, ch = c.offsetHeight;
+  const {p, rx} = cardAnchor(), cw = c.offsetWidth, ch = c.offsetHeight;
   let x = p[0] + rx + 12; if (x + cw > w - 10) x = p[0] - rx - 12 - cw; x = Math.max(10, Math.min(w - 10 - cw, x));
   const y = Math.max(10, Math.min(h - 10 - ch, p[1] - ch / 2));
   c.style.left = x + 'px'; c.style.top = y + 'px';
 }
 
+// ---------------------------------------------------------------- the island the town belongs to
+function ensureIsland() {
+  if (IS) return true; if (!window.buildIsland || !W) return false;
+  IS = window.buildIsland(W);
+  cam.insertAdjacentHTML('afterbegin', IS.svg);
+  const s = cam.querySelector('.isl'); s.style.left = IS.box[0] + 'px'; s.style.top = IS.box[1] + 'px';
+  overlay(); sumHTML();
+  return true;
+}
+// municipal boundaries, a column of emissions on each seat (open burned below, debris above, a whisker for the range) and its name;
+// the columns and names keep their size on screen at any zoom
+function overlay() {
+  const B = IS.box, M = IS.muns, mx = Math.max(...M.map(m => m.hi)), H = 92, tc = IS.town.c, f = v => Math.round(v * 10) / 10;
+  M.slice().sort((a, b) => Math.hypot(a.c[0] - tc[0], a.c[1] - tc[1]) - Math.hypot(b.c[0] - tc[0], b.c[1] - tc[1])).forEach((m, j) => { m.d = 250 + j * 95; });   // from the town outwards
+  const townD = 'M' + W.net.OUT.map(v => { const q = W.S(v[0], v[1]); return f(q[0]) + ' ' + f(q[1]); }).join('L') + 'Z';
+  let cells = '', cols = '';
+  for (const m of M) if (!m.here) cells += `<path class="cell" data-m="${m.id}" d="${IS.cell(m)}" style="--d:${m.d}ms"/>`;
+  for (const m of M.slice().sort((a, b) => a.c[1] - b.c[1])) {
+    const [x, y] = IS.S(m.c[0], m.c[1]), hb = f(m.burn / mx * H), hd = f(m.deb / mx * H), lo = f(m.lo / mx * H), hi = f(m.hi / mx * H);
+    cols += `<g transform="translate(${f(x)} ${f(y)})"><g class="col ${m.kind}${m.here ? ' here' : ''}" data-m="${m.id}" style="--d:${m.d}ms"><g class="bar"><ellipse rx="9" ry="3.2" fill="rgba(22,39,58,.28)"/><rect x="-5.5" y="${-hb}" width="11" height="${hb}" fill="${BURNC}"/><rect x="-5.5" y="${f(-hb - hd)}" width="11" height="${hd}" fill="${DEBC}"/><rect class="ol" x="-5.5" y="${f(-hb - hd)}" width="11" height="${f(hb + hd)}"/><path class="wh" d="M0 ${-lo}V${-hi}M-3.5 ${-lo}h7M-3.5 ${-hi}h7"/></g><text class="nm" y="14" text-anchor="middle">${esc(m.name)}</text></g></g>`;
+  }
+  cam.insertAdjacentHTML('beforeend', `<svg class="ov" xmlns="http://www.w3.org/2000/svg" viewBox="${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}" width="${B[2] - B[0]}" height="${B[3] - B[1]}" style="left:${B[0]}px;top:${B[1]}px" aria-hidden="true">
+    <defs><clipPath id="ovLand"><path d="${IS.landD}"/></clipPath><clipPath id="ovOut"><path clip-rule="evenodd" d="M${B[0]} ${B[1]}H${B[2]}V${B[3]}H${B[0]}Z${townD}"/></clipPath></defs>
+    <g clip-path="url(#ovLand)"><g clip-path="url(#ovOut)">${cells}</g><path class="cell here" data-m="${IS.town.id}" d="${townD}" style="--d:${IS.town.d}ms"/></g>${cols}</svg>`);
+  ov = cam.querySelector('.ov');
+  ov.addEventListener('click', e => { const c = e.target.closest('[data-m]'); if (c && !dragged) openMun(+c.dataset.m); });
+}
+function openMun(id) {
+  const m = IS.muns[id], c = $('.card'), N = IS.nat;
+  closeCard(); card = 1000 + id; hint(false);
+  ov.querySelectorAll(`[data-m="${id}"]`).forEach(b => b.classList.add('sel'));
+  const fb = [[m.fate.rec, COL[0], 'Recycled'], [m.fate.ctl, COL[3], 'Controlled disposal'], [m.fate.dump, COL[4], 'Uncontrolled disposal'], [m.fate.unc, COL[6], 'Uncollected']];
+  const kind = m.here ? 'the town in the steps' : m.kind === 'city' ? 'the capital' : m.kind === 'town' ? 'a town' : 'a rural municipality';
+  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(m.name)} <span>${kind}</span></h4>
+    <div class="nt">${Math.round(m.pop / 1000)},000 people · ${t(m.plastic)} of plastic waste a year</div>
+    <div class="mini">${fb.map(v => `<i style="width:${v[0] / m.plastic * 100}%;background:${v[1]}"></i>`).join('')}</div>
+    <div class="fl">${fb.filter(v => v[0] / m.plastic > .004).map(v => `<span><i style="background:${v[1]}"></i>${v[2]} ${pct(v[0] / m.plastic * 100)}</span>`).join('')}</div>
+    <div class="em"><b>${t(m.em)}</b> of plastic emitted a year<span>range ${t(m.lo)} to ${t(m.hi)}</span></div>
+    <div class="mini" style="height:7px"><i style="width:${m.burn / m.em * 100}%;background:${BURNC}"></i><i style="width:${m.deb / m.em * 100}%;background:${DEBC}"></i></div>
+    <div class="nt">${m.pc.toFixed(1)} kg per person · ${pct(m.em / N.em * 100)} of the island's total</div>
+    <div class="nt inv">Invented numbers, worked out the way SPOT does it.</div>
+    <div class="gs">${m.here ? '<button type="button" data-n="1">Step 1: Data ›</button><button type="button" data-z="1">Zoom in here ›</button>' : '<button type="button" data-z="1">Zoom in here ›</button>'}</div>`;
+  c.hidden = false; c.querySelector('.x').onclick = closeCard;
+  c.querySelectorAll('.gs button').forEach(b => b.onclick = () => {
+    if (b.dataset.n) { go(+b.dataset.n); return; }
+    const s = IS.S(m.c[0], m.c[1]), st = $('.stage'), k = K0() * (m.here ? 1 : 1.5);
+    const to = m.here ? fit(RECT(W)[0]) : {k, tx: st.clientWidth / 2 - s[0] * k, ty: st.clientHeight / 2 - s[1] * k};
+    closeCard(); syncV(); glideTo(to, glideMs(to)); });
+  placeCard();
+}
+// the running total at step 5: municipalities are added one by one, from the town outwards
+function sumHTML() {
+  const N = IS.nat;
+  $('.isum').innerHTML = `<div class="kk">Invented island, illustrative numbers</div><div class="cnt"><b class="n">0</b> of ${N.n} municipalities added</div>
+    <div class="tot"><b class="v">0 t</b><span>of plastic emitted a year</span></div>
+    <div class="hb2"><i class="b1" style="background:${BURNC}"></i><i class="b2" style="background:${DEBC}"></i><u style="left:${N.lo / N.hi * 96}%;width:${(N.hi - N.lo) / N.hi * 96}%"></u></div>
+    <div class="nt rg">Range ${t(N.lo)} to ${t(N.hi)} · ${N.pc.toFixed(1)} kg per person</div>
+    <button class="real" type="button">See it with real data ›</button>`;
+  $('.isum .real').onclick = () => { root.classList.add('real'); closeCard(); requestAnimationFrame(lines); };
+}
+function sum5() {
+  cancelAnimationFrame(sumRaf); if (!IS) return;
+  const el = $('.isum'), M = IS.muns, N = IS.nat, t0 = performance.now(), n1 = el.querySelector('.n'), v1 = el.querySelector('.v'), b1 = el.querySelector('.b1'), b2 = el.querySelector('.b2');
+  el.classList.remove('done');
+  const tick = now => {
+    if (cur !== 5) return; let n = 0, em = 0, bu = 0;
+    for (const m of M) { const u = reduced ? 1 : Math.max(0, Math.min(1, (now - t0 - m.d) / 420)); if (u > 0) n++; em += m.em * u; bu += m.burn * u; }
+    n1.textContent = n; v1.textContent = t(em); b1.style.width = bu / N.hi * 96 + '%'; b2.style.width = (em - bu) / N.hi * 96 + '%';
+    if (em < N.em - .5) sumRaf = requestAnimationFrame(tick); else el.classList.add('done');
+  };
+  sumRaf = requestAnimationFrame(tick);
+}
+
 function explore() {
   const st = $('.stage');
-  $('.zi').onclick = () => zoomBy(1.6); $('.zo').onclick = () => zoomBy(1 / 1.6); $('.zr').onclick = resetView;
+  $('.zi').onclick = () => zoomBy(1.6); $('.zo').onclick = () => zoomBy(1 / 1.6); $('.zr').onclick = resetView; $('.zw').onclick = wholeIsland;
   const gest = () => { const p = [...ptrs.values()], n = p.length; return {cx: p.reduce((a, v) => a + v[0], 0) / n, cy: p.reduce((a, v) => a + v[1], 0) / n, d: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0, V: Object.assign({}, V)}; };
   st.addEventListener('pointerdown', e => {
-    if (cur === 5 || !svg || e.button > 0 || e.target.closest('.zb,.card')) return;
+    if (!svg || e.button > 0 || e.target.closest('.zb,.card,.isum,.agg')) return;
     if (!ptrs.size) { dragged = false; cancelAnimationFrame(tw); syncV(); }
     ptrs.set(e.pointerId, [e.clientX, e.clientY]); g0 = gest();
   });
@@ -330,14 +430,14 @@ function explore() {
   });
   const up = e => { if (!ptrs.delete(e.pointerId)) return; if (ptrs.size) g0 = gest(); else st.classList.remove('drag'); };
   st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
-  st.addEventListener('click', e => { if (!dragged && card >= 0 && !e.target.closest('.card,.zb,.hs')) closeCard(); });
+  st.addEventListener('click', e => { if (!dragged && card >= 0 && !e.target.closest('.card,.zb,.hs,[data-m]')) closeCard(); });
   st.addEventListener('wheel', e => {
-    if (cur === 5 || !svg) return;
-    const now = performance.now(), dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    if (!e.ctrlKey && (now - lastPass < 350 || (dy > 0 && V.k <= kLim()[0] * 1.001))) { lastPass = now; return; }   // a page scroll passing over, or zoomed right out: the page scrolls
+    if (!svg || e.target.closest('.agg,.card')) return;
+    const now = performance.now(), dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, floor = isOn ? KI() : K0();   // the wheel stops at the town unless the island is already showing
+    if (!e.ctrlKey && (now - lastPass < 350 || (dy > 0 && V.k <= floor * 1.001))) { lastPass = now; return; }   // a page scroll passing over, or zoomed right out: the page scrolls
     e.preventDefault(); cancelAnimationFrame(tw); syncV();
     const r = st.getBoundingClientRect();
-    zoomAt(Math.exp(-Math.max(-60, Math.min(60, dy)) * (e.ctrlKey ? .012 : .0035)), e.clientX - r.left, e.clientY - r.top);
+    zoomAt(Math.exp(-Math.max(-60, Math.min(60, dy)) * (e.ctrlKey ? .012 : .0035)), e.clientX - r.left, e.clientY - r.top, floor);
   }, {passive: false});
 }
 
@@ -346,7 +446,7 @@ function go(i) {
   i = Math.max(0, Math.min(5, i)); if (i === cur || !W) return;
   const first = cur < 0;
   timers.forEach(clearTimeout); timers = []; closeCard(); if (!first) hint(false);
-  root.classList.remove('go3', 'go4', 'go5');
+  root.classList.remove('go3', 'go4', 'go5', 'real'); cancelAnimationFrame(sumRaf);
   shown.forEach(([d]) => d.classList.remove('on'));
   cur = i; root.dataset.s = i;
   root.querySelectorAll('.dots li').forEach((li, j) => { li.className = j + 1 < i ? 'done' : j + 1 === i ? 'cur' : ''; li.querySelector('button').toggleAttribute('aria-current', j + 1 === i); });
@@ -354,11 +454,11 @@ function go(i) {
   $('.next').textContent = i === 0 ? 'Start ›' : i === 5 ? 'Start again' : 'Next ›';
   panel(i);
   camera(first);
-  if (life) { if (i === 5) timers.push(setTimeout(() => life.stop(), 900)); else life.start(); }
-  const wait = first || reduced ? 0 : i === 5 ? 500 : 1150;
+  if (life) { if (i === 5) timers.push(setTimeout(() => { life.stop(); lifeOff = true; }, 900)); else if (!root.classList.contains('far')) { life.start(); lifeOff = false; } }
+  const wait = first || reduced ? 0 : i === 5 ? 1700 : 1150;
   timers.push(setTimeout(() => {
     if (i >= 3) root.classList.add('go' + i);
-    if (i === 5) { lines(); return; }
+    if (i === 5) { sum5(); return; }
     showPins(PINS()[i], i === 3 ? 1000 : 0);
   }, wait));
 }
@@ -376,11 +476,13 @@ new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => {
 build();
 fetch(BASE + 'sprites.json').then(r => r.json()).then(sp => {
   SPR = sp; W = window.buildWorld(sp, {live: !!window.startLife});
-  $('.cam').innerHTML = W.svg; svg = $('.cam svg');
-  svg.setAttribute('width', W.w); svg.setAttribute('height', W.h); svg.setAttribute('aria-hidden', 'true');
-  fx(); $('.agg').innerHTML = aggHTML(); hot(); explore();
+  cam = $('.world'); cam.innerHTML = W.svg; svg = cam.querySelector('svg'); $('.load').remove();
+  svg.classList.add('tw'); svg.setAttribute('width', W.box[2] - W.box[0]); svg.setAttribute('height', W.box[3] - W.box[1]); svg.style.left = W.box[0] + 'px'; svg.style.top = W.box[1] + 'px'; svg.setAttribute('aria-hidden', 'true');
+  fx(); $('.agg').innerHTML = aggHTML(); $('.aggx').onclick = () => root.classList.remove('real'); hot(); explore();
   if (window.startLife) life = window.startLife(svg, W, {still: reduced});
   const s = /^#step-([0-5])$/.exec(location.hash); go(s ? +s[1] : 0);
   root.dataset.ready = 1;
-}).catch(() => { $('.load').textContent = 'The drawing could not be loaded.'; });
+  // the island is drawn once the town is up, in a quiet moment (or at once if step 5 or a zoom out asks for it first)
+  (window.requestIdleCallback || (fn => setTimeout(fn, 400)))(() => { ensureIsland(); zoomBtns(); }, {timeout: 2500});
+}).catch(e => { const l = $('.load'); if (l) l.textContent = 'The drawing could not be loaded.'; else throw e; });
 })();
