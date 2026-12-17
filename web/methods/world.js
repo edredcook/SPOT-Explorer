@@ -111,7 +111,32 @@ window.buildWorld = function (SP, opt) {
       const pg = pts(top.concat(bot.slice().reverse().map(v => [v[0], v[1] + DEPTH])));
       if (r.wet) { out.under.push(`<polygon points="${pg}" fill="#8cc4e8" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
         let s2 = '', acc = 0; for (let k = 1; k < bot.length; k++) { acc += Math.hypot(bot[k][0] - bot[k - 1][0], bot[k][1] - bot[k - 1][1]); if (acc > 15) { acc = 0; s2 += `M${f(bot[k][0] - 2)} ${f(bot[k][1] + 5 + (k % 3) * 6)}l6 ${f(DEPTH * .3)}`; } }
-        out.under.push(`<path d="${s2}" stroke="#fff" stroke-width=".8" stroke-linecap="round" opacity=".8"/>`); }
+        out.under.push(`<path d="${s2}" stroke="#fff" stroke-width=".8" stroke-linecap="round" opacity=".8"/>`);
+        // round 7: what is under the water, from its own random stream so that nothing else moves
+        { const keep = rnd; rnd = mkRnd(911);
+          const Lg = [0]; for (let k = 1; k < top.length; k++) Lg.push(Lg[k - 1] + Math.hypot(top[k][0] - top[k - 1][0], top[k][1] - top[k - 1][1]));
+          const TL = Lg[Lg.length - 1], at2 = (u, d) => { const tt = Math.max(0, Math.min(1, u)) * TL; let k = 1; while (k < Lg.length - 1 && Lg[k] < tt) k++; const ww = (tt - Lg[k - 1]) / ((Lg[k] - Lg[k - 1]) || 1); return [lerp(top[k - 1][0], top[k][0], ww), lerp(top[k - 1][1], top[k][1], ww) + d]; };
+          const bed = u => DEPTH - 4.5 - 1.6 * Math.sin(u * 23) - 1.1 * Math.sin(u * 57 + 1);
+          const band = (d0, d1) => { const a = [], b = []; for (let u = 0; u <= 1.0001; u += .02) { a.push(at2(u, typeof d0 === 'function' ? d0(u) : d0)); b.push(at2(u, d1)); } return pts(a.concat(b.reverse())); };
+          const LC = ['#ffffff', '#de4e2b', '#f6a542', '#edc721', '#f4f1ea', '#95d7df'];
+          let w = `<clipPath id="twWet"><polygon points="${pg}"/></clipPath><g clip-path="url(#twWet)"><polygon points="${band(DEPTH * .4, DEPTH + 2)}" fill="#6aaedc" opacity=".45"/><polygon points="${band(DEPTH * .7, DEPTH + 2)}" fill="#4f93c6" opacity=".4"/>`;
+          for (let i = 0; i < 170; i++) { const u = rnd(), [x, y] = at2(u, 2 + Math.pow(rnd(), .7) * (bed(u) - 3)); w += `<rect x="${f(x)}" y="${f(y)}" width=".5" height=".5" fill="${pick(LC)}" opacity=".85"/>`; }
+          for (let i = 0; i < 13; i++) { const u = .04 + i * .074 + R(-.02, .02), [x, y] = at2(u, bed(u) + .5); for (const k of [-1.1, 0, 1.2]) w += `<path d="M${f(x + k)} ${f(y)}q${f(-1 + k * .3)} -2 0 -3.6t${f(.4 * k)} ${f(-3 - Math.abs(k))}" fill="none" stroke="#3f8f5f" stroke-width=".7" stroke-linecap="round"/>`; }
+          w += `<polygon points="${band(bed, DEPTH + 2)}" fill="#e3cf9d" stroke="${INK}" stroke-width=".45" stroke-linejoin="round"/>`;
+          for (let i = 0; i < 18; i++) { const u = .03 + i * .054 + R(-.015, .015), [x, y] = at2(u, bed(u) - .2), k = i % 5;
+            w += k === 0 ? `<rect x="${f(x)}" y="${f(y - 1.2)}" width="3" height="1.2" rx=".5" fill="#bfe3ea" stroke="${INK}" stroke-width=".25"/><rect x="${f(x + 3)}" y="${f(y - .9)}" width=".7" height=".6" fill="#de4e2b"/>`
+              : k === 1 ? `<path d="M${f(x)} ${f(y)}q.6 -2.4 2 -2.2q1.6 .2 2 2.2Z" fill="#f4f1ea" stroke="${INK}" stroke-width=".25"/>`
+              : k === 2 ? `<ellipse cx="${f(x + 1.5)}" cy="${f(y - .7)}" rx="1.8" ry=".8" fill="none" stroke="${INK}" stroke-width=".9"/>`
+              : k === 3 ? `<rect x="${f(x)}" y="${f(y - 1.7)}" width="1.3" height="1.7" fill="#c7c9cb" stroke="${INK}" stroke-width=".25"/>`
+              : `<rect x="${f(x)}" y="${f(y - 1)}" width="2.2" height="1" fill="${pick(LC)}" stroke="${INK}" stroke-width=".25" transform="rotate(${f(R(-20, 20))} ${f(x)} ${f(y)})"/>`; }
+          for (let i = 0; i < 18; i++) { const u = R(.03, .97), [x, y] = at2(u, R(4, bed(u) - 5)); w += `<g class="sink" style="animation-delay:-${f(R(0, 9))}s"><path d="M${f(x + .6)} ${f(y - .8)}v-2.6" stroke="#fff" stroke-width=".3" stroke-dasharray=".6 .6" opacity=".8"/><rect x="${f(x)}" y="${f(y)}" width="${f(R(1, 1.8))}" height="${f(R(.6, 1))}" fill="${pick(LC)}" stroke="${INK}" stroke-width=".2" transform="rotate(${f(R(-30, 30))} ${f(x)} ${f(y)})"/></g>`; }
+          const FC = ['#f6a542', '#f4f1ea', '#8fb7d6', '#f6a542', '#e9c46a', '#8fb7d6', '#f4f1ea', '#f6a542', '#8fb7d6'];
+          for (let i = 0; i < 9; i++) { const u = .07 + i * .105 + R(-.02, .02), [x, y] = at2(u, R(7, bed(u) - 6)), d = i % 3 ? 1 : -1, c = FC[i];
+            if (i === 3 || i === 7) w += `<path d="M${f(x + 5.4 * d)} ${f(y - 1)}q1.3 -2.4 2.6 0l-.4 2.2l-.5 -1.5l-.4 1.8l-.5 -1.6l-.4 1.3Z" fill="#fff" stroke="${INK}" stroke-width=".25" opacity=".85"/>`;
+            w += `<g class="fish" style="animation-delay:-${f(i * 1.3)}s"><path d="M${f(x)} ${f(y)}l${f(-1.7 * d)} -1.1v2.2Z" fill="${c}" stroke="${INK}" stroke-width=".3" stroke-linejoin="round"/><path d="M${f(x)} ${f(y)}q${f(2 * d)} -1.6 ${f(4.2 * d)} 0q${f(-2.2 * d)} 1.6 ${f(-4.2 * d)} 0Z" fill="${c}" stroke="${INK}" stroke-width=".3" stroke-linejoin="round"/><circle cx="${f(x + 3.2 * d)}" cy="${f(y - .2)}" r=".28" fill="${INK}"/></g>`; }
+          out.under.push(w + `</g><polygon points="${pg}" fill="none" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
+          { const m = OUT[r.es[Math.floor(r.es.length * .42)].i]; spots.seabed = [m[0], m[1], -DEPTH * .55]; }
+          rnd = keep; } }
       else { out.under.push(`<polygon points="${pg}" fill="#b4a39c"/>`); out.under.push(`<polygon points="${pg}" fill="url(#pt4)" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`); }
     } }
   { // the section through the landfill on the cut face: waste in layers with cover soil between, on a black liner
@@ -227,7 +252,8 @@ window.buildWorld = function (SP, opt) {
     {a: [-170, 466.5], b: [0, 466.5], w: 23}, {a: [-170, 339], b: [0, 339], w: 18}, {a: [-170, 165], b: [0, 165], w: 18},
     {a: [138, -130], b: [138, 0], w: 16}, {a: [138, 760], b: [138, 880], w: 16}, {a: [309, -130], b: [309, 0], w: 18}, {a: [309, 760], b: [309, 826], w: 18},
     {a: [-80, 597], b: [0, 597], w: 14},
-    {a: [962, 336], b: [1012, 296], w: 14}, {a: [1012, 296], b: [1050, 246], w: 14}, {a: [1050, 246], b: [1074, 180], w: 14}, {a: [1074, 180], b: [1086, 100], w: 14}, {a: [1086, 100], b: [1088, 20], w: 14}, {a: [1088, 20], b: [1070, -60], w: 14}, {a: [1070, -60], b: [1040, -130], w: 14}
+    {a: [-70, 165], b: [-70, 466.5], w: 12}, {a: [-48, 466.5], b: [-48, 548], w: 12, j: 1}, {a: [-48, 548], b: [-42, 568], w: 12, j: 1}, {a: [-42, 568], b: [-32, 584], w: 12, j: 1}, {a: [-32, 584], b: [-22, 597], w: 12}, {a: [138, 812], b: [592, 812], w: 12}, {a: [138, -62], b: [520, -62], w: 11}, {a: [58, -36], b: [138, -36], w: 10}, {a: [1074, 180], b: [1098, 198], w: 7},   // round 7 streets
+    {a: [962, 336], b: [1012, 296], w: 14, j: 1}, {a: [1012, 296], b: [1050, 246], w: 14, j: 1}, {a: [1050, 246], b: [1074, 180], w: 14, j: 1}, {a: [1074, 180], b: [1086, 100], w: 14, j: 1}, {a: [1086, 100], b: [1088, 20], w: 14, j: 1}, {a: [1088, 20], b: [1070, -60], w: 14, j: 1}, {a: [1070, -60], b: [1040, -130], w: 14}
   ];
   const TRACKS = [
     {a: [309, 165], b: [FB2.W[0] - 4, 165], w: 9, farm: 1},   // farm track to the upper footbridge
@@ -254,8 +280,9 @@ window.buildWorld = function (SP, opt) {
   const onRoad2 = (p, q, m) => onRoad(p, q, m) || ROADS2.some(r => segD(r, p, q) < r.w / 2 + (m || 0));
   const TR = TRACKS.filter(r => !r.hidden), RIB = PATHS.map(L => { const [l, r] = banks(L); return P3(l).concat(P3(r).reverse()); });
   out.ground.push(`<g stroke="#c2b59b" stroke-width="1.2" stroke-linejoin="round">${TR.map(r => poly(quad(r), 'fill="#c2b59b"')).join('')}${RIB.map(a => `<polygon points="${pts(a)}" fill="#c2b59b"/>`).join('')}</g><g>${TR.map(r => poly(quad(r), 'fill="#ecdfb8"')).join('')}${RIB.map(a => `<polygon points="${pts(a)}" fill="#ecdfb8"/>`).join('')}</g>`);
-  out.ground.push(`<g stroke="#939598" stroke-width="1.5" stroke-linejoin="round">${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#939598"')).join('')}</g>`);
-  out.ground.push(`<g>${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#d1d3d4"')).join('')}${ROADS2.slice(8, -1).map(r => { const [x, y] = S(r.b[0], r.b[1]); return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r.w / 2 * .78)}" fill="#d1d3d4"/>`; }).join('')}</g>`);
+  const RJ = (r, g, col) => { const [x, y] = S(r.b[0], r.b[1]); return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(r.w / 2 + g)}" ry="${f(r.w / 2 * K + g)}" fill="${col}"/>`; };
+  out.ground.push(`<g stroke="#939598" stroke-width="1.5" stroke-linejoin="round">${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#939598"')).join('')}</g>${ROADS2.filter(r => r.j).map(r => RJ(r, .75, '#939598')).join('')}`);
+  out.ground.push(`<g>${ROADS.concat(ROADS2).map(r => poly(quad(r), 'fill="#d1d3d4"')).join('')}${ROADS2.filter(r => r.j).map(r => RJ(r, 0, '#d1d3d4')).join('')}</g>`);
   { const T = dense([[812, 582, 8], [806, 592, 8], [801, 602, 7.2], [793, 609, 5.8], [782, 613, 4.4], [771, 614, 3.2], [761, 613, 2.3]], 6), [l, r] = banks(T);
     out.ground.push(`<polygon points="${pts(P3(l).concat(P3(r).reverse()))}" fill="#d1d3d4"/><path d="M${pts(P3(l))}M${pts(P3(r))}" fill="none" stroke="#939598" stroke-width="1.2" stroke-linejoin="round"/>`);
     for (let i = 0; i < T.length - 1; i++) TRACKS.push({a: T[i], b: T[i + 1], w: T[i][2] * 2 + 1, hidden: true}); }
@@ -944,6 +971,262 @@ window.buildWorld = function (SP, opt) {
     const a = S(p + 9, q + 3, 2.5), b = S(p + 9, q + 3, 20); s += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" stroke="${INK}" stroke-width=".7"/><polygon points="${f(b[0])},${f(b[1])} ${f(b[0] + 10)},${f(a[1] - 5)} ${f(b[0])},${f(a[1] - 3)}" fill="#fff" ${ST}/>`;
     item(S(p + 21, q + 7)[1], `<g>${s}</g>`); }
 
+  // >>> round7
+  // ---------- round 7: the new land round the old town. All of it is drawn after the old town and from its own random
+  // stream (extra), so nothing in the layout Ed approved moves.
+  extra(() => {
+    const okAt = (p, q, m) => inTown(p, q, m == null ? 5 : m) && !sea(p, q, 5) && !onRoad2(p, q, 2) && !inRiver(p, q, 3) && !onHill(p, q, 2);
+    const hit = (p0, q0, p1, q1, m) => OCC.some(o => p0 < o[2] + m && p1 > o[0] - m && q0 < o[3] + m && q1 > o[1] - m);
+    const free2 = (p0, q0, p1, q1, m) => { m = m || 0; for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) if (!okAt(lerp(p0, p1, i / 3), lerp(q0, q1, j / 3))) return false; return !hit(p0, q0, p1, q1, m); };
+    const tree2 = (p, q, s, id) => { if (!okAt(p, q, 4) || hit(p, q, p, q, 2)) return false; item(S(p, q)[1], sprite(id || pick(TREES), p, q, s || R(.75, 1.05))); return true; };
+    const rect = (p0, q0, p1, q1, z) => [[p0, q0, z || 0], [p1, q0, z || 0], [p1, q1, z || 0], [p0, q1, z || 0]];
+    const pad = (p0, q0, p1, q1, fill, stroke) => out.ground.push(poly(rect(p0, q0, p1, q1), `fill="${fill}" stroke="${stroke || '#b4a39c'}" stroke-width=".8"`));
+    const fence = (p0, q0, p1, q1) => out.ground.push(line([[p0 - 2, q1 + 2], [p0 - 2, q0 - 2], [p1 + 2, q0 - 2], [p1 + 2, q1 + 2], [p0 - 2, q1 + 2]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
+    const site = (p0, q0, p1, q1, fill) => { pad(p0, q0, p1, q1, fill || '#dcdad3'); fence(p0, q0, p1, q1); };
+    const g1 = (key, s) => item(key, `<g>${s}</g>`);
+    // parked vehicles: the live town's moving lorries are drawn large, so its parked ones are enlarged about (p, q) to match
+    const VK = LIVE ? 1.5 : 1;
+    const big = (p, q, fn) => { const n = out.items.length; fn(); if (!LIVE) return; const [x, y] = S(p, q); for (let i = n; i < out.items.length; i++) out.items[i].svg = `<g transform="translate(${f(x)} ${f(y)}) scale(${VK}) translate(${f(-x)} ${f(-y)})">${out.items[i].svg}</g>`; };
+    const at = (p, q, z) => { const v = S(p, q, z || 0); return f(v[0]) + ' ' + f(v[1]); };
+    // a plain building: walls, a flat or pitched roof (ridge along p or q), openings on the two walls we see
+    function bld(p0, q0, w, d, h, wall, roof, o) {
+      o = o || {}; const p1 = p0 + w, q1 = q0 + d, side = shade(wall, .86); let s = '';
+      if (o.ridge === 'p') { const qm = (q0 + q1) / 2, r = o.rise || d * .26;
+        s += poly([[p0, q1, 0], [p1, q1, 0], [p1, q1, h], [p0, q1, h]], `fill="${wall}" ${ST}`) + poly([[p0, q0, 0], [p0, q1, 0], [p0, q1, h], [p0, qm, h + r], [p0, q0, h]], `fill="${side}" ${ST}`) + poly([[p0 - 1, q1 + 1, h - .5], [p1 + 1, q1 + 1, h - .5], [p1 + 1, qm, h + r], [p0 - 1, qm, h + r]], `fill="${roof}" ${ST}`);
+      } else if (o.ridge === 'q') { const pm = (p0 + p1) / 2, r = o.rise || w * .26;
+        s += poly([[p0, q1, 0], [p1, q1, 0], [p1, q1, h], [pm, q1, h + r], [p0, q1, h]], `fill="${wall}" ${ST}`) + poly([[p0, q0, 0], [p0, q1, 0], [p0, q1, h], [p0, q0, h]], `fill="${side}" ${ST}`) + poly([[p0 - 1, q0 - 1, h - .5], [p0 - 1, q1 + 1, h - .5], [pm, q1 + 1, h + r], [pm, q0 - 1, h + r]], `fill="${roof}" ${ST}`);
+      } else s += box(p0, q0, p1, q1, h, wall, side, roof);
+      for (const v of o.q || []) s += win(p0 + v[0], q1, v[1], v[2], v[3], 'q', v[4]);       // on the wall facing right: [along, up, wide, high, colour]
+      for (const v of o.p || []) s += win(p0, q0 + v[0], v[1], v[2], v[3], 'p', v[4]);       // on the wall facing left
+      g1(S(p0, q1)[1], s + (o.more || '')); claim(p0, q0, p1, q1);
+    }
+    const cyl = (p, q, r, h, col, z0, top) => { const [x, y] = S(p, q, z0 || 0), ry = r * K * Math.SQRT2 * .72; return `<path d="M${f(x - r)} ${f(y)}A${f(r)} ${f(ry)} 0 0 0 ${f(x + r)} ${f(y)}V${f(y - h)}A${f(r)} ${f(ry)} 0 0 1 ${f(x - r)} ${f(y - h)}Z" fill="${col}" ${ST}/><path d="M${f(x - r)} ${f(y)}A${f(r)} ${f(ry)} 0 0 0 ${f(x + r)} ${f(y)}V${f(y - h)}A${f(r)} ${f(ry)} 0 0 1 ${f(x - r)} ${f(y - h)}Z" fill="url(#cyl)"/><ellipse cx="${f(x)}" cy="${f(y - h)}" rx="${f(r)}" ry="${f(ry)}" fill="${top || shade(col, 1.12)}" ${ST}/>`; };
+    const dome = (p, q, r, col) => { const [x, y] = S(p, q), ry = r * K * Math.SQRT2 * .72; return `<path d="M${f(x - r)} ${f(y)}A${f(r)} ${f(ry)} 0 0 0 ${f(x + r)} ${f(y)}A${f(r)} ${f(r * 1.15)} 0 0 0 ${f(x - r)} ${f(y)}Z" fill="${col}" ${ST}/><ellipse cx="${f(x)}" cy="${f(y - r * .86)}" rx="${f(r * .3)}" ry="${f(r * .14)}" fill="${INK}"/>`; };
+    const cube = (p0, q0, w, d, z0, h, c) => prism(p0, q0, p0 + w, q0 + d, z0, z0 + h, c, shade(c, .84), shade(c, 1.12));
+    const BALE = ['#6eaada', '#f4f1ea', '#c49a6c', '#8fad84', '#de4e2b', '#f6a542'];
+    const bales = (p, q, n, cols) => { let s = ''; const L = []; for (let i = 0; i < n; i++) L.push([p + (i % 3) * 6, q + Math.floor(i / 3 % 2) * 5.2, Math.floor(i / 6) * 4.2]); L.sort((a, b) => a[2] - b[2] || S(a[0], a[1])[1] - S(b[0], b[1])[1]).forEach((v, i) => { const c = (cols || BALE)[i % (cols || BALE).length]; s += cube(v[0], v[1], 5.4, 4.6, v[2], 4, c) + `<path d="M${at(v[0] + 1.8, v[1] + 4.6, v[2])}L${at(v[0] + 1.8, v[1] + 4.6, v[2] + 4)}M${at(v[0] + 3.6, v[1] + 4.6, v[2])}L${at(v[0] + 3.6, v[1] + 4.6, v[2] + 4)}" stroke="${INK}" stroke-width=".35"/>`; }); g1(S(p, q + 10)[1], s); };
+    // an open skip of one material: a long box, its load showing
+    const skipBox = (p0, q0, w, d, c, load) => g1(S(p0, q0 + d)[1], prism(p0, q0, p0 + w, q0 + d, 0, 4.4, c, shade(c, .84), shade(c, .6)) + poly(rect(p0 + .8, q0 + .8, p0 + w - .8, q0 + d - .8, 4.4), `fill="${load}" stroke="${INK}" stroke-width=".3"`));
+    const man = (id, p, q, s, mir) => put(id, p, q, s || .5, 0, null, mir);
+    // a lorry with a box or a tank or a load of bales on its back, parked: along p (nose towards +p) or along q (nose towards -q)
+    function lorry(p, q, along, L, body, cab, load) {
+      const W2 = 8, X = along === 'p' ? (u, v, z) => [p + u, q + v, z] : (u, v, z) => [p + W2 - v, q + L - u, z];
+      const face = (a, fill, st) => poly(a.map(v => X(v[0], v[1], v[2])), `fill="${fill}" ${st || ST}`);
+      const blk = (u0, u1, v0, v1, z0, z1, c) => face([[u0, v1, z0], [u1, v1, z0], [u1, v1, z1], [u0, v1, z1]], c) + face([[u0, v0, z0], [u0, v1, z0], [u0, v1, z1], [u0, v0, z1]], shade(c, .86)) + face([[u0, v0, z1], [u1, v0, z1], [u1, v1, z1], [u0, v1, z1]], shade(c, 1.12));
+      const wheel = u => { const r = 1.8, a = [], b = []; for (let k = 0; k < 12; k++) { const t = k / 12 * Math.PI * 2; a.push([u + Math.cos(t) * r, W2 + .2, r + Math.sin(t) * r]); b.push([u + Math.cos(t) * r * .4, W2 + .3, r + Math.sin(t) * r * .4]); } return face(a, INK, '') + face(b, '#a7a9ac', ''); };
+      let s = blk(L - 7, L, .3, W2 - .3, 1.3, 8.6, cab) + face([[L - 6, W2, 5.4], [L - 1.2, W2, 5.4], [L - 1.2, W2, 7.6], [L - 6, W2, 7.6]], '#95d7df', `stroke="${INK}" stroke-width=".35"`);
+      if (load === 'open') s += blk(0, L - 7.6, 0, W2, 1.3, 6.4, body) + face([[.7, .7, 6.4], [L - 8.3, .7, 6.4], [L - 8.3, W2 - .7, 6.4], [.7, W2 - .7, 6.4]], '#8a8c8f', `stroke="${INK}" stroke-width=".3"`);
+      else s += blk(0, L - 7.6, 0, W2, 1.3, 10.4, body);
+      s += wheel(L * .16) + wheel(L * .3) + wheel(L * .84);
+      AUD.push(['veh', p, q]); g1(S(...X(0, W2, 0))[1], s);
+    }
+    const sacks = (p, q, n, col) => { let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + (i % 3) * 3.6 + R(-.4, .4), q + Math.floor(i / 3) * 3.2); s += `<path d="M${f(x - 2)} ${f(y)}q-.6-3.4 2-4.2q2.6.8 2 4.2Z" fill="${col || '#f4f1ea'}" stroke="${INK}" stroke-width=".4"/>`; } g1(S(p, q + 4)[1], s); };
+    const litter = (p, q, n, r) => { let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + R(-r, r), q + R(-r, r)); s += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.7))}" height="${f(R(.6, 1.1))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada'])}" stroke="${INK}" stroke-width=".15"/>`; } out.top.push(s); };
+    const smokeS = (p, q, z, s) => { const [x, y] = S(p, q, z); let sm = '';
+      if (LIVE) { for (let i = 0; i < 4; i++) sm += `<circle class="puff" cx="${f(x)}" cy="${f(y - 2)}" r="${f(2.6 * s)}" fill="#e6e7e8" stroke="#939598" stroke-width=".45" style="animation-delay:-${f(i * 1.5)}s"/>`; return sm; }
+      for (let i = 0; i < 5; i++) sm += `<circle cx="${f(x - 2 - i * 3 * s)}" cy="${f(y - 4 - i * 6 * s)}" r="${f((2 + i * 1.1) * s)}" fill="#e6e7e8" stroke="#939598" stroke-width=".45" opacity="${f(.9 - i * .15)}"/>`; return sm; };
+
+    // ================= the west side, across the old front-left edge: low things, so nothing behind is hidden =================
+    // --- transfer station: dust carts tip here, a long trailer hauls it on to the landfill
+    site(-134, 188, -84, 318);
+    bld(-130, 194, 40, 34, 12, '#d9dde0', '#8fa3b5', {ridge: 'q', q: [[4, 0, 13, 9, '#3f4a52'], [22, 0, 13, 9, '#3f4a52']], p: [[6, 6, 8, 3], [20, 6, 8, 3]]});
+    put('pileB', -112, 233, .5); put('bagbits', -98, 236, .4);
+    big(-128, 270, () => { lorry(-128, 264, 'p', LIVE ? 25 : 34, '#4a78b0', '#f4f1ea', 'open'); put('pileA', LIVE ? -119 : -114, 269, .34, 6); });
+    [[-126, 288, '#5d9844'], [-126, 300, '#a97c50'], [-106, 293, '#4a78b0']].forEach(v => g1(S(v[0], v[1] + 9)[1], cube(v[0], v[1], 17, 9, 0, 7, v[2]) + `<path d="M${at(v[0] + 4, v[1] + 9, 0)}L${at(v[0] + 4, v[1] + 9, 7)}M${at(v[0] + 8.5, v[1] + 9, 0)}L${at(v[0] + 8.5, v[1] + 9, 7)}M${at(v[0] + 13, v[1] + 9, 0)}L${at(v[0] + 13, v[1] + 9, 7)}" stroke="${INK}" stroke-width=".35" opacity=".6"/>`));
+    bld(-100, 304, 12, 10, 6.5, '#f4efe4', '#a87540', {q: [[2, 2.4, 3.4, 2.6], [7.4, 0, 2.6, 4.6, '#783416']]});
+    if (!LIVE) dustcart(-92, 250, true); claim(-134, 188, -84, 318); spots.transfer = [-110, 246, 6];
+    // --- household recycling centre: a raised deck to tip from, a skip for each material
+    site(-58, 188, -8, 318);
+    { const SK = [['#4a78b0', '#e9e4d4'], ['#5d9844', '#9cc7a0'], ['#8a8c8f', '#c7c9cb'], ['#edc721', '#e8eef2'], ['#a97c50', '#7d9a52'], ['#b0623f', '#c49a6c']];
+      SK.forEach((c, i) => skipBox(-54, 198 + i * 18, 14, 12, c[0], c[1]));
+      g1(S(-38, 306)[1], prism(-38, 194, -24, 306, 0, 2.6, '#c9cbcc', '#a7a9ac', '#dfe0e1') + line([[-38, 194, 5.4], [-38, 306, 5.4]], `stroke="${INK}" stroke-width=".6"`) + SK.map((c, i) => line([[-38, 196 + i * 18, 2.6], [-38, 196 + i * 18, 5.4]], `stroke="${INK}" stroke-width=".5"`)).join(''));
+      out.ground.push(poly([[-24, 306], [-24, 318], [-38, 318], [-38, 306]], `fill="#c9cbcc" stroke="#a7a9ac" stroke-width=".6"`));
+      bld(-20, 296, 10, 10, 6.5, '#fde6c4', '#8fa3b5', {q: [[1.6, 2.4, 3, 2.6], [6.2, 0, 2.6, 4.6, '#5f7f99']]});
+      put('recycle', -15, 200, .4); put('bins', -14, 262, .55);
+      man('pdman', -30, 212, .46); man('plman', -31, 250, .46, true); man('pkman', -12, 232, .46);
+      claim(-58, 188, -8, 318); spots.hwrc = [-36, 250, 5]; }
+    // --- the dust cart depot
+    site(-126, 354, -80, 452, '#d1d3d4');
+    bld(-124, 358, 40, 20, 10, '#e6e1d3', '#a7a9ac', {ridge: 'p', q: [[3, 0, 9, 7.4, '#3f4a52'], [15.500, 0, 9, 7.4, '#3f4a52'], [28, 0, 9, 7.4, '#3f4a52']]});
+    if (LIVE) { big(-114, 410, () => dustcart(-114, 410)); big(-96, 420, () => dustcart(-96, 420)); } else { dustcart(-118, 412); dustcart(-104, 414); dustcart(-90, 416); }
+    g1(S(-122, 446)[1], cyl(-118, 440, 3.4, 6, '#f4f1ea') + cube(-112, 438, 3, 3, 0, 5, '#de4e2b'));
+    man('swman', -94, 436, .46); claim(-126, 354, -80, 452); spots.depot = [-102, 404, 4];
+    // --- supermarket: packaging in, a bottle bank and a deposit machine by the door
+    pad(-60, 354, -6, 452, '#d1d3d4', '#939598');
+    bld(-58, 356, 50, 30, 9.5, '#f4efe4', '#bcbec0', {q: [[3, 0, 30, 6, '#95d7df'], [36, 0, 8, 7, '#bfe3ea'], [2, 7.200, 46, 1.600, '#de4e2b']], p: [[4, 3, 22, 3.4, '#95d7df']]});
+    { let ln = ''; for (let p = -54; p < -10; p += 8) ln += `M${at(p, 398)}L${at(p, 412)}M${at(p, 432)}L${at(p, 446)}`; out.ground.push(`<path d="${ln}" stroke="#fff" stroke-width=".7"/>`); }
+    if (LIVE) { big(-47, 406, () => car(-50, 400, 'q', '#6eaada')); big(-27, 440, () => car(-30, 434, 'q', '#de4e2b')); } else { car(-52, 400, 'q', '#6eaada'); car(-36, 400, 'q', '#de4e2b'); car(-28, 434, 'q', '#f4f1ea'); car(-44, 434, 'q', '#808285'); }
+    g1(S(-16, 398)[1], dome(-14, 394, 3.4, '#5d9844') + dome(-14, 402, 3.4, '#a97c50') + dome(-14, 410, 3.4, '#f4f1ea'));
+    g1(S(-6, 390)[1], cube(-8.500, 387, 2.600, 3, 0, 6, '#4a78b0') + `<circle cx="${f(S(-8.5, 390, 4)[0] + 1)}" cy="${f(S(-8.5, 390, 4)[1])}" r=".8" fill="${INK}"/>`);
+    man('pdman', -20, 404, .46); put('cart', -22, 424, .4); put('bins', -56, 406, .5); claim(-60, 354, -6, 452); spots.shop = [-30, 392, 6];
+    // --- by the landfill: the weighbridge and its gatehouse, the gas flare and engine, the leachate pond
+        out.ground.push(poly(rect(-55, 494, -41, 536), `fill="#a7a9ac" stroke="${INK}" stroke-width=".5"`) + line([[-55, 494], [-55, 536]], `stroke="#edc721" stroke-width=".8"`) + line([[-41, 494], [-41, 536]], `stroke="#edc721" stroke-width=".8"`));
+    big(-48, 524, () => dustcart(-48, 524));
+    bld(-34, 506, 10, 10, 6.5, '#f4efe4', '#8fa3b5', {q: [[1.6, 2.4, 3.2, 2.6], [6.4, 0, 2.6, 4.6, '#783416']], p: [[2, 2.4, 6, 2.6]]});
+    g1(S(-36, 502)[1], line([[-37, 500, 0], [-37, 500, 4]], `stroke="${INK}" stroke-width=".7"`) + line([[-37, 500, 4], [-50, 500, 4.6]], `stroke="#de4e2b" stroke-width="1"`) + line([[-37, 500, 4], [-50, 500, 4.6]], `stroke="#fff" stroke-width="1" stroke-dasharray="2 2"`));
+    claim(-58, 486, -22, 546); spots.gate = [-46, 516, 4];
+    // landfill gas: wells on a header pipe, an engine in a container making electricity, a flare for the rest
+    { const s = line([[-2, 558, 1.2], [-17, 558, 1.2], [-17, 562, 1.2]], `stroke="#edc721" stroke-width="1.1" stroke-linejoin="round"`) + [[-4, 558], [-10, 558]].map(v => line([[v[0], v[1], 0], [v[0], v[1], 3]], `stroke="#edc721" stroke-width="1.2"`)).join('');
+      g1(S(-17, 578)[1], s + cube(-24, 562, 14, 8, 0, 6.5, '#5d9844') + line([[-22, 566, 6.5], [-22, 566, 10]], `stroke="#808285" stroke-width="1.2"`) + cyl(-5, 574, 1.5, 17, '#a7a9ac') + `<path class="flick" d="M${at(-5, 574, 17)}q-2.600-3.600 0-7.400q.6 2.200 1.700 1.700q1.900 2.900-1.700 5.700Z" fill="#f6a542" stroke="#de4e2b" stroke-width=".5"/>`);
+      claim(-26, 554, 0, 582); spots.gas = [-12, 568, 8]; }
+    // leachate: what drains from the landfill is collected in a lined pond and treated
+    { fence(-118, 488, -84, 526); out.ground.push(poly(rect(-118, 488, -84, 526), `fill="#cdb98f" stroke="#8a7a5c" stroke-width=".7"`) + poly(rect(-114, 492, -88, 522), `fill="#5f5142" stroke="${INK}" stroke-width=".5"`) + poly(rect(-112, 494, -90, 520), `fill="#7a6a4f"`));
+      g1(S(-114, 540)[1], cyl(-106, 536, 5, 7, '#4a78b0') + cyl(-94, 538, 3.2, 5, '#8fa3b5')); claim(-120, 486, -82, 546); spots.leachate = [-101, 508, 2]; }
+    // --- the park, the morning after a festival: stalls packed up, bins overflowing, litter on the grass
+    { const P0 = [[-92, 34], [-60, 6], [-10, 8], [-8, 148], [-128, 148], [-112, 86]];
+      out.ground.push(poly(P0, `fill="#b4d98f" stroke="#9cc27e" stroke-width=".8" stroke-linejoin="round"`));
+      out.ground.push(`<path d="M${at(-10, 120)}Q${at(-60, 118)} ${at(-70, 80)}T${at(-56, 16)}" fill="none" stroke="#e6dcc0" stroke-width="3.4" stroke-linecap="round"/>`);
+      { const [x, y] = S(-88, 112); out.ground.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="15" ry="5.6" fill="#8cd3ea" stroke="#fff" stroke-width="1.2"/>`); claim(-104, 100, -72, 124); }
+      stall(-52, 52, 1); stall(-36, 52, 4); stall(-50, 84, 2);
+      g1(S(-30, 96)[1], cyl(-24, 92, 7, 1.6, '#e6e1d3') + [[-29, 90], [-19, 90], [-24, 96.500], [-24, 87]].map(v => line([[v[0], v[1], 1.6], [v[0], v[1], 9]], `stroke="${INK}" stroke-width=".6"`)).join('') + `<path d="M${at(-33, 92, 9)}L${at(-24, 92, 15)}L${at(-15, 92, 9)}Q${at(-24, 99, 9)} ${at(-33, 92, 9)}Z" fill="#de4e2b" ${ST}/>`); claim(-32, 84, -16, 100);
+      put('bins', -62, 70, .6); put('bagbits', -58, 74, .42); put('bins', -20, 116, .55); put('litterbits', -44, 70, .5); put('litterbits', -30, 110, .45); put('litterbits', -66, 96, .42); put('bagbits', -40, 100, .36);
+      litter(-44, 74, 26, 16); litter(-28, 104, 14, 10);
+      if (!LIVE) man('swman', -46, 106, .46); put('sweeper', -70, 60, .46);
+      for (let i = 0; i < 26; i++) tree2(R(-124, -12), R(14, 144), R(.75, 1));
+      spots.park = [-44, 78, 4]; }
+
+    // ================= the front, beyond the old front-right edge =================
+    // --- a finished part of the landfill: capped with soil and grass, gas vents through the cap, solar panels on top
+    mound(80, 799, 42, 22, 7.5, '#b9d58f', 9, 0);
+    { const H = HILLS[HILLS.length - 1]; let s = '';
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const p = 58 + i * 11, q = 792 + j * 9, z = H.zAt(p + 4, q + 3); s += poly([[p, q, z + 3.2], [p + 8, q, z + 3.2], [p + 8, q + 5.4, z + 1], [p, q + 5.4, z + 1]], `fill="#3f6f97" stroke="${INK}" stroke-width=".4"`) + line([[p + 4, q, z + 3.2], [p + 4, q + 5.4, z + 1]], `stroke="#8fc0e6" stroke-width=".3"`) + line([[p, q + 5.4, z], [p, q + 5.4, z + 1]], `stroke="${INK}" stroke-width=".4"`) + line([[p + 8, q + 5.4, z], [p + 8, q + 5.4, z + 1]], `stroke="${INK}" stroke-width=".4"`); }
+      for (const v of [[48, 800], [108, 796], [84, 812]]) { const z = H.zAt(v[0], v[1]); s += line([[v[0], v[1], z], [v[0], v[1], z + 4.4]], `stroke="#808285" stroke-width="1"`) + `<path d="M${at(v[0] - 1.2, v[1], z + 4.4)}h2.4" stroke="${INK}" stroke-width=".9"/>`; }
+      g1(S(80, 822)[1], s); claim(36, 776, 124, 824); spots.capped = [80, 800, 8]; }
+    // --- houses along a new street, a junk shop on the corner buying what waste pickers bring
+    for (const [a, b] of [[150, 300], [322, 400]]) { let p = a + 2; while (p < b - 14) { const w = R(14, 19); if (free2(p, 789, p + w, 802, 1)) { house(p, 789, w, 13, 'S'); if (rnd() < .45) put('bagbits', p + w * .5, 804.5, .26); } p += w + R(3, 6); } }
+    { let p = 196; while (p < 300 - 14) { const w = R(14, 19); if (free2(p, 821, p + w, 834, 1)) { house(p, 821, w, 13, 'N'); if (rnd() < .45) put('bagbits', p + w * .5, 819.6, .26); } p += w + R(3, 6); } }
+    pad(150, 822, 190, 852, '#d6cbb0');
+    bld(152, 824, 15, 11, 7, '#e0d6bd', '#a97c50', {q: [[2, 0, 5, 5, '#5a3f28'], [9, 2.600, 4, 2.400]]});
+    sacks(170, 826, 6, '#f4f1ea'); sacks(170, 836, 5, '#cfe3ef');
+    g1(S(152, 850)[1], cube(153, 840, 6, 5, 0, 3, '#c49a6c') + cube(153, 840, 6, 5, 3, 2.2, '#b08a5c') + cube(161, 842, 4, 4, 0, 2.6, '#8a8c8f'));
+    g1(S(182, 848)[1], cube(180, 842, 5, 5, 0, 1, '#a7a9ac') + line([[185, 842, 0], [185, 842, 7]], `stroke="${INK}" stroke-width=".6"`) + `<circle cx="${f(S(185, 842, 7.6)[0])}" cy="${f(S(185, 842, 7.6)[1])}" r="1.7" fill="#fff" stroke="${INK}" stroke-width=".45"/>`);
+    put('cart', 176, 856, LIVE ? .85 : .5); man('pkman', 166, 848, .46); if (!LIVE) man('pdman', 186, 838, .46, true); claim(150, 822, 190, 858); spots.junk = [170, 838, 4];
+    // --- a pitch of beaten earth
+    out.fields.push(poly(rect(410, 772, 470, 800), `fill="#d9c79c" stroke="#fff" stroke-width=".8"`) + line([[440, 772], [440, 800]], `stroke="#fff" stroke-width=".7"`)); claim(410, 772, 470, 800);
+    g1(S(410, 790)[1], line([[410, 782, 0], [410, 782, 4], [410, 790, 4], [410, 790, 0]], `stroke="#fff" stroke-width=".8"`)); g1(S(470, 790)[1], line([[470, 782, 0], [470, 782, 4], [470, 790, 4], [470, 790, 0]], `stroke="#fff" stroke-width=".8"`));
+    // --- a plastics reprocessor: bales in, washed, shredded and melted into pellets; what cannot be used is thrown out the back
+    site(326, 824, 452, 862);
+    bld(330, 828, 46, 22, 11, '#dfe8e6', '#8fa3b5', {ridge: 'p', q: [[4, 0, 11, 8, '#3f4a52'], [20, 4.400, 6, 3], [30, 4.400, 6, 3], [38, 0, 4, 6, '#5f7f99']], p: [[4, 4.400, 6, 3], [13, 4.400, 6, 3]]});
+    bld(382, 828, 22, 14, 8, '#e6e1d3', '#a7a9ac', {q: [[3, 0, 8, 6, '#3f4a52'], [14, 3, 5, 2.600]], more: cyl(399, 833, 1.2, 15, '#808285') + smokeS(399, 833, 15, .7)});
+    g1(S(410, 846)[1], cyl(414, 832, 4.4, 7, '#6eaada') + cyl(424, 834, 4.4, 7, '#6eaada') + line([[414, 832, 7.6], [424, 834, 7.6]], `stroke="#808285" stroke-width=".9"`));
+    bales(336, 852, 9); bales(360, 853, 6, ['#f4f1ea', '#cfe3ef', '#e9e4d4']);
+    { let s = ''; for (let i = 0; i < 5; i++) s += prism(384 + (i % 3) * 6.5, 848 + Math.floor(i / 3) * 6, 389 + (i % 3) * 6.5, 853 + Math.floor(i / 3) * 6, 0, 5, '#f4f1ea', '#d9d4c8', '#4a78b0'); g1(S(384, 860)[1], s); }
+    big(404, 854, () => lorry(404, 850, 'p', LIVE ? 20 : 26, '#f4f1ea', '#de4e2b'));
+    put('pileA', 442, 832, .5); put('bagbits', 446, 840, .4); fire(440, 846, .42); man('pkman', 372, 856, .46);
+    claim(326, 824, 452, 862); spots.reproc = [372, 842, 8];
+    // --- more of the settlement, then a fishing village on the shore
+    claim(618, 826, 638, 846); claim(600, 856, 618, 869); claim(636, 808, 644, 816); claim(608, 796, 616, 804);
+    for (let i = 0; i < 120; i++) { const p = R(476, 640), q = R(768, 872), w = R(10, 15), d = R(8, 11), h = R(5.5, 7.5);
+      if (!free2(p, q, p + w, q + d, 1.5) || sea(p + w, q + d, 44)) continue;
+      let s = box(p, q, p + w, q + d, h, pick(['#d6cbb0', '#e0d6bd', '#cbbfa3', '#d9c7a6', '#cfe3ef', '#f3d9a4']), '#b4a39c', pick(HROOF)), ln = ''; for (let k = 1; k < 4; k++) ln += `M${at(p + w * k / 4, q, h)}L${at(p + w * k / 4, q + d, h)}`;
+      g1(ys([[p + w, q + d]]), s + `<path d="${ln}" stroke="${INK}" stroke-width=".3" opacity=".55"/>` + win(p + w * .55, q + d, 0, w * .2, h * .6, 'q', '#5a3f28')); claim(p, q, p + w, q + d); }
+    { const boat = (p, q, c) => { const h = 3.4; g1(S(p, q + 8)[1], poly([[p, q + 7, 0], [p + 21, q + 7, 0], [p + 28, q + 3.5, h], [p + 22, q + 7, h], [p, q + 7, h]], `fill="${c}" ${ST}`) + poly([[p, q, h], [p + 22, q, h], [p + 28, q + 3.5, h], [p + 22, q + 7, h], [p, q + 7, h]], `fill="#f1e2b8" stroke="${INK}" stroke-width=".45"`) + poly([[p, q, 0], [p, q + 7, 0], [p, q + 7, h], [p, q, h]], `fill="${shade(c, .8)}" ${ST}`) + line([[p + 7, q, h], [p + 7, q + 7, h]], `stroke="#8a6440" stroke-width="1"`) + line([[p + 15, q, h], [p + 15, q + 7, h]], `stroke="#8a6440" stroke-width="1"`)); };
+      boat(694, 814, '#de4e2b'); boat(680, 838, '#6eaada'); boat(710, 792, '#f6a542'); boat(660, 864, '#8fad84');
+      // nets on drying poles, fish on racks
+      g1(S(622, 842)[1], [[622, 830], [622, 842], [634, 830], [634, 842]].map(v => line([[v[0], v[1], 0], [v[0], v[1], 6]], `stroke="#8a6440" stroke-width=".7"`)).join('') + poly([[622, 830, 6], [634, 830, 6], [634, 842, 5], [622, 842, 5]], `fill="#6fae9a" fill-opacity=".45" stroke="#3f7f6c" stroke-width=".4" stroke-dasharray=".8 .8"`));
+      g1(S(604, 866)[1], cube(604, 860, 10, 5, 2.6, .5, '#c49a6c') + [[604, 860], [614, 860], [604, 865], [614, 865]].map(v => line([[v[0], v[1], 0], [v[0], v[1], 2.6]], `stroke="#8a6440" stroke-width=".6"`)).join('') + [0, 1, 2, 3].map(i => `<ellipse cx="${f(S(606 + i * 2.2, 862.5, 3.3)[0])}" cy="${f(S(606 + i * 2.2, 862.5, 3.3)[1])}" rx="1.3" ry=".5" fill="#b9c3c9" stroke="${INK}" stroke-width=".25"/>`).join(''));
+      palm(640, 812, .9); palm(612, 800, .85); palm(654, 880, .9);
+      man('plman', 640, 846, .46); man('pdman', 690, 830, .46, true);
+      // the tide line: what the sea brings back
+      for (let i = 4; i < COASTX.length - 1; i++) { const a = COASTX[i], b = COASTX[i + 1]; for (let t = 0; t < 1; t += .34) { const p = lerp(a[0], b[0], t) - 9 + R(-2, 2), q = lerp(a[1], b[1], t) - 6 + R(-2, 2); if (p < 760 && inTown(p, q, 3)) litter(p, q, 4, 3); } }
+      put('litterbits', 700, 842, .4); put('bagbits', 676, 874, .38); put('deb2', 716, 818, .34);
+      spots.fishing = [662, 836, 4]; }
+    // mangroves at the end of the beach: their roots hold whatever floats in
+    { const mg = (p, q, s) => { const [x, y] = S(p, q); let d = ''; for (const k of [-3, -1.500, 0, 1.500, 3]) d += `M${f(x + k * s)} ${f(y)}Q${f(x + k * .5 * s)} ${f(y - 3 * s)} ${f(x)} ${f(y - 4.6 * s)}`; g1(y, `<path d="${d}" fill="none" stroke="#6b4a2e" stroke-width="${f(.6 * s)}"/><ellipse cx="${f(x)}" cy="${f(y - 7 * s)}" rx="${f(4.6 * s)}" ry="${f(3.4 * s)}" fill="#4f9a63" stroke="#1d6f56" stroke-width=".5"/><ellipse cx="${f(x - 2 * s)}" cy="${f(y - 8.600 * s)}" rx="${f(2.6 * s)}" ry="${f(2 * s)}" fill="#63b077" stroke="#1d6f56" stroke-width=".4"/>`); };
+      [[676, 884, 1.5], [666, 890, 1.3], [686, 886, 1.2], [672, 898, 1.6], [660, 902, 1.3], [680, 900, 1.2], [666, 911, 1.4], [654, 908, 1.2], [674, 912, 1.1], [690, 878, 1.1]].sort((a, b) => S(a[0], a[1])[1] - S(b[0], b[1])[1]).forEach(v => { if (inTown(v[0], v[1], 3) && !sea(v[0], v[1], -2)) mg(v[0], v[1], v[2]); });
+      litter(680, 890, 10, 5); put('bagbits', 670, 898, .3); spots.mangrove = [676, 892, 4]; }
+
+    // ================= the back, behind the business district and the hills =================
+    // --- a factory making plastic packaging: where the plastic starts (before it is waste, so outside what SPOT counts)
+    site(-4, -68, 58, -12, '#dcdad3');
+    g1(S(40, -70)[1], cyl(14, -76, 5, 18, '#f4f1ea') + cyl(26, -78, 5, 18, '#f4f1ea') + line([[14, -76, 18.6], [26, -78, 18.6]], `stroke="#808285" stroke-width=".9"`) + cyl(40, -78, 2.6, 36, '#c75b3f') + cyl(40, -78, 2.7, 3, '#f4f1ea', 26) + smokeS(40, -78, 36, 1));
+    for (let i = 0; i < 3; i++) bld(i * 18, -64, 18, 32, 12, '#e6e1d3', i % 2 ? '#8fa3b5' : '#a7a9ac', {ridge: 'q', q: i === 1 ? [[4, 0, 10, 8, '#3f4a52']] : [[3, 4, 5, 3], [10, 4, 5, 3]], p: i ? [] : [[4, 4, 6, 3], [13, 4, 6, 3], [22, 4, 6, 3]]});
+    big(2, -24, () => lorry(2, -28, 'p', LIVE ? 20 : 28, '#6eaada', '#f4f1ea'));
+    { let s = ''; [[36, -30, '#de4e2b'], [43, -30, '#8fad84'], [50, -30, '#f6a542'], [36, -24, '#6eaada'], [43, -24, '#e2d792']].forEach(v => { s += cube(v[0], v[1], 5.5, 4.5, 0, .7, '#c49a6c') + cube(v[0] + .4, v[1] + .4, 4.7, 3.7, .7, 3.6, v[2]); }); g1(S(36, -18)[1], s); }
+    claim(-4, -84, 58, -12); spots.factory = [27, -46, 14];
+    // --- houses behind the centre, their rubbish out for collection day
+    for (const [q0, face] of [[-87, 'S'], [-51, 'N']]) { let p = 150; while (p < 300 - 14) { const w = R(14, 19); if (free2(p, q0, p + w, q0 + 13, 1)) { house(p, q0, w, 13, face); if (rnd() < .5) put('bagbits', p + w * .5, face === 'S' ? q0 + 15.5 : q0 - 2.5, .26); } p += w + R(3, 6); } }
+    for (let i = 0; i < 12; i++) tree2(R(150, 300), R(-34, -8), R(.7, .9));
+    g1(S(318, -48)[1], dome(322, -50, 3.2, '#5d9844') + dome(322, -43, 3.2, '#4a78b0')); claim(318, -54, 326, -39);
+    // --- a village with no collection: every household burns, buries or tips its own
+    { const HT = [[346, -92, 5, 6], [372, -86, 4.600, 5.600], [398, -96, 5, 6], [362, -40, 5, 6], [392, -32, 4.600, 5.600], [430, -44, 5, 6], [456, -92, 4.600, 5.600], [486, -34, 5, 6], [470, -100, 4.400, 5.400], [420, -98, 4.400, 5.400]];
+      HT.forEach(v => { if (free2(v[0] - v[2], v[1] - v[2], v[0] + v[2], v[1] + v[2], 1)) hut(v[0], v[1], v[2], v[3]); });
+      fire(356, -78, .42); put('pileA', 350, -80, .34); fire(444, -30, .4); put('pileA', 438, -32, .32); fire(480, -86, .4);
+      { const [x, y] = S(412, -24); out.ground.push(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="7" ry="2.8" fill="#6b5a44" stroke="${INK}" stroke-width=".5"/><ellipse cx="${f(x)}" cy="${f(y + .5)}" rx="5.4" ry="1.9" fill="#4a3d2e"/>`); put('litterbits', 412, -24, .3); put('bagbits', 418, -20, .26); claim(402, -30, 422, -18); }
+      put('pileB', 500, -52, .4); put('litterbits', 506, -46, .36); put('bagbits', 496, -44, .3);
+      banana(340, -34, 1); banana(408, -84, .9); banana(446, -70, 1); banana(376, -26, .9); goat(424, -74, '#f4f1ea'); goat(380, -62, '#a97c50'); goat(504, -44, '#58595b');
+      g1(S(388, -66)[1], cyl(390, -68, 2.4, 2.4, '#bcbec0') + line([[390, -68, 2.4], [390, -68, 6]], `stroke="${INK}" stroke-width=".6"`) + line([[388.500, -68, 5.400], [392.500, -68, 5.400]], `stroke="${INK}" stroke-width=".6"`));
+      for (let i = 0; i < 16; i++) tree2(R(330, 516), R(-112, -12), R(.7, .95));
+      spots.hamlet = [420, -62, 6]; }
+    // --- wooded hills along the back, wind turbines on the ridge
+    mound(592, -62, 56, 28, 26, '#a3c784', 11, 22); mound(694, -68, 68, 32, 36, '#9cc27e', 12, 30); mound(802, -70, 60, 30, 28, '#a3c784', 13, 22); mound(886, -58, 42, 24, 18, '#aacb88', 14, 12);
+    [[592, -62, 26], [694, -68, 36], [802, -70, 28]].forEach(([p, q, z], i) => { const [x, y] = S(p, q, z), H2 = 40, hub = [x, y - H2], a0 = [.5, 2.1, 3.9][i]; let b = ''; for (let k = 0; k < 3; k++) { const t = a0 + k * 2.094, ex = hub[0] + Math.cos(t) * 17, ey = hub[1] + Math.sin(t) * 17; b += `<path d="M${f(hub[0])} ${f(hub[1])}L${f(hub[0] + Math.cos(t + .16) * 6)} ${f(hub[1] + Math.sin(t + .16) * 6)}L${f(ex)} ${f(ey)}Z" fill="#fff" stroke="${INK}" stroke-width=".4" stroke-linejoin="round"/>`; }
+      out.top.unshift(`<g class="turb"><path d="M${f(x - 1.1)} ${f(y)}L${f(hub[0] - .6)} ${f(hub[1])}h1.2L${f(x + 1.1)} ${f(y)}Z" fill="#f4f1ea" stroke="${INK}" stroke-width=".4"/><g class="rotor" style="transform-origin:${f(hub[0])}px ${f(hub[1])}px">${b}</g><circle cx="${f(hub[0])}" cy="${f(hub[1])}" r="1.5" fill="#d1d3d4" stroke="${INK}" stroke-width=".4"/></g>`); });
+    for (let i = 0; i < 70; i++) tree2(R(530, 1050), R(-118, -6), R(.75, 1.05));
+    // a bear in the woods (for Bear Bones Science)
+    { const [x, y] = S(648, -22); g1(y, `<path d="M${f(x - 3.600)} ${f(y)}v-2.400M${f(x - 1.4)} ${f(y)}v-2.400M${f(x + 1.6)} ${f(y)}v-2.400M${f(x + 3.4)} ${f(y)}v-2.400" stroke="#4a3423" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="${f(x)}" cy="${f(y - 4.200)}" rx="5" ry="2.900" fill="#7a5638" stroke="${INK}" stroke-width=".45"/><circle cx="${f(x + 5)}" cy="${f(y - 5.800)}" r="2.100" fill="#7a5638" stroke="${INK}" stroke-width=".45"/><circle cx="${f(x + 3.9)}" cy="${f(y - 7.700)}" r=".75" fill="#7a5638" stroke="${INK}" stroke-width=".35"/><circle cx="${f(x + 6.1)}" cy="${f(y - 7.700)}" r=".75" fill="#7a5638" stroke="${INK}" stroke-width=".35"/><circle cx="${f(x + 6.7)}" cy="${f(y - 5.400)}" r=".5" fill="${INK}"/>`); claim(640, -28, 658, -16); spots.bear = [648, -22, 4]; }
+    // --- fly-tipping in a lay-by on the coast road
+    pad(1052, 44, 1076, 70, '#cdbf9f', '#a89a78');
+    put('pileB', 1064, 58, .5); put('bagbits', 1058, 64, .42); put('bagbits', 1070, 50, .36); put('litterbits', 1066, 66, .4);
+    g1(S(1056, 56)[1], cube(1055, 50, 3, 3, 0, 6, '#f4f1ea') + `<ellipse cx="${f(S(1062, 68)[0])}" cy="${f(S(1062, 68)[1] - .8)}" rx="2.4" ry="1" fill="none" stroke="${INK}" stroke-width="1.1"/><ellipse cx="${f(S(1066, 70)[0])}" cy="${f(S(1066, 70)[1] - .8)}" rx="2.4" ry="1" fill="none" stroke="${INK}" stroke-width="1.1"/>`);
+    claim(1052, 44, 1076, 70); spots.flytip = [1064, 58, 4];
+    // waste tipped on the river bank upstream
+    put('pileA', 986, -52, .4); put('litterbits', 992, -46, .36); put('bagbits', 982, -44, .3);
+
+    // ================= the cove beyond the hotels =================
+    // --- a lighthouse on the point, a cottage below it
+    { const p = 1100, q = 208; g1(S(p, q)[1] + 1, cyl(p, q, 5.2, 2, '#bcbec0') + cyl(p, q, 3.8, 8, '#f4f1ea', 2) + cyl(p, q, 3.5, 6, '#de4e2b', 10) + cyl(p, q, 3.2, 8, '#f4f1ea', 16) + cyl(p, q, 4.2, 1, '#58595b', 24) + cyl(p, q, 2.4, 4.4, '#fbe9a0', 25, '#de4e2b') + `<path d="M${at(p - 2.4, q, 29.400)}L${at(p, q, 33)}L${at(p + 2.4, q, 29.400)}Z" fill="#de4e2b" ${ST}/>`); claim(p - 6, q - 6, p + 6, q + 6);
+      bld(1082, 214, 12, 10, 6.5, '#f4efe4', '#c75b3f', {ridge: 'p', q: [[2, 2.400, 3, 2.400], [7.4, 0, 2.6, 4.6, '#5f7f99']]});
+      spots.lighthouse = [1100, 208, 14]; }
+    // --- a beach clean: volunteers bagging what has washed up along the tide line
+    { for (let t = .05; t < 1; t += .09) { const p = lerp(1128, 1036, t) - 8, q = lerp(242, 340, t) - 5; litter(p + R(-2, 2), q + R(-2, 2), 5, 3.4); }
+      put('litterbits', 1096, 262, .4); put('deb3', 1068, 290, .34); put('bagbits', 1112, 246, .34);
+      sacks(1086, 258, 5, '#f4f1ea'); sacks(1056, 294, 3, '#f4f1ea');
+      if (!LIVE) { man('pkman', 1104, 244, .46); man('pdman', 1074, 280, .46, true); man('plman', 1044, 316, .46); }
+      for (const v of [[1112, 224], [1096, 236], [1060, 278]]) palm(v[0], v[1], R(.85, 1));
+      for (let i = 0; i < 14; i++) tree2(R(1018, 1118), R(96, 232), R(.75, 1));
+      spots.cleanup = [1080, 276, 2]; }
+
+    // ================= on the river =================
+    // --- a floating boom slung across the river: it holds back some of what floats down, until someone empties it
+    { const A = [662, 623], B = [655, 657], C = [667, 643]; let s = `<path d="M${at(A[0], A[1], .4)}Q${at(C[0], C[1], .4)} ${at(B[0], B[1], .4)}" fill="none" stroke="#b5442a" stroke-width=".7"/>`, l2 = '';
+      for (let i = 0; i <= 12; i++) { const u = i / 12, a1 = lerp(A[0], C[0], u), b1 = lerp(A[1], C[1], u), a2 = lerp(C[0], B[0], u), b2 = lerp(C[1], B[1], u), [x, y] = S(lerp(a1, a2, u), lerp(b1, b2, u), .5); s += `<circle cx="${f(x)}" cy="${f(y)}" r=".95" fill="#f6a542" stroke="${INK}" stroke-width=".3"/>`; }
+      for (let i = 0; i < 34; i++) { const u = R(.08, .92), a1 = lerp(A[0], C[0], u), b1 = lerp(A[1], C[1], u), a2 = lerp(C[0], B[0], u), b2 = lerp(C[1], B[1], u), k = R(1, 9) * (1 - Math.abs(u - .5) * 1.2), [x, y] = S(lerp(a1, a2, u) - k * .93, lerp(b1, b2, u) - k * .36, .3); l2 += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.7))}" height="${f(R(.5, 1))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada'])}" stroke="${INK}" stroke-width=".15"/>`; }
+      s += [A, B].map(v => line([[v[0], v[1], 0], [v[0], v[1], 3]], `stroke="#6b4a2e" stroke-width="1"`)).join('');
+      g1(S(B[0], B[1])[1], l2 + s); spots.boom = [660, 640, 1]; }
+
+    // ================= out at sea =================
+    // --- a ship loading bales of plastic waste for export (not counted in SPOT, which stops at the border)
+    { const p0 = 1088, q0 = 500, L = 78, Wd = 15, H2 = 6, q1 = q0 + Wd, qm = q0 + Wd / 2, pb = p0 + L * .84;
+      let s = poly([[p0, q1, 0], [pb, q1, 0], [p0 + L, qm, 0], [p0 + L, qm, H2 + 1.6], [pb, q1, H2], [p0, q1, H2]], `fill="#3d4f66" ${ST}`) + poly([[p0, q1, 0], [pb, q1, 0], [p0 + L, qm, 0], [p0 + L, qm, 1.4], [pb, q1, 1.4], [p0, q1, 1.4]], `fill="#b5442a"`) + poly([[p0, q0, 0], [p0, q1, 0], [p0, q1, H2], [p0, q0, H2]], `fill="#33435a" ${ST}`);
+      s += poly([[p0, q0, H2], [pb, q0, H2], [p0 + L, qm, H2 + 1.6], [pb, q1, H2], [p0, q1, H2]], `fill="#b9c3c9" ${ST}`);
+      s += prism(p0 + 2, q0 + 2, p0 + 14, q1 - 2, H2, H2 + 11, '#f4f1ea', '#d9d4c8', '#e6e1d3') + win(p0 + 3, q1 - 2, H2 + 7.4, 10, 2.2, 'q') + win(p0 + 3, q1 - 2, H2 + 3, 10, 2, 'q') + win(p0 + 2, q0 + 3.5, H2 + 7.4, 8, 2.2, 'p') + cyl(p0 + 6, qm, 2, 6, '#de4e2b', H2 + 11, '#231f20');
+      const C2 = ['#de6133', '#4a78b0', '#5d9844', '#c49a6c', '#8a8c8f'];
+      for (let i = 0; i < 5; i++) s += cube(p0 + 17 + i * 9, q0 + 2, 8.2, Wd - 4, H2, i === 4 ? 4.6 : 5, C2[i]) + (i < 3 ? cube(p0 + 17 + i * 9, q0 + 2, 8.2, Wd - 4, H2 + 5, 5, C2[(i + 2) % 5]) : '');
+      BALE.forEach((c, i) => { s += cube(p0 + 44.5 + (i % 3) * 5.4, q0 + 3 + Math.floor(i / 3) * 4.8, 5, 4.4, H2 + 5, 4, c); });
+      g1(S(p0, q1)[1], `<g class="bob">${s}</g>`);
+      out.top.push(`<path d="M${at(p0 - 3, q1 + 3)}q2-1.400 4 0t4 0M${at(p0 + 20, q1 + 5)}q2-1.400 4 0t4 0M${at(p0 + 50, q1 + 4)}q2-1.400 4 0t4 0M${at(p0 - 10, qm)}q2-1.400 4 0t4 0" fill="none" stroke="#fff" stroke-width=".7"/>`);
+      spots.ship = [p0 + 38, qm, 8]; }
+    // --- a fishing boat hauling its net; fishing gear lost at sea is plastic too (sea-based sources are not counted in SPOT)
+    { const p = 868, q = 884; let s = poly([[p - 3, q, 0], [p - 3, q + 8, 0], [p - 3, q + 8, 3], [p - 3, q, 3]], `fill="#3d6796" ${ST}`) + poly([[p - 3, q + 8, 0], [p + 18, q + 8, 0], [p + 25, q + 4, 3], [p + 20, q + 8, 3], [p - 3, q + 8, 3]], `fill="#4a78b0" ${ST}`) + poly([[p - 3, q, 3], [p + 20, q, 3], [p + 25, q + 4, 3], [p + 20, q + 8, 3], [p - 3, q + 8, 3]], `fill="#f1e2b8" stroke="${INK}" stroke-width=".45"`) + prism(p + 10, q + 1.5, p + 17, q + 6.5, 3, 8.5, '#f4f1ea', '#d9d4c8', '#de4e2b') + line([[p + 3, q + 4, 3], [p + 3, q + 4, 14], [p - 6, q + 4, 6]], `stroke="${INK}" stroke-width=".6"`);
+      g1(S(p + 23, q + 8)[1], `<g class="bob" style="animation-delay:-1.7s">${s}</g>`);
+      let n = `<path d="M${at(p - 6, q + 4, 6)}Q${at(p - 20, q + 6)} ${at(p - 38, q + 16)}" fill="none" stroke="#3f7f6c" stroke-width=".6" stroke-dasharray="1.2 1"/><path d="M${at(p - 16, q + 2)}Q${at(p - 30, q + 2)} ${at(p - 42, q + 12)}Q${at(p - 30, q + 20)} ${at(p - 14, q + 12)}Z" fill="#6fae9a" fill-opacity=".35" stroke="#3f7f6c" stroke-width=".45" stroke-dasharray="1 .8"/>`;
+      for (let i = 0; i < 6; i++) { const [x, y] = S(p - 16 - i * 5, q + 2 + (i > 3 ? (i - 3) * 4 : 0)); n += `<circle cx="${f(x)}" cy="${f(y)}" r=".9" fill="#f6a542" stroke="${INK}" stroke-width=".3"/>`; }
+      // a lost net drifting, a turtle caught beside it
+      const [gx, gy] = S(990, 870), [tx, ty] = S(1004, 878);
+      n += `<path d="M${f(gx - 9)} ${f(gy)}q4-4.600 9-1.600t9-1q1 3.600-4 5t-9-.6t-5-1.800Z" fill="#6fae9a" fill-opacity=".4" stroke="#3f7f6c" stroke-width=".45" stroke-dasharray="1 .8"/><circle cx="${f(gx - 5)}" cy="${f(gy - 2)}" r=".8" fill="#f6a542" stroke="${INK}" stroke-width=".3"/><circle cx="${f(gx + 6)}" cy="${f(gy - 2.600)}" r=".8" fill="#f6a542" stroke="${INK}" stroke-width=".3"/>`;
+      n += `<g><path d="M${f(tx - 3.4)} ${f(ty - 1)}l-2.600-1.400M${f(tx - 3)} ${f(ty + 1)}l-2.400 1.600M${f(tx + 2.4)} ${f(ty - 1.2)}l1.800-1.800M${f(tx + 2.4)} ${f(ty + 1.2)}l1.600 1.800" stroke="#5f8f4e" stroke-width="1.2" stroke-linecap="round"/><ellipse cx="${f(tx)}" cy="${f(ty)}" rx="3.6" ry="2.3" fill="#7fae5f" stroke="${INK}" stroke-width=".4"/><path d="M${f(tx - 2)} ${f(ty)}h4M${f(tx)} ${f(ty - 1.6)}v3.200" stroke="#4f7f3f" stroke-width=".35"/><circle cx="${f(tx + 4.4)}" cy="${f(ty)}" r="1.1" fill="#7fae5f" stroke="${INK}" stroke-width=".35"/></g>`;
+      out.top.push(n); spots.net = [p - 8, q + 8, 4]; }
+    // --- a drift of floating debris, gathered by wind and current
+    { let s = ''; for (let i = 0; i < 46; i++) { const t = R(0, 6.283), d = Math.sqrt(rnd()), [x, y] = S(1062 + Math.cos(t) * d * 30, 668 + Math.sin(t) * d * 16); s += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.9, 2))}" height="${f(R(.6, 1.2))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada', '#f4f1ea'])}" stroke="${INK}" stroke-width=".15"/>`; }
+      out.top.push(s); put('litterbits', 1058, 664, .42); put('deb4', 1076, 674, .32); put('bagbits', 1046, 672, .3);
+      // gulls over it
+      let gl = ''; [[1050, 656, 16], [1072, 660, 22], [1064, 676, 12]].forEach(v => { const [x, y] = S(v[0], v[1], v[2]); gl += `<path class="gull" style="animation-delay:-${f(v[2] * .4)}s" d="M${f(x - 3)} ${f(y - 1)}q1.600-1.600 3 0q1.400-1.600 3 0" fill="none" stroke="${INK}" stroke-width=".7" stroke-linecap="round"/>`; });
+      out.top.push(gl); spots.drift = [1062, 668, 0]; }
+    // a buoy marking the channel
+    { const [x, y] = S(1010, 760); out.top.push(`<g class="bob" style="animation-delay:-.8s"><path d="M${f(x - 2)} ${f(y)}l.8-5h2.400l.8 5Z" fill="#de4e2b" stroke="${INK}" stroke-width=".4"/><path d="M${f(x)} ${f(y - 5)}v-3" stroke="${INK}" stroke-width=".5"/></g><path d="M${f(x - 4)} ${f(y + .6)}q2-1.200 4 0t4 0" fill="none" stroke="#fff" stroke-width=".6"/>`); }
+  });
+  // <<< round7
   HILLS.sort((a, b) => a.key - b.key).forEach(H => out.hills.push(H.svg));
   out.items.sort((a, b) => a.key - b.key);
   const X0 = Math.floor(Math.min(...SOUT.map(v => v[0])) - 14), X1 = Math.ceil(Math.max(...SOUT.map(v => v[0])) + 14), Y0 = Math.floor(Math.min(...SOUT.map(v => v[1])) - 100), Y1 = Math.ceil(Math.max(...SOUT.map(v => v[1])) + DEPTH + 16);

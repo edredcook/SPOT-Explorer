@@ -79,7 +79,32 @@ const PLACES = sp => [
   {at: sp.home, r: 26, t: 'Uncollected waste', x: 'Where no one collects, people burn their waste in the yard or dump it nearby.', s: [3, 4]},
   {at: sp.dump2, r: 20, t: 'Dump by the river', x: 'Waste dumped by the water burns, and what is left washes away downstream.', s: [4]},
   {at: sp.beach, r: 34, t: 'Beach', x: 'Litter dropped on the beach and in the streets is one of the ways plastic escapes. Left on the sand, it is soon washed into the sea.', s: [4]},
-  {at: sp.mouth, r: 30, t: 'River mouth', x: 'Debris from the dumps, streets and drains is carried down the river to the sea.', s: [4]}];
+  {at: sp.mouth, r: 30, t: 'River mouth', x: 'Debris from the dumps, streets and drains is carried down the river to the sea.', s: [4]},
+  // round 7: the land round the old town. f = offered under "Look closer"; o = outside what SPOT counts
+  {at: sp.hamlet, r: 44, t: 'Village with no collection', x: 'No dust cart comes here. Each household burns its waste, buries it or tips it nearby. Worldwide, about two thirds of plastic emissions come from waste that is never collected.', s: [3, 4], f: 1},
+  {at: sp.park, r: 40, t: 'Park after a festival', x: 'Litter is waste dropped where it was used. In richer countries, where nearly all waste is collected, littering is the largest source of plastic emissions. Street sweeping picks much of it up.', s: [4], f: 1},
+  {at: sp.transfer, r: 30, t: 'Transfer station', x: 'Dust carts tip their loads here and one big lorry takes it on to the landfill, which saves every cart the long drive.', s: [3]},
+  {at: sp.hwrc, r: 30, t: 'Household recycling centre', x: 'People bring what the dust cart will not take and put each material in its own skip.', s: [3]},
+  {at: sp.depot, r: 26, t: 'Dust cart depot', x: 'Where the collection crews start and end the day. How much of a town they reach is one of the numbers that matters most.', s: [1, 3]},
+  {at: sp.shop, r: 30, t: 'Supermarket', x: 'Most plastic packaging comes home from the shops. The bottle banks and the deposit machine by the door take some of it back.', s: [1]},
+  {at: sp.factory, r: 34, t: 'Packaging factory', x: 'Where the plastic starts. SPOT picks up the story later, once a product has been used and thrown away.', s: [], o: 1},
+  {at: sp.capped, r: 30, t: 'Capped landfill', x: 'A finished part of the landfill, sealed with clay and soil and grassed over. Gas vents come up through the cap, and solar panels use the space.', s: [3]},
+  {at: sp.reproc, r: 34, t: 'Plastics reprocessor', x: 'Bales of sorted plastic are washed, shredded and melted into pellets for new products. What cannot be used, the rejects, is sometimes dumped or burned out the back.', s: [3, 4], f: 1},
+  {at: sp.fishing, r: 34, t: 'Fishing village', x: 'The tide brings plastic back up the beach, and the boats bring it up in their nets.', s: [4]},
+  {at: sp.cleanup, r: 30, t: 'Beach clean', x: 'Volunteers bag what has washed up. A clean-up helps the beach, but more arrives with every tide until the sources are dealt with.', s: [4], f: 1},
+  {at: sp.ship, r: 30, t: 'Waste for export', x: 'Bales of plastic waste on their way to be recycled in another country. Exports of plastic waste are not counted in SPOT.', s: [], o: 1, f: 1},
+  {at: sp.drift, r: 26, t: 'Floating debris', x: 'Wind and currents gather floating plastic into drifts. The rest sinks, breaks into small pieces or washes back ashore.', s: [4]},
+  {at: sp.seabed, r: 26, t: 'Under the water', x: 'Plastic does not float for ever. It sinks to the sea bed and breaks into tiny pieces, and fish and other animals eat it.', s: [4], f: 1},
+  {at: sp.gate, r: 16, t: 'Weighbridge', x: 'Every load is weighed on its way in to the landfill. Records like these are the measured data SPOT starts from.', s: [1, 3]},
+  {at: sp.gas, r: 16, t: 'Landfill gas', x: 'Buried waste gives off gas as it rots. Wells draw it off to an engine that makes electricity, and a flare burns the rest.', s: [3], f: 1},
+  {at: sp.leachate, r: 18, t: 'Leachate pond', x: 'Liquid that drains through the waste is caught by the liner under the landfill and treated here, so that it does not reach the river.', s: [3]},
+  {at: sp.junk, r: 18, t: 'Junk shop', x: 'Waste pickers sell the plastic, metal and card they have collected, by weight. In many towns most recycling starts this way.', s: [3], f: 1},
+  {at: sp.mangrove, r: 16, t: 'Mangroves', x: 'Roots at the water\'s edge trap floating plastic, where it breaks into smaller and smaller pieces.', s: [4]},
+  {at: sp.flytip, r: 16, t: 'Fly-tipping', x: 'Waste dumped in a lay-by instead of being taken to a proper site.', s: [4]},
+  {at: sp.net, r: 22, t: 'Fishing gear', x: 'Nets and lines lost at sea are plastic too, and they go on catching. Sea-based sources are not counted in SPOT.', s: [], o: 1, f: 1},
+  {at: sp.boom, r: 14, t: 'Litter boom', x: 'A floating boom holds back some of the plastic drifting downstream. It only stops what floats, and someone has to empty it.', s: [4], f: 1},
+  {at: sp.drain, r: 12, t: 'Storm drain', x: 'Litter swept off the streets ends up in the drains, and the drains empty into the river.', s: [4]},
+  {at: sp.bear, r: 12, t: 'A bear', x: 'Passing through. A nod to Bear Bones Science, whose drawings this town is built from.', s: [], f: 1}];
 // labels for each step: at = [p, q, z] on the plateau, d = leader offset in px
 function PINS() {
   const range = (a, b, m) => `<span class="rg"><i style="left:${a}%;width:${b - a}%"></i><b style="left:${m}%"></b></span>`;
@@ -191,9 +216,10 @@ function panel(i) {
     x += `<div class="key"><i><span style="width:14px;height:10px;border-radius:2px;background:${BURNC}"></span>Open burned</i><i><span style="width:14px;height:10px;border-radius:2px;background:${DEBC}"></span>Debris</i><i><span class="whk"></span>Range</i></div>
       <div class="mfn">SPOT does this with real data. Plastic emitted in 2020 (means):</div><div class="lad">${row('Nigeria', N.em, N.n + ' municipalities', N.burn, N.deb, 2600)}${row('Sub-Saharan Africa', S.em, S.n + ' countries', S.burn, S.deb, 3000)}${row('World', Wd.em, 'every region', Wd.burn, Wd.deb, 3400)}</div>`; }
   if (PAPER[i]) x += `<details><summary>In the paper's words</summary><p>${PAPER[i]}</p></details>`;
-  if (i === 0) x += `<button class="start" type="button">Start with step 1</button>`;
+  if (i === 0) x += `<button class="start" type="button">Start with step 1</button><div class="find"><div class="mfn">Or look closer</div><div class="chips">${(HOT || []).map((h, j) => h.f ? `<button type="button" data-j="${j}">${esc(h.t)}</button>` : '').join('')}</div></div>`;
   p.innerHTML = x; p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap');
   const b = p.querySelector('.start'); if (b) b.onclick = () => go(i === 0 ? 1 : 0);
+  p.querySelectorAll('.find button').forEach(b2 => b2.onclick = () => flyTo(+b2.dataset.j));
   const c = p.querySelector('[data-count]');
   if (c) { const to = +c.dataset.count, t0 = performance.now() + 300, dur = reduced ? 0 : 1100;
     const tick = now => { const u = dur ? Math.max(0, Math.min(1, (now - t0) / dur)) : 1; c.textContent = (to * (1 - (1 - u) ** 3)).toFixed(1) + '%'; if (u < 1) requestAnimationFrame(tick); };
@@ -318,10 +344,18 @@ function openCard(j) {
   const h = HOT[j], c = $('.card');
   card = j; hint(false);
   $('.hot').querySelectorAll('.hs').forEach((b, k) => b.classList.toggle('sel', k === j));
-  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(h.t)}</h4><p>${esc(h.x)}</p><div class="gs">${h.s.map(n => `<button type="button" data-n="${n}">${n === cur ? 'This step' : 'Step ' + n}: ${SHORT[n]} ›</button>`).join('')}</div>`;
+  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(h.t)}</h4><p>${esc(h.x)}</p>${h.o ? '<div class="nt outs">Outside what SPOT counts</div>' : ''}<div class="gs">${V.k < flyK(h) * .7 ? '<button type="button" data-z="1">Zoom in here ›</button>' : ''}${h.s.map(n => `<button type="button" data-n="${n}">${n === cur ? 'This step' : 'Step ' + n}: ${SHORT[n]} ›</button>`).join('')}</div>`;
   c.hidden = false; c.querySelector('.x').onclick = closeCard;
-  c.querySelectorAll('.gs button').forEach(b => b.onclick = () => { const n = +b.dataset.n; if (n === cur) { closeCard(); resetView(); } else go(n); });
+  c.querySelectorAll('.gs button').forEach(b => b.onclick = () => { if (b.dataset.z) { flyTo(j); return; } const n = +b.dataset.n; if (n === cur) { closeCard(); resetView(); } else go(n); });
   placeCard();
+}
+// fly to a place and open its card: close enough to see what is there
+const flyK = h => { const st = $('.stage'); return Math.max(K0() * 1.5, Math.min(K0() * 10, Math.min(st.clientWidth, st.clientHeight) * .2 / h.r)); };
+function flyTo(j) {
+  const h = HOT[j], st = $('.stage'), w = st.clientWidth, hh = st.clientHeight, k = flyK(h), s = W.S(...h.at);
+  closeCard(); syncV();
+  const to = clampV(k, w * (w < 600 ? .5 : .4) - s[0] * k, hh * (w < 600 ? .36 : .5) - s[1] * k);
+  glideTo(to, glideMs(to), () => openCard(j));
 }
 function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); if (ov) ov.querySelectorAll('.sel').forEach(b => b.classList.remove('sel')); }
 function cardAnchor() {

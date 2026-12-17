@@ -337,7 +337,7 @@ window.startLife = function (svg, Wd, opt) {
   const BANDS = [...svg.querySelectorAll('g[data-b]')], NB = BANDS.length;
   const topL = svg.querySelector('#lifeTop'), riverL = svg.querySelector('#lifeRiver');
   const fxL = mk('g', {class: 'life-fx'}, topL), smokeL = mk('g', {class: 'life-smoke'}, topL);
-  const bandOf = y => BANDS[Math.max(0, Math.min(NB - 1, Math.floor(y / 2)))];
+  const BY0 = Wd.box ? Wd.box[1] : 0, bandOf = y => BANDS[Math.max(0, Math.min(NB - 1, Math.floor((y - BY0) / 2)))];
   const sx = (s0, n) => { let x = Math.sin(s0 * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
   const nearI = (L, p, q) => { let b = 0, bd = 1e9; L.forEach((v, i) => { const d = Math.hypot(v[0] - p, v[1] - q); if (d < bd) { bd = d; b = i; } }); return b; };
   const RIV = N.RIV, bi = nearI(RIV, 630, 466.5), BR0 = RIV[bi][0] - RIV[bi][2] * 1.35 - 5, BR1 = RIV[bi][0] + RIV[bi][2] * 1.35 + 5;
@@ -1162,7 +1162,34 @@ window.startLife = function (svg, Wd, opt) {
     Sorter([202, 744], HP, [[4, G], [7, Y], [4, G], [7, Y], [1, Y]], {off: 1300, tc: 2800});
     Recorder([236, 746], [224, 744.5], {off: 2000}); }
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  // ---------- round 7: the land round the old town
+  // dust cart 3: the supermarket's bins, round the block, then backing in to tip at the transfer station
+  Lorry('rcv', [
+    {k: 'load', dur: 4200, from: [[-58, 404], [-58, 410]], share: .5},
+    drive([[-70, 406], [-70, 466.5], [138, 466.5], [138, 339], [-70, 339], [-70, 228]], {fout: true}),
+    backUp(revArc(-70, 228, -Q4, 0, 18)),
+    {k: 'tip', dur: 5200, to: [-110, 236, 0]},
+    drive([[-88, 246], [-70, 246], [-70, 406]], {fin: true}),
+  ], {off: 14000});
+  // a waste picker brings a handcart of bottles along the front street to the junk shop
+  { const JS = [[506, 815], [206, 815], [196, 824], [193, 836]];
+    Carter([
+      {k: 'collect', dur: 5200, from: [500, 802], share: 1},
+      walk(JS, {tag: 'out', v: 15, ln: 0}),
+      {k: 'unload', dur: 3600, to: [182, 836]},
+      walk(JS.slice().reverse(), {v: 16, ln: 0}),
+      {k: 'rest', dur: 2500},
+    ], {off: 5000}); }
+  // the village with no collection: residents carry their bags to the pit and to the heap
+  Dumper([368, -32], [404, -27], [412, -24], {door: PQ(362, -40), off: 2000, rest: 6000});
+  Dumper([484, -44], [496, -49], [500, -52], {door: PQ(486, -34), off: 8000, rest: 9000});
+  // the park after the festival: a street sweeper at work
+  Sweeper([-46, 106], hdTo([0, 0], [1, 0]));
+  // the beach clean: volunteers fill sacks along the tide line and carry them up to the pile
+  Picker(null, [1110, 256], [[1102, 248], [1094, 254], [1090, 258]], null, [1088, 260], {off: 1000, pick: 6000, ln: 0, sack: '#f4f1ea'});
+  Picker(null, [1040, 340], [[1034, 332], [1044, 316], [1054, 300]], null, [1057, 296], {off: 4000, pick: 7000, ln: 0, sack: '#f4f1ea'});
+
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
   const FIRES = (Wd.spots.fires || []).map(([p, q, s], j) => ({at: SPQ(p, q, 2), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));

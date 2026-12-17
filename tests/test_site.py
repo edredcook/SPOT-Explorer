@@ -822,6 +822,24 @@ class HomeTests(unittest.TestCase):
         life = (ROOT / 'web' / 'methods' / 'life.js').read_text(encoding='utf-8')
         for actor in ('Sorter', 'Cow', 'Swimmer', 'Floater', 'BeachWalker', 'Sitter'):
             self.assertIn(f'function {actor}(', life)
+        # Ed (17 Dec 2026): the town's land is irregular and is one municipality of an invented island, used to show
+        # municipal results adding up to a national total; the town has many more waste and emission features, some
+        # small enough to need zooming in, each with a card. Steps still only move when the reader clicks.
+        self.assertIn('/static/methods/island.js', assets)
+        self.assertLess(assets.index('/static/methods/world.js'), assets.index('/static/methods/island.js'))
+        self.assertLess(assets.index('/static/methods/island.js'), assets.index('/static/methods/steps.js'))
+        island = (ROOT / 'web' / 'methods' / 'island.js').read_text(encoding='utf-8')
+        self.assertIn('window.buildIsland = ', island)
+        self.assertNotRegex(island, r'(?:fetch|import)\(\s*[\'"`]https?:')
+        for hook in ('function wholeIsland(', 'function openMun(', 'function flyTo(', 'function sum5('):
+            self.assertIn(hook, steps)
+        for place in ('Transfer station', 'Village with no collection', 'Plastics reprocessor', 'Junk shop', 'Landfill gas',
+                      'Litter boom', 'Under the water', 'Waste for export', 'Fishing gear', 'Beach clean'):
+            self.assertIn("t: '%s'" % place, steps)
+        world = (ROOT / 'web' / 'methods' / 'world.js').read_text(encoding='utf-8')
+        for spot in ('transfer', 'hwrc', 'gas', 'leachate', 'capped', 'junk', 'reproc', 'hamlet', 'boom', 'seabed', 'ship', 'net'):
+            self.assertIn('spots.%s = [' % spot, world)
+        self.assertIn("'dust cart to transfer station'", life)
         for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]
