@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What counts as an emission · SPOT Explorer</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Where SPOT draws the line between plastic waste that is contained and plastic that is emitted to the environment, as a moving figure you click through, drawn from Angeliki Savvantoglou's artwork for Cottom, Cook and Velis (2024), Nature.">
+<link rel="icon" type="image/png" href="/static/assets/brand/spot-icon.png">
+<link rel="stylesheet" href="/static/methods.css">
+<link rel="stylesheet" href="/static/howtabs.css">
+<link rel="stylesheet" href="/static/emissions/ef.css">
+<link rel="stylesheet" href="/static/emissions/page.css">
+<link rel="stylesheet" href="/static/foot.css">
+<script src="/static/share.js" defer></script>
+<script src="/static/foot.js" defer></script>
+<script src="/static/emissions/scene.js" defer></script>
+<script src="/static/emissions/life.js" defer></script>
+<script src="/static/emissions/ui.js" defer></script>
+<script src="/static/emissions/hundred.js" defer></script>
+<script src="/static/emissions/cases.js" defer></script>
+<script src="/static/emissions/boot.js" defer></script>
+<link rel="preload" href="/static/emissions/sprites.json" as="fetch" crossorigin>
+</head>
+<body class="ef-page">
+<header class="mast gut">
+  <a class="brand" href="/" aria-label="SPOT Explorer home"><img src="/static/assets/brand/spot-wordmark.png" alt="SPOT" width="90" height="20"><span>Explorer</span></a>
+  <nav class="tabs" aria-label="Views">
+    <a href="/#maps">Maps</a>
+    <a href="/globe">Globe</a>
+    <a href="/#country">Country profile</a>
+    <a href="/#charts">Charts</a>
+    <a href="/#compare">Compare</a>
+    <a href="/#data">Data</a>
+    <a href="/methods" aria-current="true">How it works</a>
+  </nav>
+  <a class="trial-link" href="/home-globe" title="A trial homepage with a turning globe, for feedback">New homepage <span>trial</span></a>
+  <div class="ident"><a href="/credits#cite">Cite</a><a href="/credits">Credits</a><a class="acct" href="/account">Account</a></div>
+</header>
+<nav class="howtabs gut" aria-label="How it works">
+  <a href="/methods">How SPOT is built</a>
+  <a href="/emissions" aria-current="page">What counts as an emission</a>
+</nav>
+
+<main>
+  <section class="band"><div class="wrap head">
+    <div>
+      <h1>What counts as an emission</h1>
+      <p class="lead">SPOT is an inventory of plastic emissions: the plastic that leaves the waste system, where it is contained, for the environment, where nothing holds it. These three figures show where that line is drawn. Click through the steps, choose a country, or follow a single piece on its way.</p>
+    </div>
+    <span class="note">Trial for feedback</span>
+  </div></section>
+
+  <section class="band"><div class="wrap">
+    <div id="ef" data-base="/static/emissions/" data-year="2020"></div>
+    <div id="ef100"></div>
+    <div id="efq"></div>
+  </div></section>
+
+  <section class="band"><div class="wrap foot"><p>A trial for feedback. The figures follow the system definition in Cottom, Cook &amp; Velis (2024) and use the release's means, which the place menu switches between the world, income groups, regions and countries. Every number shown, and the width of each band that crosses the boundary, is plastic. The release does not split plastic between managed and mismanaged handling, so the pieces are shared between those two circles by where each place's municipal solid waste goes.</p></div></section>
+</main>
+<footer class="site-foot"></footer>
+</body>
+</html>
