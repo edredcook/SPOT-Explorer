@@ -401,7 +401,42 @@ window.startLife = function (svg, Wd, opt) {
   const actors = [];
   let VIEW = [0, 0, Wd.w, Wd.h];
   const inView = (x, y, m) => x > VIEW[0] - m && x < VIEW[2] + m && y > VIEW[1] - m && y < VIEW[3] + m * 1.6;
-  function holder(s) { const w = mk('g', {}, null); return {w, s, at(m, dy) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = bandOf(p[1] + (dy || 0)); if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
+  // sorting a mover against the town's solids (buildings, hedges, huts, trees, people standing still: Wd.solids, each
+  // [key, p0, q0, p1, q1, x0, y0, x1, y1]). A mover's own key is the y of where it stands, which is right against small things
+  // but not against a long building (sorted by its front corner): going past the right-hand end of a house's front, a lorry
+  // would be drawn behind it. So wherever the mover overlaps a solid on screen, it goes after the solids it is wholly in front
+  // of and before the ones it is wholly behind; if it can't do both, the bigger overlap wins.
+  const SOL = Wd.solids || [], SG = 24, SGRID = new Map(), SSEEN = new Int32Array(SOL.length);
+  let sTick = 0;
+  SOL.forEach((v, i) => { for (let gx = Math.floor(v[5] / SG); gx <= Math.floor(v[7] / SG); gx++) for (let gy = Math.floor(v[6] / SG); gy <= Math.floor(v[8] / SG); gy++) { const k = gx * 4096 + gy; let a = SGRID.get(k); if (!a) SGRID.set(k, a = []); a.push(i); } });
+  const bIdx = y => Math.max(0, Math.min(NB - 1, Math.floor((y - BY0) / 2)));
+  function sortBand(m, y, e) {
+    const b0 = bIdx(y); if (!SOL.length || !e) return b0;
+    const sp = (m[0] - 30) / C, dq = (m[1] - 901) / C, pm = (sp - dq) / 2, qm = (sp + dq) / 2;   // where it stands, in p and q
+    let rp = e[0], rq = e[0];
+    if (e[2] != null) { const c = Math.cos(e[2]), sn = Math.sin(e[2]), up = Math.abs((c - sn) * C), uq = Math.abs((c + sn) * C); rp = up * e[0] + uq * e[1]; rq = uq * e[0] + up * e[1]; }
+    const z = m[2] || 0, x0 = 30 + (pm - rp + qm - rq) * C - 2.5, x1 = 30 + (pm + rp + qm + rq) * C + 2.5;   // arms, bags and wing mirrors reach past the feet
+    const yb = K * (901 + (qm + rq - pm + rp) * C) - z, yBack = K * (901 + (qm - rq - pm - rp) * C) - z, yt = yBack - e[3];
+    let lo = -1, hi = 1e9, loA = 0, hiA = 0; sTick++;
+    for (let gx = Math.floor(x0 / SG); gx <= Math.floor(x1 / SG); gx++) for (let gy = Math.floor(yt / SG); gy <= Math.floor(yb / SG); gy++) {
+      const a = SGRID.get(gx * 4096 + gy); if (!a) continue;
+      for (const i of a) {
+        if (SSEEN[i] === sTick) continue; SSEEN[i] = sTick;
+        const v = SOL[i], ox = Math.min(x1, v[7]) - Math.max(x0, v[5]), oy = Math.min(yb, v[8]) - Math.max(yt, v[6]);
+        if (ox <= .4 || oy <= .4) continue;
+        const front = pm + rp <= v[1] + .05 || qm - rq >= v[4] - .05, behind = pm - rp >= v[3] - .05 || qm + rq <= v[2] + .05;
+        if (front === behind) continue;               // standing on it or beside a corner: its own key is good enough
+        const kb = bIdx(v[0]), ar = ox * oy;
+        if (front) { lo = Math.max(lo, kb); loA = Math.max(loA, ar); } else { hi = Math.min(hi, kb - 1); hiA = Math.max(hiA, ar); }
+      }
+    }
+    let b = lo > hi ? (loA >= hiA ? lo : hi) : Math.min(Math.max(b0, lo), hi);
+    if (b < b0) b = Math.max(b, bIdx(yBack));            // never under the ground it stands on (decks sort by their back edge)
+    return b;
+  }
+  // a mover's size for that: [half length, half width, heading (null: round), height on screen]
+  const EXT = {veh: [17, 5.5, 0, 26], man: [1, 1, null, 15]};
+  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
   const flyers = [];
   function flyer(kind, size) { const e = kind === 'bag' ? clone('pbag') : sprite(fxL, kind, size); if (kind === 'bag') { fxL.appendChild(e); e.k = 'bag'; } e.setAttribute('opacity', 0); return e; }
   function flyTo(e, a, b, u, hop, rot, sc, op) {
@@ -488,7 +523,7 @@ window.startLife = function (svg, Wd, opt) {
       const moving = a.path ? Math.sin(Math.PI * q.p) : 0;
       if (heap) heap.k = fill(q);
       lorry.update([0, 0, .3 * Math.sin(q.ms / 70) * moving], st.h, isFlat ? {f0: -24, u0: 5, ang: .6 * tip} : {f0: -25, u0: 4.2, ang: .56 * tip});
-      H.at(st.p, 3);
+      H.at(st.p, 3, [17, 5.5, st.h, 26]);
       const toS = (v, t) => { const l = lorry.scr(v, t); return [P[0] + l[0] * SVV, P[1] + l[1] * SVV]; };
       pieces.forEach(e => e.setAttribute('opacity', 0));
       if (a.k === 'load' && a.from) {
@@ -542,7 +577,7 @@ window.startLife = function (svg, Wd, opt) {
         const u = q.ms / a.dur, ang = u < .4 ? lerp(.18, -1.05, smooth(u / .4)) : u < .58 ? lerp(-1.05, 2.3, smooth((u - .4) / .18)) : lerp(2.3, .3, smooth((u - .58) / .42));
         pose.arms[0] = {a: ang, e: u < .4 ? .5 : .15}; pose.lean = u < .4 ? -.08 : .14; mode = u < .52 ? 'hand' : 'fly';
       }
-      draw3(P, [0, 0, 0], st.h, pose); H.at(st.p);
+      draw3(P, [0, 0, 0], st.h, pose); H.at(st.p, o.dy);
       if (mode === 'hand') flyTo(bag, [Ps[0] + P.hands[0][0] * SPV, Ps[1] + P.hands[0][1] * SPV], [0, 0], 0, 0, 0, SPV * 1.1);
       else if (mode === 'fly') { const u = Math.min(1, (q.ms - .52 * a.dur) / 560), h0 = P.F.toS([6, 0, 36]), T = SPQ(target[0], target[1], 2); if (u < 1) flyTo(bag, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, u, 14, -200 * u, SPV * lerp(1.1, .9, u)); else bag.setAttribute('opacity', 0); }
       else bag.setAttribute('opacity', 0);
@@ -801,7 +836,7 @@ window.startLife = function (svg, Wd, opt) {
       if (headNear) order.push(hg);
       const key = order.map(e => e === hg ? 'h' : e === tg ? 't' : e === udG ? 'u' : e === uO ? 'b' : legEl.findIndex(l => l.g === e)).join();
       if (key !== M.key) { M.key = key; order.forEach(e => g.appendChild(e)); }
-      H.at(m);
+      H.at(m, 0, [6, 2.4, h, 10]);
       // a bit of plastic at its mouth while it grazes, gone when it lifts its head
       if (gz > .6 && look < .2) { const mp = hS(11.2, -2, 0); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
       else chew.setAttribute('opacity', 0);
@@ -1001,12 +1036,12 @@ window.startLife = function (svg, Wd, opt) {
       Hm.hide(false); Hc.hide(false);
       const hc = Math.atan2(m[1] - w[1], m[0] - w[0]), cc = Math.cos(hc), cs = Math.sin(hc);
       heap.k = fill(q);
-      cart.update([0, 0, (w[2] || 0) - (m[2] || 0) * 0], hc); const Pc = Hc.at([w[0], w[1], w[2] || 0]);
+      cart.update([0, 0, (w[2] || 0) - (m[2] || 0) * 0], hc); const Pc = Hc.at([w[0], w[1], w[2] || 0], 0, [4, 3, hc, 9]);
       const grip = [w[0] + (26 * cc - 2.6 * cs) * SPV, w[1] + (26 * cs + 2.6 * cc) * SPV, (w[2] || 0) + 19.4 * SPV], gl = frame(m, st.h).toLocal(grip);
       const pose = walkPose(st.dist / SPV, st.k);
       pose.arms[0] = {to: [gl[0] / SPV, gl[1] / SPV, gl[2] / SPV]};
       if (a.k === 'collect' || a.k === 'unload') { const r = Math.sin(Math.PI * c01((q.ms % 1900 - 200) / 1300)); pose.arms[1] = {a: (a.k === 'unload' ? 2.2 : 1.6) * r, e: .3 * r}; }
-      draw3(P, [0, 0, 0], st.h, pose); Hm.at(m);
+      draw3(P, [0, 0, 0], st.h, pose); Hm.at(m, 0, [1, 1, null, 15]);
       const top = [Pc[0] + cart.scr([0, 0, 24])[0] * SPV, Pc[1] + cart.scr([0, 0, 24])[1] * SPV];
       if (a.k === 'collect' && a.from) { const j = Math.floor(q.ms / 1900), u = (q.ms - j * 1900 - 500) / 800; if (u >= 0 && u <= 1 && j * 1900 + 1300 < a.dur) flyTo(bits[j % 4], SPQ(a.from[0], a.from[1], 3), top, smooth(u), 12, 200 * u, SPV, Math.min(1, u / .15)); }
       if (a.k === 'unload' && a.to) { const T = SPQ(a.to[0], a.to[1], 2); for (let k = 0; k < 4; k++) { const u = (q.ms - 300 - k * 380) / 700; if (u >= 0 && u <= 1) flyTo(bits[k], top, [T[0] + (k - 1.5) * 3, T[1]], u, 10, 200 * u, SPV); } }
@@ -1053,7 +1088,7 @@ window.startLife = function (svg, Wd, opt) {
       draw3(P, [0, 0, 0], st.h, pose);
       // the rider sits in front of the bike's far parts and behind its near parts: keep him between them
       if (P.g.parentNode !== H.w || P.g.nextSibling !== null) H.w.appendChild(P.g);
-      H.at(st.p);
+      H.at(st.p, 0, [5, 1.2, st.h, 15]);
       const rack = [Ps[0] + bike.scr([-10, 0, 20])[0] * SPV, Ps[1] + bike.scr([-10, 0, 20])[1] * SPV];
       if (a.k === 'collect' && a.from) { const j = Math.floor(q.ms / 1600), u = (q.ms - j * 1600 - 300) / 800; if (u >= 0 && u <= 1 && j * 1600 + 1100 < a.dur) flyTo(bits[j % 4], SPQ(a.from[0], a.from[1], 3), rack, smooth(u), 10, 200 * u, SPV, Math.min(1, u / .15)); }
       if (a.k === 'unload' && a.to) { const T = SPQ(a.to[0], a.to[1], 2); for (let k = 0; k < 4; k++) { const u = (q.ms - 300 - k * 380) / 700; if (u >= 0 && u <= 1) flyTo(bits[k], rack, [T[0] + (k - 1.5) * 3, T[1]], u, 10, 200 * u, SPV); } }
