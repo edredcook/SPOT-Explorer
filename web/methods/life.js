@@ -7,7 +7,10 @@
 window.startLife = function (svg, Wd, opt) {
   opt = opt || {};
   const NS = 'http://www.w3.org/2000/svg';
-  const mk = (tag, attrs, parent) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); if (parent) parent.appendChild(el); return el; };
+  // an attribute is written only when its value changes: writing the same value again still makes the browser restyle,
+  // re-lay and repaint the element, and the town has hundreds of moving parts (Ed, 18 Dec 2026: "still lagging")
+  const setA = (el, k, v) => { v = '' + v; const c = el.__a || (el.__a = {}); if (c[k] !== v) { c[k] = v; el.setAttribute(k, v); } };
+  const mk = (tag, attrs, parent) => { const el = document.createElementNS(NS, tag); for (const k in attrs) setA(el, k, attrs[k]); if (parent) parent.appendChild(el); return el; };
   const S = p => [p[0], K * p[1] - (p[2] || 0)];
   // a plastic bag, drawn about its knot at (329, 411) like the one cut from her figure
   function clone(name) {
@@ -137,7 +140,7 @@ window.startLife = function (svg, Wd, opt) {
 
   // ---------- layers
   const firstOf = sel => over.querySelector(sel);
-  const place = (el, x, y, rot, sc, op) => { el.setAttribute('transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot || 0)}) scale(${f2(sc == null ? 1 : sc)})`); if (op != null) el.setAttribute('opacity', f2(op)); };
+  const place = (el, x, y, rot, sc, op) => { setA(el, 'transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot || 0)}) scale(${f2(sc == null ? 1 : sc)})`); if (op != null) setA(el, 'opacity', f2(op)); };
   // ---------- the person: her white limbs with a thin dark outline, round ends and a circle head, now with depth.
   // Local frame: f forward, s to the side, u up. Limbs are drawn back to front, so turning round reads as turning.
   const TH = 9.4, SH = 9.4, UA = 6.9, FA = 6.7, TOR = 13, HW = 1.6, SW = 2.9;
@@ -150,7 +153,7 @@ window.startLife = function (svg, Wd, opt) {
     const head = mk('circle', {r: 3.75, fill: '#fff', stroke: INK, 'stroke-width': .57}, g);
     return {g, parts, head, hands: [], handsL: [], extra: [], order: ''};
   }
-  function setPath(part, d) { if (part.d !== d) { part.d = d; part.p[0].setAttribute('d', d); part.p[1].setAttribute('d', d); } }
+  function setPath(part, d) { if (part.d !== d) { part.d = d; setA(part.p[0], 'd', d); setA(part.p[1], 'd', d); } }
   function ik3(r, t, a, b, pole) {     // two-bone reach in 3D: the joint bends towards the pole direction
     const dx = t[0] - r[0], dy = t[1] - r[1], dz = t[2] - r[2], d = Math.hypot(dx, dy, dz) || 1e-3, n = [dx / d, dy / d, dz / d];
     const dd = Math.min(Math.max(d, Math.abs(a - b) + .01), a + b - .01), x = (a * a - b * b + dd * dd) / (2 * dd), hh = Math.sqrt(Math.max(0, a * a - x * x));
@@ -173,7 +176,7 @@ window.startLife = function (svg, Wd, opt) {
     const dep = [['torso', F.dep(add(H, 6))]];
     setPath(P.parts.torso, path([add(H, 1.6), add(N, -3.2)]));
     const hc = add(N, 4.75); hc[0] += .35; const hp = toS(hc);
-    P.head.setAttribute('cx', f2(hp[0])); P.head.setAttribute('cy', f2(hp[1]));
+    setA(P.head, 'cx', f2(hp[0])); setA(P.head, 'cy', f2(hp[1]));
     [1, -1].forEach((sd, i) => {
       const nm = i ? 'legB' : 'legA', hip = [H[0], sd * HW, H[2]], ft = [q.feet[i][0], sd * HW * 1.06, -q.feet[i][1]];
       const [kn, fo] = ik3(hip, ft, TH, SH, [1, 0, .1]);
@@ -260,7 +263,7 @@ window.startLife = function (svg, Wd, opt) {
       else if (p.type === 'heap') {
         p.ctr = [(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, p.u0 + 2];
         p.el = mk('path', {fill: p.fill, stroke: INK, 'stroke-width': p.sw, 'stroke-linejoin': 'round'}, p.g); p.on = true; p.k = 0;
-        p.items.forEach(it => { it.el = it.bag ? clone('pbag') : sprite(p.g, it.kind, it.size); if (it.bag) p.g.appendChild(it.el); it.el.setAttribute('opacity', 0); it.vis = 0; });
+        p.items.forEach(it => { it.el = it.bag ? clone('pbag') : sprite(p.g, it.kind, it.size); if (it.bag) p.g.appendChild(it.el); setA(it.el, 'opacity', 0); it.vis = 0; });
       }
     });
     const M = {g, parts, order: ''};
@@ -280,47 +283,47 @@ window.startLife = function (svg, Wd, opt) {
             vis[F.name] = on;
             if (on !== F.on) { F.el.style.display = on ? '' : 'none'; F.on = on; }
             if (!on) continue;
-            F.el.setAttribute('d', 'M' + F.idx.map(k => P2(P[k])).join('L') + 'Z');
+            setA(F.el, 'd', 'M' + F.idx.map(k => P2(P[k])).join('L') + 'Z');
             const na = n[0] * c - n[1] * sn, col = shade(F.name === '+u' && p.topFill ? p.topFill : p.fill, .84 + .2 * (na * LIGHT[0] + nb * LIGHT[1] + n[2] * LIGHT[2]));
-            if (col !== F.fill) { F.el.setAttribute('fill', col); F.fill = col; }
+            if (col !== F.fill) { setA(F.el, 'fill', col); F.fill = col; }
           }
           for (const d of p.decals || []) {
             const on = vis[d.face];
             if (on !== d.on) { d.el.style.display = on ? '' : 'none'; d.on = on; }
-            if (on) d.el.setAttribute('d', 'M' + d.pts.map(v => P2(scr(T(p, v)))).join('L') + (d.fill ? 'Z' : ''));
+            if (on) setA(d.el, 'd', 'M' + d.pts.map(v => P2(scr(T(p, v)))).join('L') + (d.fill ? 'Z' : ''));
           }
         } else if (p.type === 'wheel') {
           const w2 = p.w / 2, cm = scr([p.c[0], p.c[1] - w2, p.c[2]]), cp = scr([p.c[0], p.c[1] + w2, p.c[2]]);
           const Fp = [c, K * sn], fr = c >= 0 ? cp : cm, bk = c >= 0 ? cm : cp;
-          p.back.setAttribute('d', ellD(bk, Fp, p.r)); p.front.setAttribute('d', ellD(fr, Fp, p.r)); p.hub.setAttribute('d', ellD(fr, Fp, p.rh));
+          setA(p.back, 'd', ellD(bk, Fp, p.r)); setA(p.front, 'd', ellD(fr, Fp, p.r)); setA(p.hub, 'd', ellD(fr, Fp, p.rh));
           const d0 = cp[0] - cm[0], d1 = cp[1] - cm[1];
           let u0 = 0, u1 = 1;
           if (Math.abs(c) > .02) { const e0 = d0 / c, e1 = (K * sn * d0 - c * d1) / c, l = Math.hypot(e0, e1) || 1; u0 = -e1 / l; u1 = e0 / l; }
           const Tx = p.r * u0 * c, Ty = p.r * (u0 * K * sn - u1);
           const a1 = [cm[0] + Tx, cm[1] + Ty], a2 = [cp[0] + Tx, cp[1] + Ty], b1 = [cm[0] - Tx, cm[1] - Ty], b2 = [cp[0] - Tx, cp[1] - Ty];
-          p.band.setAttribute('d', 'M' + P2(a1) + 'L' + P2(a2) + 'L' + P2(b2) + 'L' + P2(b1) + 'Z');
-          p.tread.setAttribute('d', 'M' + P2(a1) + 'L' + P2(a2) + 'M' + P2(b1) + 'L' + P2(b2));
+          setA(p.band, 'd', 'M' + P2(a1) + 'L' + P2(a2) + 'L' + P2(b2) + 'L' + P2(b1) + 'Z');
+          setA(p.tread, 'd', 'M' + P2(a1) + 'L' + P2(a2) + 'M' + P2(b1) + 'L' + P2(b2));
         } else if (p.type === 'rod') {
           const d = 'M' + P2(scr(T(p, p.a))) + 'L' + P2(scr(T(p, p.b)));
-          p.els.forEach(e => e.setAttribute('d', d));
+          p.els.forEach(e => setA(e, 'd', d));
         } else if (p.type === 'heap') {
           const k = p.k;
-          if (k <= .03) { if (p.on) { p.el.style.display = 'none'; p.on = false; } p.items.forEach(it => { if (it.vis) { it.el.setAttribute('opacity', 0); it.vis = 0; } }); continue; }
+          if (k <= .03) { if (p.on) { p.el.style.display = 'none'; p.on = false; } p.items.forEach(it => { if (it.vis) { setA(it.el, 'opacity', 0); it.vis = 0; } }); continue; }
           if (!p.on) { p.el.style.display = ''; p.on = true; }
           const surf = (X, Y) => { const b = Math.pow(Math.max(0, (1 - X * X) * (1 - Y * Y)), .55); return T(p, [lerp(p.lo[0], p.hi[0], (X + 1) / 2), lerp(p.lo[1], p.hi[1], (Y + 1) / 2), p.u0 + p.H * k * b * (1 + .2 * Math.sin(X * 7.1 + Y * 4.3))]); };
           const pts = [];
           for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) pts.push(scr(surf(-1 + i / 4, -1 + j / 2)));
-          p.el.setAttribute('d', smoothClosed(hull2(pts)));
+          setA(p.el, 'd', smoothClosed(hull2(pts)));
           for (const it of p.items) {
             const on = k >= it.th;
-            if (!on) { if (it.vis) { it.el.setAttribute('opacity', 0); it.vis = 0; } continue; }
+            if (!on) { if (it.vis) { setA(it.el, 'opacity', 0); it.vis = 0; } continue; }
             const q = scr(surf(it.X, it.Y)), sc = it.size ? 1 : it.sc;
-            it.el.setAttribute('transform', it.bag ? `translate(${f2(q[0])} ${f2(q[1])}) rotate(${it.rot}) scale(${f2(sc)}) translate(-329 -411)` : `translate(${f2(q[0])} ${f2(q[1])}) rotate(${it.rot})`);
-            if (!it.vis) { it.el.setAttribute('opacity', 1); it.vis = 1; }
+            setA(it.el, 'transform', it.bag ? `translate(${f2(q[0])} ${f2(q[1])}) rotate(${it.rot}) scale(${f2(sc)}) translate(-329 -411)` : `translate(${f2(q[0])} ${f2(q[1])}) rotate(${it.rot})`);
+            if (!it.vis) { setA(it.el, 'opacity', 1); it.vis = 1; }
           }
         } else if (p.type === 'el') {
           const q = scr(T(p, p.at));
-          p.el.setAttribute('transform', `translate(${f2(q[0])} ${f2(q[1])}) scale(${p.sc || 1}) translate(${-p.anchor[0]} ${-p.anchor[1]})`);
+          setA(p.el, 'transform', `translate(${f2(q[0])} ${f2(q[1])}) scale(${p.sc || 1}) translate(${-p.anchor[0]} ${-p.anchor[1]})`);
         }
       }
       const sorted = parts.slice().sort((a, b) => a.depth - b.depth), key = sorted.map(p => p.id).join();
@@ -437,14 +440,14 @@ window.startLife = function (svg, Wd, opt) {
   }
   // a mover's size for that: [half length, half width, heading (null: round), height on screen]
   const EXT = {veh: [17, 5.5, 0, 26], man: [1, 1, null, 15]};
-  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0) + ((m[2] || 0) > 3 ? m[2] : 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
+  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); setA(w, 'transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0) + ((m[2] || 0) > 3 ? m[2] : 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
   const flyers = [];
-  function flyer(kind, size) { const e = kind === 'bag' ? clone('pbag') : sprite(fxL, kind, size); if (kind === 'bag') { fxL.appendChild(e); e.k = 'bag'; } e.setAttribute('opacity', 0); return e; }
+  function flyer(kind, size) { const e = kind === 'bag' ? clone('pbag') : sprite(fxL, kind, size); if (kind === 'bag') { fxL.appendChild(e); e.k = 'bag'; } setA(e, 'opacity', 0); return e; }
   function flyTo(e, a, b, u, hop, rot, sc, op) {
     const x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u) - hop * Math.sin(Math.PI * u);
-    if (e.k === 'bag') e.setAttribute('transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot)}) scale(${f2(.42 * sc)}) translate(-329 -411)`);
-    else e.setAttribute('transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot)}) scale(${f2(sc)})`);
-    e.setAttribute('opacity', f2(op == null ? 1 : op));
+    if (e.k === 'bag') setA(e, 'transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot)}) scale(${f2(.42 * sc)}) translate(-329 -411)`);
+    else setA(e, 'transform', `translate(${f2(x)} ${f2(y)}) rotate(${f2(rot)}) scale(${f2(sc)})`);
+    setA(e, 'opacity', f2(op == null ? 1 : op));
   }
 
   // ---------- vehicles: her dust cart (brown), the same lorry green for recycling, the mustard flatbed, a green tipper
@@ -517,16 +520,18 @@ window.startLife = function (svg, Wd, opt) {
     const M = {H, R, isV: true, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, P = S(st.p);
       M.fp = [[st.p[0], st.p[1], 9, st.h, 18]];
-      if (!inView(P[0], P[1], 70)) { H.hide(true); pieces.forEach(e => e.setAttribute('opacity', 0)); return; }
+      if (!inView(P[0], P[1], 70)) { H.hide(true); pieces.forEach(e => setA(e, 'opacity', 0)); return; }
       H.hide(false);
       let tip = 0;
       if (a.k === 'tip') { const u = q.ms; tip = u < 1200 ? smooth(u / 1200) : u < a.dur - 1200 ? 1 : 1 - smooth((u - a.dur + 1200) / 1200); }
       const moving = a.path ? Math.sin(Math.PI * q.p) : 0;
       if (heap) heap.k = fill(q);
-      lorry.update([0, 0, .3 * Math.sin(q.ms / 70) * moving], st.h, isFlat ? {f0: -24, u0: 5, ang: .6 * tip} : {f0: -25, u0: 4.2, ang: .56 * tip});
+      // the body's bounce moves the whole model in one step; passed to the model it rewrote every face of the lorry each frame
+      lorry.update([0, 0, 0], st.h, isFlat ? {f0: -24, u0: 5, ang: .6 * tip} : {f0: -25, u0: 4.2, ang: .56 * tip});
+      setA(lorry.g, 'transform', `translate(0 ${f2(-.3 * Math.sin(q.ms / 70) * moving)})`);
       H.at(st.p, 3, [17, 5.5, st.h, 26]);
       const toS = (v, t) => { const l = lorry.scr(v, t); return [P[0] + l[0] * SVV, P[1] + l[1] * SVV]; };
-      pieces.forEach(e => e.setAttribute('opacity', 0));
+      pieces.forEach(e => setA(e, 'opacity', 0));
       if (a.k === 'load' && a.from) {
         const n = a.from.length, gap = (a.dur - 1400) / n, to = toS(isFlat ? [-10, 0, 20] : [-25.5, 0, 14]);
         a.from.forEach((f, j) => { const u = (q.ms - 300 - j * gap) / 800; if (u >= 0 && u <= 1) flyTo(pieces[j % 6], SPQ(f[0], f[1], 3), to, smooth(u), 16, 160 * u, SVV, Math.min(1, u / .1, (1 - u) / .12)); });
@@ -548,8 +553,8 @@ window.startLife = function (svg, Wd, opt) {
     sack.draw = (c, sz, rot) => {
       const w = 13 * sz, h = 15 * sz, x = c[0], y = c[1];
       const pt = (u, v) => { const ca = Math.cos(rot), sa = Math.sin(rot); return P2([x + u * w * ca - v * h * sa, y + u * w * sa + v * h * ca]); };
-      body.setAttribute('d', `M${pt(-.22, -.5)}Q${pt(-.62, -.2)} ${pt(-.52, .22)}Q${pt(-.45, .56)} ${pt(0, .55)}Q${pt(.45, .56)} ${pt(.52, .22)}Q${pt(.62, -.2)} ${pt(.22, -.5)}Q${pt(0, -.44)} ${pt(-.22, -.5)}Z`);
-      weave.setAttribute('d', `M${pt(-.4, .05)}Q${pt(0, .14)} ${pt(.42, .05)}M${pt(-.36, .3)}Q${pt(0, .38)} ${pt(.38, .3)}`);
+      setA(body, 'd', `M${pt(-.22, -.5)}Q${pt(-.62, -.2)} ${pt(-.52, .22)}Q${pt(-.45, .56)} ${pt(0, .55)}Q${pt(.45, .56)} ${pt(.52, .22)}Q${pt(.62, -.2)} ${pt(.22, -.5)}Q${pt(0, -.44)} ${pt(-.22, -.5)}Z`);
+      setA(weave, 'd', `M${pt(-.4, .05)}Q${pt(0, .14)} ${pt(.42, .05)}M${pt(-.36, .3)}Q${pt(0, .38)} ${pt(.38, .3)}`);
     };
     return sack;
   }
@@ -568,7 +573,7 @@ window.startLife = function (svg, Wd, opt) {
     const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, i = q.i, Ps = S(st.p);
       M.fp = [[st.p[0], st.p[1], 3]];
-      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); bag.setAttribute('opacity', 0); return; }
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); setA(bag, 'opacity', 0); return; }
       H.hide(false);
       const pose = walkPose(st.dist / SPV, st.k, 5.6);
       let mode = 'none';
@@ -580,8 +585,8 @@ window.startLife = function (svg, Wd, opt) {
       }
       draw3(P, [0, 0, 0], st.h, pose); H.at(st.p, o.dy);
       if (mode === 'hand') flyTo(bag, [Ps[0] + P.hands[0][0] * SPV, Ps[1] + P.hands[0][1] * SPV], [0, 0], 0, 0, 0, SPV * 1.1);
-      else if (mode === 'fly') { const u = Math.min(1, (q.ms - .52 * a.dur) / 560), h0 = P.F.toS([6, 0, 36]), T = SPQ(target[0], target[1], 2); if (u < 1) flyTo(bag, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, u, 14, -200 * u, SPV * lerp(1.1, .9, u)); else bag.setAttribute('opacity', 0); }
-      else bag.setAttribute('opacity', 0);
+      else if (mode === 'fly') { const u = Math.min(1, (q.ms - .52 * a.dur) / 560), h0 = P.F.toS([6, 0, 36]), T = SPQ(target[0], target[1], 2); if (u < 1) flyTo(bag, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, u, 14, -200 * u, SPV * lerp(1.1, .9, u)); else setA(bag, 'opacity', 0); }
+      else setA(bag, 'opacity', 0);
     }};
     actors.push(M); return M;
   }
@@ -596,11 +601,11 @@ window.startLife = function (svg, Wd, opt) {
     ], {turn: 1.3});
     const iPick = R.find('pick'), iDrop = R.find('drop');
     const H = holder(SPV), P = Puppet(H.w), sack = sackOn(P, o.sack), bits = Array.from({length: 5}, (_, i) => flyer((o.bits || [2, 5, 3, 1, 0])[i], 4.6));
-    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
+    if (o.vest) setA(P.parts.torso.p[1], 'stroke', VEST);
     const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, i = q.i, Ps = S(st.p);
       M.fp = [[st.p[0], st.p[1], 3]];
-      bits.forEach(e => e.setAttribute('opacity', 0));
+      bits.forEach(e => setA(e, 'opacity', 0));
       if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); return; }
       H.hide(false);
       const pose = walkPose(st.dist / SPV, st.k, 5.4); pose.lean += .2; pose.hipY -= .4;
@@ -632,12 +637,12 @@ window.startLife = function (svg, Wd, opt) {
   function Sorter(at_, heap, seq, o) {
     o = o || {};
     const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), A = PQ(heap[0], heap[1]), hd = Math.atan2(A[1] - G0[1], A[0] - G0[0]);
-    P.parts.torso.p[1].setAttribute('stroke', VEST);
+    setA(P.parts.torso.p[1], 'stroke', VEST);
     const bit = flyer(seq[0][0], 4.2), TC = o.tc || 2600;
     const M = {fp: [[G0[0], G0[1], 3]], update(ms) {
       ms += o.off || 0;
       const Ps = S(G0);
-      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); bit.setAttribute('opacity', 0); return; }
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); setA(bit, 'opacity', 0); return; }
       H.hide(false);
       const n = Math.floor(ms / TC), w = (ms - n * TC) / TC, job = seq[n % seq.length];
       setKind(bit, job[0]);
@@ -651,14 +656,14 @@ window.startLife = function (svg, Wd, opt) {
       draw3(P, [0, 0, 0], hd, pose); H.at(G0);
       if (w > .3 && w < .6) { const h_ = P.hands[1]; flyTo(bit, [Ps[0] + h_[0] * SPV, Ps[1] + h_[1] * SPV], [0, 0], 0, 0, 0, SPV * 1.05); }
       else if (w >= .6 && w < .86) { const v = (w - .6) / .26, h0 = P.F.toS(hi), T = SPQ(job[1][0], job[1][1], 3.4); flyTo(bit, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, v, 7, 260 * v, SPV * 1.05, v > .85 ? (1 - v) / .15 : 1); }
-      else bit.setAttribute('opacity', 0);
+      else setA(bit, 'opacity', 0);
     }};
     actors.push(M); return M;
   }
   function Recorder(at_, look, o) {
     o = o || {};
     const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), L = PQ(look[0], look[1]), hd = Math.atan2(L[1] - G0[1], L[0] - G0[0]);
-    P.parts.torso.p[1].setAttribute('stroke', VEST);
+    setA(P.parts.torso.p[1], 'stroke', VEST);
     const clip = {name: 'clip', g: mk('g', {}, P.g), depth: 0};
     const board = mk('path', {fill: '#a97c50', stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, clip.g);
     const paper = mk('path', {fill: '#fff', stroke: INK, 'stroke-width': .3, 'stroke-linejoin': 'round'}, clip.g);
@@ -678,9 +683,9 @@ window.startLife = function (svg, Wd, opt) {
       clip.depth = frame([0, 0, 0], hd).dep([8.6, 0, 22]) - .2;
       draw3(P, [0, 0, 0], hd, pose);
       const tz = pose.lean > .05 ? 0 : -1, poly = a => 'M' + a.map(v => P2(P.F.toS(v))).join('L') + 'Z';
-      board.setAttribute('d', poly(C4(9.6, 7.4 + tz, -3.3, 3.3, 17.8, 26.4)));
-      paper.setAttribute('d', poly(C4(9.45, 7.55 + tz, -2.8, 2.8, 18.4, 25.6)));
-      ruled.setAttribute('d', [.25, .45, .65].map(u => 'M' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), -2.1, lerp(18.4, 25.6, u)])) + 'L' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), 1.8, lerp(18.4, 25.6, u)]))).join(''));
+      setA(board, 'd', poly(C4(9.6, 7.4 + tz, -3.3, 3.3, 17.8, 26.4)));
+      setA(paper, 'd', poly(C4(9.45, 7.55 + tz, -2.8, 2.8, 18.4, 25.6)));
+      setA(ruled, 'd', [.25, .45, .65].map(u => 'M' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), -2.1, lerp(18.4, 25.6, u)])) + 'L' + P2(P.F.toS([lerp(9.45, 7.55 + tz, u), 1.8, lerp(18.4, 25.6, u)]))).join(''));
       H.at(G0);
     }};
     actors.push(M); return M;
@@ -762,7 +767,7 @@ window.startLife = function (svg, Wd, opt) {
       if (o.climb) { const sx = (m[0] - 30) / C, dy = (m[1] - 901) / C; m = [m[0], m[1], zAt((sx - dy) / 2, (sx + dy) / 2)]; }   // up the dump's mound
       M.fp[0] = [m[0], m[1], 6];
       const Ps = S(m);
-      if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); chew.setAttribute('opacity', 0); return; }
+      if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); setA(chew, 'opacity', 0); return; }
       H.hide(false);
       const F = frame([0, 0, 0], h), near = Math.cos(h) >= 0 ? 1 : -1;      // the side towards us
       const cyc = dist / STR, bob = walking * .3 * Math.sin(4 * Math.PI * cyc);
@@ -776,29 +781,29 @@ window.startLife = function (svg, Wd, opt) {
       const hq = (a, b, y) => { a *= HSC; b *= HSC; y *= HSC; const x = poll[0] + a * ah[0] + b * bh[0] - NB[0], z = poll[1] + a * ah[1] + b * bh[1] + bob; return [NB[0] + x * cy - y * sy, x * sy + y * cy, z]; };
       const hS = (a, b, y) => F.toS(hq(a, b, y));
       // body pieces
-      const piece = (L, e) => { const Q = []; L.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); const d = smoothClosed(hull2(Q)); e.o.setAttribute('d', d); e.f.setAttribute('d', d); e.c.setAttribute('d', d); };
+      const piece = (L, e) => { const Q = []; L.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); const d = smoothClosed(hull2(Q)); setA(e.o, 'd', d); setA(e.f, 'd', d); setA(e.c, 'd', d); };
       piece(BARREL, pcs[0]); piece(HIND, pcs[1]); if (zebu) piece(HUMP, pcs[3]);
       const Nk = []; [[9.2, 26.6, 3.8], [14.6, 15.6, 3.6], [12.6, 22, 4.4]].forEach(([x, z, w]) => { Nk.push(B3(x, w, z)); Nk.push(B3(x, -w, z)); });
       [[0, 1.3], [.6, -3.6], [1.6, 1.5], [1.8, -3.9]].forEach(([a, b]) => { Nk.push(hS(a, b, 2.3)); Nk.push(hS(a, b, -2.3)); });
       const thr = hq(.6, -3.7, 0), dw = zebu ? 3.4 : 1.5;     // the dewlap hangs under the neck
       [[.5, 1.2], [.25, 1]].forEach(([t, k_]) => { const x = lerp(14.6, thr[0], t), z = lerp(15.6, thr[2] - bob, t) - dw * k_, y = lerp(0, thr[1], t); Nk.push(B3(x, y + 1.4, z)); Nk.push(B3(x, y - 1.4, z)); });
-      const nd = smoothClosed(hull2(Nk)); pcs[2].o.setAttribute('d', nd); pcs[2].f.setAttribute('d', nd); pcs[2].c.setAttribute('d', nd);
-      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(B3(x, near * 6.5, z))).join('L') + 'Z'));
+      const nd = smoothClosed(hull2(Nk)); setA(pcs[2].o, 'd', nd); setA(pcs[2].f, 'd', nd); setA(pcs[2].c, 'd', nd);
+      patchEls.forEach((e, j) => setA(e, 'd', 'M' + PATCH[j].map(([x, z]) => P2(B3(x, near * 6.5, z))).join('L') + 'Z'));
       const sd = near * 6.3;
-      lines.setAttribute('d', `M${P2(B3(-7.8, sd, 24.6))}Q${P2(B3(-6, sd + near * .4, 19.6))} ${P2(B3(-9.4, sd, 15))}`);     // the front of the thigh
+      setA(lines, 'd', `M${P2(B3(-7.8, sd, 24.6))}Q${P2(B3(-6, sd + near * .4, 19.6))} ${P2(B3(-9.4, sd, 15))}`);     // the front of the thigh
       if (udder) {
-        const Q = []; UDDER.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); udEl.setAttribute('d', smoothClosed(hull2(Q)));
+        const Q = []; UDDER.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); setA(udEl, 'd', smoothClosed(hull2(Q)));
         const td = [-8.4, -5.8].map(x => [1.3, -1.3].map(y => `M${P2(B3(x, y, 11))}L${P2(B3(x + .2, y, 9.4))}`).join('')).join('');
-        teatO.setAttribute('d', td); teat.setAttribute('d', td);
+        setA(teatO, 'd', td); setA(teat, 'd', td);
       }
       // the head and its bits
       const Hd = []; HEADP.forEach(([a, b, w]) => { Hd.push(hS(a, b, w)); Hd.push(hS(a, b, -w)); });
-      head.setAttribute('d', smoothClosed(hull2(Hd)));
-      const Mz = []; MUZ.forEach(([a, b]) => { Mz.push(hS(a, b, 2.75)); Mz.push(hS(a, b, -2.75)); }); muzzle.setAttribute('d', smoothClosed(hull2(Mz)));
+      setA(head, 'd', smoothClosed(hull2(Hd)));
+      const Mz = []; MUZ.forEach(([a, b]) => { Mz.push(hS(a, b, 2.75)); Mz.push(hS(a, b, -2.75)); }); setA(muzzle, 'd', smoothClosed(hull2(Mz)));
       const fwd = hq(12, -.5, 0), bk = hq(10, -.5, 0), front = F.dep([fwd[0] - bk[0], fwd[1] - bk[1], 0]) > .3 && gk < .5;
-      nose.setAttribute('d', front ? [1, -1].map(y => dot(hS(11.5, -.3, y * 1.05), .38)).join('') : '');
+      setA(nose, 'd', front ? [1, -1].map(y => dot(hS(11.5, -.3, y * 1.05), .38)).join('') : '');
       const vis = y => F.dep([-y * sy, y * cy, 0]) > .12;     // is that side of the face towards us?
-      eyes.setAttribute('d', [1, -1].filter(vis).map(y => dot(hS(3.1, .3, y * 3.05), .68)).join(''));
+      setA(eyes, 'd', [1, -1].filter(vis).map(y => dot(hS(3.1, .3, y * 3.05), .68)).join(''));
       const flick = Math.pow(Math.max(0, Math.sin(ms / 900 + (o.off || 0) * .7)), 12) * 1.6;
       const ear = (y, inner) => {
         const q = inner ? .62 : 1, Z = zebu ? [[.2, .3], [-.2, -2.2, 4.8], [3.4, -5.6 + flick, 4.4], [3.8, -3.6, 3.0], [1.9, -1.5]] : [[.4, .2], [.2, -.4, 5.0], [3.4, -2.2 + flick, 6.0], [3.4, -2.8, 4.2], [1.9, -1.5]];
@@ -806,10 +811,10 @@ window.startLife = function (svg, Wd, opt) {
         return `M${P2(at(Z[0], 2.1))}Q${P2(at(Z[1], Z[1][2]))} ${P2(at(Z[2], Z[2][2]))}Q${P2(at(Z[3], Z[3][2]))} ${P2(at(Z[4], 2.1))}Z`;
       };
       const ny = vis(1) ? 1 : -1;
-      earB.setAttribute('d', ear(-ny)); earF.setAttribute('d', ear(ny)); earFi.setAttribute('d', ear(ny, true));
+      setA(earB, 'd', ear(-ny)); setA(earF, 'd', ear(ny)); setA(earFi, 'd', ear(ny, true));
       if (o.horns !== false) {
         const hd = y => zebu ? `M${P2(hS(.2, 1.2, y * 1.4))}Q${P2(hS(-.2, 3.4, y * 2.4))} ${P2(hS(.6, 5.0, y * 2.0))}` : `M${P2(hS(.3, 1.0, y * 1.7))}Q${P2(hS(-.6, 2.4, y * 4.4))} ${P2(hS(.4, 4.2, y * 4.9))}`;
-        const d = hd(1) + hd(-1); hornO.setAttribute('d', d); horn.setAttribute('d', d);
+        const d = hd(1) + hd(-1); setA(hornO, 'd', d); setA(horn, 'd', d);
       }
       // legs
       LEGS.forEach((L, j) => {
@@ -821,13 +826,13 @@ window.startLife = function (svg, Wd, opt) {
         const [jt, fe] = ik3(top, fet, L.a, L.b, [L.pole, 0, .05]);
         const ex = fe[0] - jt[0], ez = fe[2] - jt[2], el = Math.hypot(ex, ez) || 1, hb = [fe[0] + ex / el * 1.9 + .3, L.y, Math.max(0, fe[2] + ez / el * 1.9)];
         const e = legEl[j], Sx = [F.toS(top), F.toS(jt), F.toS(fe)], ht = F.toS([lerp(fe[0], hb[0], .3), L.y, lerp(fe[2], hb[2], .3)]);
-        e.leg.setAttribute('d', ribbon(Sx, L.w)); e.leg.setAttribute('fill', L.y * near > 0 ? legNear : legFar);
-        e.hoof.setAttribute('d', quad(ht, F.toS(hb), .8, 1.15));
+        setA(e.leg, 'd', ribbon(Sx, L.w)); setA(e.leg, 'fill', L.y * near > 0 ? legNear : legFar);
+        setA(e.hoof, 'd', quad(ht, F.toS(hb), .8, 1.15));
         e.dep = F.dep([L.x, L.y, 0]);
       });
       // tail swishing
       const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = B3(-15.9, 0, 27.4), t1 = B3(-18.4, sw * .5, 21), t2 = F.toS([-17.8, sw, 11.4]);
-      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.4));
+      setA(tail, 'd', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); setA(tuft, 'cx', f2(t2[0])); setA(tuft, 'cy', f2(t2[1] + 1.4));
       // order: everything under or behind the body by depth, then the body, then the tail and head if they are on our side
       const headNear = F.dep([20, 0, 0]) > -12, tailNear = F.dep([-17, 0, 0]) > 0, pre = legEl.map(e => [e.dep, e.g]);
       if (udder) pre.push([F.dep([-7.2, 0, 0]), udG]);
@@ -842,13 +847,13 @@ window.startLife = function (svg, Wd, opt) {
       H.at(m, 0, [6, 2.4, h, 10]);
       // a bit of plastic at its mouth while it grazes, gone when it lifts its head
       if (gz > .6 && look < .2) { const mp = hS(11.2, -2, 0); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
-      else chew.setAttribute('opacity', 0);
+      else setA(chew, 'opacity', 0);
     }};
     actors.push(M); return M;
   }
   // ---------- the sea and the beach: swimmers doing the crawl, someone floating in a ring, and beachgoers who drop litter
   const limbPair = (parent, w, fill) => { const g = mk('g', {}, parent); return {g, p: [mk('path', {fill: 'none', stroke: INK, 'stroke-width': w + 1.14, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, g), mk('path', {fill: 'none', stroke: fill || '#fff', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, g)]}; };
-  const setLimb = (L, d) => { L.p[0].setAttribute('d', d); L.p[1].setAttribute('d', d); };
+  const setLimb = (L, d) => { setA(L.p[0], 'd', d); setA(L.p[1], 'd', d); };
   function ringPath(F, r, z, ry) { let d = ''; for (let i = 0; i <= 24; i++) { const t = i / 24 * TAU; d += (i ? 'L' : 'M') + P2(F.toS([Math.cos(t) * r, Math.sin(t) * (ry || r), z || 0])); } return d + 'Z'; }
   function Swimmer(a, b, o) {
     o = o || {};
@@ -872,11 +877,11 @@ window.startLife = function (svg, Wd, opt) {
       H.hide(false);
       const F = frame([0, 0, 0], h), near = Math.cos(h) >= 0 ? 1 : -1, bob = .5 * Math.sin(ms / 420);
       // the body under the water, offset back from the head
-      let ud = ''; for (let i = 0; i <= 20; i++) { const t = i / 20 * TAU; ud += (i ? 'L' : 'M') + P2(F.toS([-6 + Math.cos(t) * 8, Math.sin(t) * 3, -.3])); } under.setAttribute('d', ud + 'Z');
-      wake.setAttribute('d', swim > .5 ? `M${P2(F.toS([-3, 2.6, 0]))}L${P2(F.toS([-16, 7, 0]))}M${P2(F.toS([-3, -2.6, 0]))}L${P2(F.toS([-16, -7, 0]))}` : '');
-      rip.forEach((r, j) => { const k = ((ms / 1400 + j / 2) % 1), rr = 5 + 9 * k; r.setAttribute('d', ringPath(F, rr, 0, rr)); r.setAttribute('opacity', f2((1 - k) * .9)); });
-      const hc = F.toS([2.6, 0, 2.2 + bob]); head.setAttribute('cx', f2(hc[0])); head.setAttribute('cy', f2(hc[1]));
-      if (cap) cap.setAttribute('d', `M${f2(hc[0] - 3.75)} ${f2(hc[1] - .2)}A3.75 3.75 0 0 1 ${f2(hc[0] + 3.75)} ${f2(hc[1] - .2)}Z`);
+      let ud = ''; for (let i = 0; i <= 20; i++) { const t = i / 20 * TAU; ud += (i ? 'L' : 'M') + P2(F.toS([-6 + Math.cos(t) * 8, Math.sin(t) * 3, -.3])); } setA(under, 'd', ud + 'Z');
+      setA(wake, 'd', swim > .5 ? `M${P2(F.toS([-3, 2.6, 0]))}L${P2(F.toS([-16, 7, 0]))}M${P2(F.toS([-3, -2.6, 0]))}L${P2(F.toS([-16, -7, 0]))}` : '');
+      rip.forEach((r, j) => { const k = ((ms / 1400 + j / 2) % 1), rr = 5 + 9 * k; setA(r, 'd', ringPath(F, rr, 0, rr)); setA(r, 'opacity', f2((1 - k) * .9)); });
+      const hc = F.toS([2.6, 0, 2.2 + bob]); setA(head, 'cx', f2(hc[0])); setA(head, 'cy', f2(hc[1]));
+      if (cap) setA(cap, 'd', `M${f2(hc[0] - 3.75)} ${f2(hc[1] - .2)}A3.75 3.75 0 0 1 ${f2(hc[0] + 3.75)} ${f2(hc[1] - .2)}Z`);
       // the crawl: each arm comes over the water in turn
       let sp = -1;
       const order = [];
@@ -889,7 +894,7 @@ window.startLife = function (svg, Wd, opt) {
         } else setLimb(L, '');
         order.push([L.g, sd * near]);
       });
-      if (sp >= 0) { const e = F.toS([11.5, (sp ? -1 : 1) * 3.8, 0]); drops.forEach((d, j) => { d.setAttribute('cx', f2(e[0] + (j - 1) * 2)); d.setAttribute('cy', f2(e[1] - 1.5 - (j % 2) * 1.5)); }); splash.setAttribute('opacity', 1); } else splash.setAttribute('opacity', 0);
+      if (sp >= 0) { const e = F.toS([11.5, (sp ? -1 : 1) * 3.8, 0]); drops.forEach((d, j) => { setA(d, 'cx', f2(e[0] + (j - 1) * 2)); setA(d, 'cy', f2(e[1] - 1.5 - (j % 2) * 1.5)); }); setA(splash, 'opacity', 1); } else setA(splash, 'opacity', 0);
       const key = order.map(o_ => o_[1] > 0 ? 1 : 0).join();
       if (key !== M.key) { M.key = key; order.filter(o_ => o_[1] < 0).forEach(o_ => g.appendChild(o_[0])); g.appendChild(head); if (cap) g.appendChild(cap); order.filter(o_ => o_[1] >= 0).forEach(o_ => g.appendChild(o_[0])); g.appendChild(splash); }
       H.at(m);
@@ -912,13 +917,13 @@ window.startLife = function (svg, Wd, opt) {
       if (!inView(Ps[0], Ps[1], 30)) { H.hide(true); return; }
       H.hide(false);
       const hh = h + .25 * Math.sin(ms / 2600), F = frame([0, 0, 0], hh), bob = .7 * Math.sin(ms / 700), z0 = 1 + bob;
-      rip.setAttribute('d', ringPath(F, 9.5 + .6 * Math.sin(ms / 500), 0));
+      setA(rip, 'd', ringPath(F, 9.5 + .6 * Math.sin(ms / 500), 0));
       // the ring in two halves, the far one behind the body and the near one in front of it
       const half = (a0, a1) => { let d = ''; for (let i = 0; i <= 12; i++) { const t = a0 + (a1 - a0) * i / 12; d += (i ? 'L' : 'M') + P2(F.toS([Math.cos(t) * 5.6, Math.sin(t) * 5.6, z0])); } return d; };
       const back = half(Math.PI - hh, TAU - hh), front = half(-hh, Math.PI - hh);
-      ringB.setAttribute('d', back); ringF.setAttribute('d', back); ringN.setAttribute('d', front); ringNF.setAttribute('d', front); stripe.setAttribute('d', front);
+      setA(ringB, 'd', back); setA(ringF, 'd', back); setA(ringN, 'd', front); setA(ringNF, 'd', front); setA(stripe, 'd', front);
       setLimb(torso, `M${P2(F.toS([0, 0, z0]))}L${P2(F.toS([0, 0, z0 + 5.2]))}`);
-      const hc = F.toS([.3, 0, z0 + 9.6]); head.setAttribute('cx', f2(hc[0])); head.setAttribute('cy', f2(hc[1]));
+      const hc = F.toS([.3, 0, z0 + 9.6]); setA(head, 'cx', f2(hc[0])); setA(head, 'cy', f2(hc[1]));
       const wv = ms % 9000, waving = wv > 5200 && wv < 8200, sw = Math.sin(ms / 160);
       arms.forEach((L, i) => {
         const sd = i ? -1 : 1, sh = [0, sd * 2.9, z0 + 4.4];
@@ -931,12 +936,12 @@ window.startLife = function (svg, Wd, opt) {
   }
   // litter left on the sand: it lies there a while, then the tide takes it out to sea
   const SEAWARD = (() => { const a = PQ(0, 0), b = PQ(.854, .521), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })();
-  function sandBit(kind) { const e = sprite(riverL, kind, 4.6); e.setAttribute('opacity', 0); return e; }
+  function sandBit(kind) { const e = sprite(riverL, kind, 4.6); setA(e, 'opacity', 0); return e; }
   function showSand(e, rest, age, life, rot, drift) {
-    if (age < 0 || age >= life) { e.setAttribute('opacity', 0); return; }
+    if (age < 0 || age >= life) { setA(e, 'opacity', 0); return; }
     const out = Math.max(0, (age - (life - 7000)) / 7000), d = (drift || 15) * smooth(out), w = [rest[0] + SEAWARD[0] * d, rest[1] + SEAWARD[1] * d, 0], p = S(w);
-    e.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1] - .6 * Math.sin(out * 9))}) rotate(${f2(rot + 160 * out)}) scale(${SPV})`);
-    e.setAttribute('opacity', f2(Math.min(1, age / 200, (1 - out) / .3)));
+    setA(e, 'transform', `translate(${f2(p[0])} ${f2(p[1] - .6 * Math.sin(out * 9))}) rotate(${f2(rot + 160 * out)}) scale(${SPV})`);
+    setA(e, 'opacity', f2(Math.min(1, age / 200, (1 - out) / .3)));
   }
   // a beachgoer walking along the sand, dropping what they have finished with as they go; a beach bag on one shoulder
   function BeachWalker(acts, o) {
@@ -949,7 +954,7 @@ window.startLife = function (svg, Wd, opt) {
       const st = M.at(ms), q = st.q, a = q.a, Ps = S(st.p), u = (((ms + M.off - M.lag) % R.T) + R.T) % R.T;
       M.fp = [[st.p[0], st.p[1], 3]];
       DR.forEach((i, j) => { const A = R.acts[i], td = A.t0 + .55 * A.dur, rest = A_(A); showSand(sand[j], rest, (u - td + R.T) % R.T, LIFE, j * 70, o.drift || 14); });
-      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); carry.setAttribute('opacity', 0); return; }
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); setA(carry, 'opacity', 0); return; }
       H.hide(false);
       const pose = walkPose(st.dist / SPV, st.k, 5.2);
       pose.arms[1] = {to: [-.8, -2.6, 32.4]};                     // hand on the bag's strap
@@ -969,7 +974,7 @@ window.startLife = function (svg, Wd, opt) {
       let nj = DR.findIndex(i => i > q.i || (i === q.i && hand)); if (nj < 0) nj = 0;
       const nk = kinds[nj % kinds.length];
       if (hand) { setKind(carry, nk); const fr = P.hands[0]; flyTo(carry, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], [0, 0], 0, 0, -30, SPV); }
-      else if (!(a.k === 'drop' && q.ms / a.dur < .55)) carry.setAttribute('opacity', 0);
+      else if (!(a.k === 'drop' && q.ms / a.dur < .55)) setA(carry, 'opacity', 0);
     }};
     const A_ = a => [a.at[0] + Math.cos(a.h) * 1.5 - Math.sin(a.h) * 4.2, a.at[1] + Math.sin(a.h) * 1.5 + Math.cos(a.h) * 4.2];   // beside them, on the hand's side
     actors.push(M); return M;
@@ -990,7 +995,7 @@ window.startLife = function (svg, Wd, opt) {
       const n = Math.floor(ms / TP), w = ms - n * TP;
       for (let k = 0; k < NB; k++) { const jj = n - k, el = sand[((jj % NB) + NB) % NB]; setKind(el, kinds[((jj % kinds.length) + kinds.length) % kinds.length]); showSand(el, spot(jj), ms - (jj * TP + 6500), LIFE, jj * 50, o.drift || 24); }
       const Ps = S(G0);
-      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); thrown.setAttribute('opacity', 0); food.setAttribute('opacity', 0); return; }
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); setA(thrown, 'opacity', 0); setA(food, 'opacity', 0); return; }
       H.hide(false);
       const pose = walkPose(0, 0);
       pose.hipY = 2.6; pose.hipX = 0; pose.lean = -.2; pose.feet = [[15.5, 0], [13.8, 0]];
@@ -1002,13 +1007,13 @@ window.startLife = function (svg, Wd, opt) {
       const kind = kinds[n % kinds.length];
       draw3(P, [0, 0, 0], hd, pose);
       const tq = v => P2(P.F.toS(v));
-      tw.setAttribute('d', `M${tq([-9, -5.5, 0])}L${tq([19, -5.5, 0])}L${tq([19, 5.5, 0])}L${tq([-9, 5.5, 0])}Z`);
-      ts.setAttribute('d', `M${tq([-5, -5.5, 0])}L${tq([-5, 5.5, 0])}M${tq([15, -5.5, 0])}L${tq([15, 5.5, 0])}`);
+      setA(tw, 'd', `M${tq([-9, -5.5, 0])}L${tq([19, -5.5, 0])}L${tq([19, 5.5, 0])}L${tq([-9, 5.5, 0])}Z`);
+      setA(ts, 'd', `M${tq([-5, -5.5, 0])}L${tq([-5, 5.5, 0])}M${tq([15, -5.5, 0])}L${tq([15, 5.5, 0])}`);
       H.at(G0);
       const fr = P.hands[0];
-      if (w < 5900) { setKind(food, kind); flyTo(food, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], [0, 0], 0, 0, -20, SPV); } else food.setAttribute('opacity', 0);
+      if (w < 5900) { setKind(food, kind); flyTo(food, [Ps[0] + fr[0] * SPV, Ps[1] + fr[1] * SPV], [0, 0], 0, 0, -20, SPV); } else setA(food, 'opacity', 0);
       if (w >= 5900 && w < 6500) { setKind(thrown, kind); const v = (w - 5900) / 600, rl = P.F.toS([6, 10, 15]); flyTo(thrown, [Ps[0] + rl[0] * SPV, Ps[1] + rl[1] * SPV], S([...spot(n), 0]), v, 6, 300 * v, SPV); }
-      else thrown.setAttribute('opacity', 0);
+      else setA(thrown, 'opacity', 0);
     }};
     actors.push(M); return M;
   }
@@ -1032,7 +1037,7 @@ window.startLife = function (svg, Wd, opt) {
     const fill = q => { const a = q.a, s0 = start[q.i]; if (a.k === 'collect') return lerp(s0, Math.min(1, s0 + (a.share || .5)), c01((q.ms - 400) / (a.dur - 800))); if (a.k === 'unload') return s0 * (1 - smooth(c01((q.ms - 300) / (a.dur - 800)))); return s0; };
     const M = {R, cart: true, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, m = st.p, Ps = S(m);
-      bits.forEach(e => e.setAttribute('opacity', 0));
+      bits.forEach(e => setA(e, 'opacity', 0));
       let w = trail(st, RC); if (!w) w = [m[0] - RC * Math.cos(st.h), m[1] - RC * Math.sin(st.h), m[2]];
       M.fp = [[m[0], m[1], 3], [(m[0] + w[0]) / 2, (m[1] + w[1]) / 2, 8], [w[0], w[1], 10]];   // the cart and its shafts sweep wide on corners: lorries keep further back
       if (!inView(Ps[0], Ps[1], 60)) { Hm.hide(true); Hc.hide(true); return; }
@@ -1055,7 +1060,7 @@ window.startLife = function (svg, Wd, opt) {
   function Cyclist(acts, o) {
     o = o || {};
     const R = round(acts, {turn: 1.4});
-    const H = holder(SPV); H.w.setAttribute('data-a', 'bike'); const FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
+    const H = holder(SPV); setA(H.w, 'data-a', 'bike'); const FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
     const bike = Model(H.w, [
       wh([-9, 0, 5.6]),
       {type: 'rod', a: [-9, 0, 5.6], b: [-1, 0, 6.4], w: 1.1, fill: FR}, {type: 'rod', a: [-9, 0, 5.6], b: [-3.6, 0, 15], w: 1.1, fill: FR},
@@ -1078,7 +1083,7 @@ window.startLife = function (svg, Wd, opt) {
     const M = {R, isV: true, bike: true, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, Ps = S(st.p);
       M.fp = [[st.p[0], st.p[1], 6, st.h, 8]];
-      bits.forEach(e => e.setAttribute('opacity', 0));
+      bits.forEach(e => setA(e, 'opacity', 0));
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); return; }
       H.hide(false);
       const hk = Math.max(.25, a.k === 'collect' ? lerp(start[q.i], 1, c01(q.ms / (a.dur - 600))) : a.k === 'unload' ? (1 - smooth(c01((q.ms - 300) / (a.dur - 900)))) * start[q.i] : start[q.i]);
@@ -1120,9 +1125,9 @@ window.startLife = function (svg, Wd, opt) {
       pole.depth = frame([0, 0, 0], HS).dep(on(.5)) + .5;
       draw3(P, [0, 0, 0], HS, pose);
       const Ts = P.F.toS(T), Bs = P.F.toS(B), d = 'M' + P2(Ts) + 'L' + P2(Bs);
-      lines.forEach(p => p.setAttribute('d', d));
+      lines.forEach(p => setA(p, 'd', d));
       const cs = Math.cos(HS + Math.PI / 2), sn = Math.sin(HS + Math.PI / 2), hb = (k, z) => P2([Bs[0] + 4 * k * cs, Bs[1] + K * 4 * k * sn - z]);
-      head.setAttribute('d', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
+      setA(head, 'd', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
       H.at(m);
     }};
     actors.push(M); return M;
@@ -1138,7 +1143,7 @@ window.startLife = function (svg, Wd, opt) {
     rs.concat([nodes.length - 1]).forEach(k => { legs.push(walk(back.slice(k0, k + 1), {v: 5, ln: 0})); legs.push({k: 'sweep', dur: o.sweep || 4200}); k0 = k; });
     const R = round(legs, {turn: 1.6});
     const H = holder(SPV), P = Puppet(H.w);
-    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
+    if (o.vest) setA(P.parts.torso.p[1], 'stroke', VEST);
     const pole = {name: 'pole', g: mk('g', {}, P.g), depth: 0};
     const lines = [0, 1].map(k => mk('path', {fill: 'none', stroke: k ? '#fff' : INK, 'stroke-width': k ? 1.1 : 2.24, 'stroke-linecap': 'round'}, pole.g));
     const head = mk('path', {fill: '#c49a6c', stroke: INK, 'stroke-width': .6, 'stroke-linejoin': 'round'}, pole.g); P.extra.push(pole);
@@ -1158,9 +1163,9 @@ window.startLife = function (svg, Wd, opt) {
       pole.depth = frame([0, 0, 0], st.h).dep(on(.5)) + .5;
       draw3(P, [0, 0, 0], st.h, pose);
       const Ts = P.F.toS(T), Bs = P.F.toS(B), d = 'M' + P2(Ts) + 'L' + P2(Bs);
-      lines.forEach(p => p.setAttribute('d', d));
+      lines.forEach(p => setA(p, 'd', d));
       const cs = Math.cos(st.h + Math.PI / 2), sn = Math.sin(st.h + Math.PI / 2), hb = (k, z) => P2([Bs[0] + 4 * k * cs, Bs[1] + K * 4 * k * sn - z]);
-      head.setAttribute('d', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
+      setA(head, 'd', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
       H.at(st.p);
     }};
     actors.push(M); return M;
@@ -1179,12 +1184,12 @@ window.startLife = function (svg, Wd, opt) {
       if (vis) { draw3(P, [0, 0, 0], hd, pose); H.at(G0); }
       const L0 = S(along(DL, 0));
       if (vis && u >= 560 && u < 1160) { setKind(thrown, kind); const v = (u - 560) / 600, h0 = P.F.toS([6, 0, 30]); flyTo(thrown, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], L0, v, 8, 540 * v, 1); }
-      else thrown.setAttribute('opacity', 0);
+      else setA(thrown, 'opacity', 0);
       for (let i = 0; i < NFL; i++) {
         const J = Math.floor(ms / TP), jj = J - ((J - i) % NFL + NFL) % NFL, ft = ms - (jj * TP + 1160), el = runs[i];
-        if (!vis || ft < 0 || ft > FLOW) { el.setAttribute('opacity', 0); continue; }
+        if (!vis || ft < 0 || ft > FLOW) { setA(el, 'opacity', 0); continue; }
         setKind(el, [0, 2, 3, 5, 1, 7, 4][((jj % 7) + 7) % 7]);
-        const p = S(along(DL, ft / FLOW * DL.len)); el.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) rotate(${f2(30 * Math.sin(ft / 700 + jj))})`); el.setAttribute('opacity', f2(Math.min(1, (FLOW - ft) / 800)));
+        const p = S(along(DL, ft / FLOW * DL.len)); setA(el, 'transform', `translate(${f2(p[0])} ${f2(p[1])}) rotate(${f2(30 * Math.sin(ft / 700 + jj))})`); setA(el, 'opacity', f2(Math.min(1, (FLOW - ft) / 800)));
       }
     }};
     actors.push(M); return M;
@@ -1371,27 +1376,27 @@ window.startLife = function (svg, Wd, opt) {
     FIRES.forEach(F => {
       const vis = inView(F.at[0], F.at[1] - 40, 60);
       F.el.forEach((c, i) => {
-        if (!vis) { if (c.vis !== 0) { c.setAttribute('opacity', 0); c.vis = 0; } return; }
+        if (!vis) { if (c.vis !== 0) { setA(c, 'opacity', 0); c.vis = 0; } return; }
         const u = ((ms + F.ph + i * 600) % 4200) / 4200, s = .6 + F.s;
-        c.setAttribute('cx', f2(F.at[0] - 26 * s * u * u + 2 * Math.sin(u * 9 + i))); c.setAttribute('cy', f2(F.at[1] - 6 - 58 * s * u));
-        c.setAttribute('r', f2((2.2 + 9 * u) * s)); c.setAttribute('opacity', f2(.62 * Math.min(1, u / .12) * (1 - u))); c.vis = 1;
+        setA(c, 'cx', f2(F.at[0] - 26 * s * u * u + 2 * Math.sin(u * 9 + i))); setA(c, 'cy', f2(F.at[1] - 6 - 58 * s * u));
+        setA(c, 'r', f2((2.2 + 9 * u) * s)); setA(c, 'opacity', f2(.62 * Math.min(1, u / .12) * (1 - u))); c.vis = 1;
       });
     });
     BLOW.forEach(B => {
       const vis = inView(B.a[0], B.a[1], 50);
       B.el.forEach((e, i) => {
-        if (!vis) { e.setAttribute('opacity', 0); return; }
+        if (!vis) { setA(e, 'opacity', 0); return; }
         const u = ((ms + B.ph + i * 1700) % 3600) / 3600;
-        e.setAttribute('transform', `translate(${f2(B.a[0] - 34 * u)} ${f2(B.a[1] - 2 * u - 9 * Math.abs(Math.sin(Math.PI * 2.5 * u)))}) rotate(${f2(-400 * u)})`);
-        e.setAttribute('opacity', f2(Math.min(1, u / .1, (1 - u) / .3)));
+        setA(e, 'transform', `translate(${f2(B.a[0] - 34 * u)} ${f2(B.a[1] - 2 * u - 9 * Math.abs(Math.sin(Math.PI * 2.5 * u)))}) rotate(${f2(-400 * u)})`);
+        setA(e, 'opacity', f2(Math.min(1, u / .1, (1 - u) / .3)));
       });
     });
     FLOAT.forEach(F => {
       const u = (ms / RIVT + F.ph) % 1, d = u * RL.len, p = along(RL, d), j = Math.min(RIV.length - 1, iTop + Math.round(u * (RIV.length - iTop))), w = Math.min(RIV[j][2], 30) * .45;
       const h = headingAt(RL, d, 6), x = p[0] - Math.sin(h) * w * F.sd, y = p[1] + Math.cos(h) * w * F.sd, s = S([x, y, 0]);
-      if (!inView(s[0], s[1], 20)) { F.el.setAttribute('opacity', 0); return; }
-      F.el.setAttribute('transform', `translate(${f2(s[0])} ${f2(s[1])}) rotate(${f2(25 * Math.sin(ms / 900 + F.ph * 20))})`);
-      F.el.setAttribute('opacity', f2(Math.min(1, u / .03, (1 - u) / .08)));
+      if (!inView(s[0], s[1], 20)) { setA(F.el, 'opacity', 0); return; }
+      setA(F.el, 'transform', `translate(${f2(s[0])} ${f2(s[1])}) rotate(${f2(25 * Math.sin(ms / 900 + F.ph * 20))})`);
+      setA(F.el, 'opacity', f2(Math.min(1, u / .03, (1 - u) / .08)));
     });
   }
 
@@ -1495,8 +1500,12 @@ window.startLife = function (svg, Wd, opt) {
     for (const A of actors) if (!A.isV) { if (dt && A.R) settle(A, pblocked(A, ms), dt); A.update(ms); if (A.fp) A.fp.forEach(f => { f[4] = A.name; f[5] = A; soft.push(f); }); }
     emit(ms);
   }
+  // the town steps 30 times a second, on the same frames as the small things in steps.js (deco): the frames in between change
+  // nothing and cost almost nothing, so a busy machine keeps up instead of redrawing the whole town every frame
+  const SLOT = 1000 / 30; let slot = -1;
   function tick(now) {
     raf = requestAnimationFrame(tick);
+    const sl = Math.floor(now / SLOT); if (sl === slot) return; slot = sl;
     const dt = last ? Math.min(80, now - last) : 16; last = now;
     if (!onScreen || document.hidden) return;
     stepAll(clock + dt, dt);
