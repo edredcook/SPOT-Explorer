@@ -1166,10 +1166,11 @@ window.startLife = function (svg, Wd, opt) {
   // the small green tipper: market food waste to the digester at the composting site
   Lorry('tipper', [
     {k: 'load', dur: 4800, from: [[420, 362], [436, 366], [404, 360]], share: .7},
-    drive([[430, 339], [463.5, 339], [463.5, 74]], {fout: true}),
-    backUp([0, 1, 2, 3, 4, 5, 6].map(k => { const t = k / 6 * Math.PI / 2; return [463.5 - 13 * (1 - Math.cos(t)), 74 + 13 * Math.sin(t)]; }).concat([[448, 87]])),   // back round into the yard at the top of the farm road
-    {k: 'tip', dur: 5200, to: [444, 70, 3]},
-    drive([[450, 87], [463.5, 87], [463.5, 339], [430, 339]], {fin: true}),
+    drive([[430, 339], [463.5, 339], [463.5, 59]], {fout: true}),
+    // back round into the yard along its back edge, between the crates and the digester, so nothing tall stands in front of it
+    backUp([0, 1, 2, 3, 4, 5, 6].map(k => { const t = k / 6 * Math.PI / 2; return [463.5 - 8 * (1 - Math.cos(t)), 59 + 8 * Math.sin(t)]; }).concat([[424, 67]])),
+    {k: 'tip', dur: 5200, to: [405, 70, 3]},
+    drive([[426, 67], [463.5, 67], [463.5, 339], [430, 339]], {fin: true}),
   ], {off: 30000});
 
   // a waste picker with a handcart: bottles and cans from the settlement, over the lower footbridge to the recycling yard

@@ -257,9 +257,9 @@ window.buildWorld = function (SP, opt) {
   ];
   const TRACKS = [
     {a: [309, 165], b: [FB2.W[0] - 4, 165], w: 9, farm: 1},   // farm track to the upper footbridge
-    {a: [463.5, 72], b: [463.5, 339], w: 8, farm: 1},
+    {a: [463.5, 55], b: [463.5, 339], w: 8, farm: 1},
     {a: [742, 165], b: [744, 146], w: 6},             // into the open dump
-    {a: [463.5, 88], b: [458, 88], w: 6},             // into the composting site
+    {a: [463.5, 67], b: [458, 67], w: 6},             // into the composting site, along its back edge
     {a: [600, 650], b: [632, 692], w: 6}, {a: [632, 692], b: [650, 718], w: 6} // track to the dump
   ];
   // winding footpaths: settlement to the footbridges, on to the beach road; and through the settlement
@@ -327,8 +327,9 @@ window.buildWorld = function (SP, opt) {
   { const i = near(RIV, 630, 466.5), w = RIV[i][2], pm = RIV[i][0], p0 = pm - w * 1.35 - 5, p1 = pm + w * 1.35 + 5, q0 = 454, q1 = 479, z = 2;
     let s = poly([[p0, q1, 0], [p1, q1, 0], [p1, q1, z], [p0, q1, z]], `fill="#a7a9ac" ${ST}`);
     s += poly([[p0, q0, z], [p1, q0, z], [p1, q1, z], [p0, q1, z]], `fill="#d1d3d4" ${ST}`);
-    for (const qq of [q0, q1 - 1.4]) s += poly([[p0, qq + 1.4, z], [p1, qq + 1.4, z], [p1, qq + 1.4, z + 2.6], [p0, qq + 1.4, z + 2.6]], `fill="#e6e1d3" ${ST}`) + poly([[p0, qq, z + 2.6], [p1, qq, z + 2.6], [p1, qq + 1.4, z + 2.6], [p0, qq + 1.4, z + 2.6]], `fill="#f4f1ea" ${ST}`);
-    item(S(p0, q1)[1] + .5, `<g>${s}</g>`); }
+    const wall = qq => poly([[p0, qq + 1.4, z], [p1, qq + 1.4, z], [p1, qq + 1.4, z + 2.6], [p0, qq + 1.4, z + 2.6]], `fill="#e6e1d3" ${ST}`) + poly([[p0, qq, z + 2.6], [p1, qq, z + 2.6], [p1, qq + 1.4, z + 2.6], [p0, qq + 1.4, z + 2.6]], `fill="#f4f1ea" ${ST}`);
+    // the deck and the far parapet lie under anything crossing; only the near parapet is in front of it
+    item(S(p1, q0)[1] - .2, `<g>${s}${wall(q0)}</g>`); item(S(p0, q1)[1] + .5, `<g>${wall(q1 - 1.4)}</g>`); }
   // wooden footbridges: plank deck, side boards, two rails
   for (const FB of [FB1, FB2]) { const A = FB.A, B = FB.B, hw = 3.6, z = 2, tp = FB.dp * hw, tq = FB.dq * hw;
     const deck = [[A[0] - tp, A[1] - tq, z], [B[0] - tp, B[1] - tq, z], [B[0] + tp, B[1] + tq, z], [A[0] + tp, A[1] + tq, z]];
@@ -337,8 +338,10 @@ window.buildWorld = function (SP, opt) {
     s += poly(deck, `fill="#c49a6c" ${ST}`);
     let pl = ''; for (let k = 1; k < 8; k++) { const t = k / 8, u = S(lerp(A[0], B[0], t) - tp, lerp(A[1], B[1], t) - tq, z), w2 = S(lerp(A[0], B[0], t) + tp, lerp(A[1], B[1], t) + tq, z); pl += `M${f(u[0])} ${f(u[1])}L${f(w2[0])} ${f(w2[1])}`; }
     s += `<path d="${pl}" stroke="#8a6440" stroke-width=".4"/>`;
-    for (const sg of [-1, 1]) { const ra = [A[0] + sg * tp, A[1] + sg * tq], rb = [B[0] + sg * tp, B[1] + sg * tq]; let r = ''; for (let k = 0; k <= 2; k++) { const t = k / 2, u = S(lerp(ra[0], rb[0], t), lerp(ra[1], rb[1], t), z), w2 = S(lerp(ra[0], rb[0], t), lerp(ra[1], rb[1], t), z + 3); r += `M${f(u[0])} ${f(u[1])}L${f(w2[0])} ${f(w2[1])}`; } const u = S(ra[0], ra[1], z + 3), w2 = S(rb[0], rb[1], z + 3); r += `M${f(u[0])} ${f(u[1])}L${f(w2[0])} ${f(w2[1])}`; s += `<path d="${r}" stroke="#8a6440" stroke-width=".6" stroke-linecap="round"/>`; }
-    item(ys(deck) + .3, `<g>${s}</g>`); }
+    // the deck and the far rail lie under anyone crossing; only the near rail is in front of them
+    const nsg = S(A[0] + tp, A[1] + tq)[1] + S(B[0] + tp, B[1] + tq)[1] > S(A[0] - tp, A[1] - tq)[1] + S(B[0] - tp, B[1] - tq)[1] ? 1 : -1; let near = '';
+    for (const sg of [-1, 1]) { const ra = [A[0] + sg * tp, A[1] + sg * tq], rb = [B[0] + sg * tp, B[1] + sg * tq]; let r = ''; for (let k = 0; k <= 2; k++) { const t = k / 2, u = S(lerp(ra[0], rb[0], t), lerp(ra[1], rb[1], t), z), w2 = S(lerp(ra[0], rb[0], t), lerp(ra[1], rb[1], t), z + 3); r += `M${f(u[0])} ${f(u[1])}L${f(w2[0])} ${f(w2[1])}`; } const u = S(ra[0], ra[1], z + 3), w2 = S(rb[0], rb[1], z + 3); r += `M${f(u[0])} ${f(u[1])}L${f(w2[0])} ${f(w2[1])}`; const rl = `<path d="${r}" stroke="#8a6440" stroke-width=".6" stroke-linecap="round"/>`; if (sg === nsg) near = rl; else s += rl; }
+    item(Math.min(...P3(deck).map(v => v[1])) - .2, `<g>${s}</g>`); item(ys(deck) + .3, `<g>${near}</g>`); }
   spots.footbridge = [FB1.v[0], FB1.v[1], 4];
   // streets cross the tributary on low decks with parapets
   for (const r of ROADS.concat(TRACKS.filter(t => t.farm))) {
@@ -348,9 +351,11 @@ window.buildWorld = function (SP, opt) {
     const np = -uq * r.w / 2, nq = up * r.w / 2, A = [r.a[0] + up * t0, r.a[1] + uq * t0], B = [r.a[0] + up * t1, r.a[1] + uq * t1], z = 1.2;
     const deck = [[A[0] + np, A[1] + nq, z], [B[0] + np, B[1] + nq, z], [B[0] - np, B[1] - nq, z], [A[0] - np, A[1] - nq, z]];
     const road = r.w > 10 ? '#d1d3d4' : '#ecdfb8', wall = r.w > 10 ? '#e6e1d3' : '#c49a6c';
-    let s2 = poly(deck, `fill="${road}" stroke="${shade(road, .75)}" stroke-width=".8"`);
-    for (const sg of [1, -1]) { const e = [[A[0] + sg * np, A[1] + sg * nq], [B[0] + sg * np, B[1] + sg * nq]]; s2 += poly([[e[0][0], e[0][1], z], [e[1][0], e[1][1], z], [e[1][0], e[1][1], z + 1.8], [e[0][0], e[0][1], z + 1.8]], `fill="${wall}" stroke="${INK}" stroke-width=".45"`); }
-    item(ys(deck) + .2, `<g>${s2}</g>`);
+    let s2 = poly(deck, `fill="${road}" stroke="${shade(road, .75)}" stroke-width=".8"`), near = '';
+    // the deck and the far parapet lie under anything crossing; only the near parapet is in front of it
+    const sideY = sg => S(A[0] + sg * np, A[1] + sg * nq)[1] + S(B[0] + sg * np, B[1] + sg * nq)[1], nsg = sideY(1) > sideY(-1) ? 1 : -1;
+    for (const sg of [1, -1]) { const e = [[A[0] + sg * np, A[1] + sg * nq], [B[0] + sg * np, B[1] + sg * nq]], w = poly([[e[0][0], e[0][1], z], [e[1][0], e[1][1], z], [e[1][0], e[1][1], z + 1.8], [e[0][0], e[0][1], z + 1.8]], `fill="${wall}" stroke="${INK}" stroke-width=".45"`); if (sg === nsg) near = w; else s2 += w; }
+    item(Math.min(...P3(deck).map(v => v[1])) - .2, `<g>${s2}</g>`); item(ys(deck) + .2, `<g>${near}</g>`);
   }
 
   // ---------- placement: keep buildings off roads, water, hills and each other
@@ -634,7 +639,9 @@ window.buildWorld = function (SP, opt) {
     const pp0 = p0 + w * .1, pp1 = p0 + w * .4, pq0 = q1 - d * .24, pq1 = q1 - d * .08;
     out.fields.push(poly([[pp0 - 2, pq0 - 2], [pp1 + 2, pq0 - 2], [pp1 + 2, pq1 + 2], [pp0 - 2, pq1 + 2]], `fill="#efe9dc"`) + poly([[pp0, pq0], [pp1, pq0], [pp1, pq1], [pp0, pq1]], `fill="#8cd3ea" stroke="#5fb3d4" stroke-width=".6"`));
     // hedges round the plot
-    const HS = 'stroke="#6f9a4a" stroke-width=".35" stroke-linejoin="round"', hg = (a0, b0, a1, b1) => item(S(a0, b1)[1] - .05, `<g>${poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, 1.8], [a0, b1, 1.8]], `fill="#8cbf5f" ${HS}`)}${poly([[a0, b0, 0], [a0, b1, 0], [a0, b1, 1.8], [a0, b0, 1.8]], `fill="#7fb355" ${HS}`)}${poly([[a0, b0, 1.8], [a1, b0, 1.8], [a1, b1, 1.8], [a0, b1, 1.8]], `fill="#a3d073" ${HS}`)}</g>`);
+    const HS = 'stroke="#6f9a4a" stroke-width=".35" stroke-linejoin="round"', hg0 = (a0, b0, a1, b1) => item(S(a0, b1)[1] - .05, `<g>${poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, 1.8], [a0, b1, 1.8]], `fill="#8cbf5f" ${HS}`)}${poly([[a0, b0, 0], [a0, b1, 0], [a0, b1, 1.8], [a0, b0, 1.8]], `fill="#7fb355" ${HS}`)}${poly([[a0, b0, 1.8], [a1, b0, 1.8], [a1, b1, 1.8], [a0, b1, 1.8]], `fill="#a3d073" ${HS}`)}</g>`);
+    // a long hedge goes in short lengths, each sorted by its own front corner, so a lorry going by is never behind the far end of it
+    const hg = (a0, b0, a1, b1) => { const al = a1 - a0 >= b1 - b0, n = Math.max(1, Math.ceil((al ? a1 - a0 : b1 - b0) / 5)); for (let i = 0; i < n; i++) { if (al) hg0(a0 + (a1 - a0) * i / n, b0, a0 + (a1 - a0) * (i + 1) / n, b1); else hg0(a0, b0 + (b1 - b0) * i / n, a1, b0 + (b1 - b0) * (i + 1) / n); } };
     hg(p0, q0, p1, q0 + 1.6); hg(p1 - 1.6, q0 + 1.6, p1, q1);
     // the house
     let s = prism(hp0, hq0, hp1, hq1, 0, h, wall, side, null) + hip(hp0, hq0, hp1, hq1, h, 6, roof), A = '', B = '';
@@ -823,7 +830,7 @@ window.buildWorld = function (SP, opt) {
   // composting and the anaerobic digester, tucked between the hills on the far side of the open dump
   { const [p0, q0, p1, q1] = CMPY;
     out.fields.push(poly([[p0, q0], [p1, q0], [p1, q1], [p0, q1]], `fill="#d6cbb0" stroke="#b4a39c" stroke-width=".8"`) + line([[p0 - 2, q1 + 2], [p0 - 2, q0 - 2], [p1 + 2, q0 - 2], [p1 + 2, q1 + 2], [p0 - 2, q1 + 2]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
-    put('comp', 389, 108, 1.12, 0, LIVE ? S(458, 109)[1] : null);
+    put('comp', 389, 108, 1.12, 0, LIVE ? S(436, 118)[1] : null);   // sorted by the digester's front, so a lorry behind it stays behind it
     spots.comp = [416, 84, 14]; }
   spots.plants = spots.inc;
 
@@ -960,7 +967,7 @@ window.buildWorld = function (SP, opt) {
   fire(764, 120, .8); fire(732, 128, .55); fire(666, 124, .7); fire(694, 108, .5); fire(642, 134, .45);                 // the open dump burning (uncontrolled disposal)
   put('deb5', 800, 140, .5);                                // and litter blowing off it toward the river
   fire(805, 427, .55);                                     // rejects burned at the sorting yard
-  fire(470, 250, .45); put('pileA', 462, 250, .45);         // burning in a field
+  fire(484, 250, .45); put('pileA', 476, 250, .45);         // burning in a field (beside the farm road, not on it)
   // litter carried down the drain, the river and into the sea and onto the beach
   for (let i = 60; i < RIV.length - 12; i += 17) put('litterbits', RIV[i][0] + R(-3, 3), RIV[i][1] + R(-3, 3), .3 + i / RIV.length * .15);
   [[520, 481, .28], [590, 481, .3], [500, 606, .28], [586, 617, .3], [870, 700, .45], [900, 640, .4], [930, 560, .4], [960, 700, .45], [990, 470, .35], [845, 610, .35], [860, 575, .35]].forEach(v => put('litterbits', v[0], v[1], v[2]));
@@ -1026,7 +1033,7 @@ window.buildWorld = function (SP, opt) {
       AUD.push(['veh', p, q]); g1(S(...X(0, W2, 0))[1], s);
     }
     const sacks = (p, q, n, col) => { let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + (i % 3) * 3.6 + R(-.4, .4), q + Math.floor(i / 3) * 3.2); s += `<path d="M${f(x - 2)} ${f(y)}q-.6-3.4 2-4.2q2.6.8 2 4.2Z" fill="${col || '#f4f1ea'}" stroke="${INK}" stroke-width=".4"/>`; } g1(S(p, q + 4)[1], s); };
-    const litter = (p, q, n, r) => { let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + R(-r, r), q + R(-r, r)); s += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.7))}" height="${f(R(.6, 1.1))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada'])}" stroke="${INK}" stroke-width=".15"/>`; } out.top.push(s); };
+    const litter = (p, q, n, r) => { let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + R(-r, r), q + R(-r, r)); s += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.7))}" height="${f(R(.6, 1.1))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada'])}" stroke="${INK}" stroke-width=".15"/>`; } out.ground.push(s); };   // flat on the ground: under anyone walking over it
     const smokeS = (p, q, z, s) => { const [x, y] = S(p, q, z); let sm = '';
       if (LIVE) { for (let i = 0; i < 4; i++) sm += `<circle class="puff" cx="${f(x)}" cy="${f(y - 2)}" r="${f(2.6 * s)}" fill="#e6e7e8" stroke="#939598" stroke-width=".45" style="animation-delay:-${f(i * 1.5)}s"/>`; return sm; }
       for (let i = 0; i < 5; i++) sm += `<circle cx="${f(x - 2 - i * 3 * s)}" cy="${f(y - 4 - i * 6 * s)}" r="${f((2 + i * 1.1) * s)}" fill="#e6e7e8" stroke="#939598" stroke-width=".45" opacity="${f(.9 - i * .15)}"/>`; return sm; };
