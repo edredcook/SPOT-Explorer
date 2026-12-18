@@ -1230,6 +1230,8 @@ window.buildWorld = function (SP, opt) {
       out.top.push(gl); spots.drift = [1062, 668, 0]; }
     // a buoy marking the channel
     { const [x, y] = S(1010, 760); out.top.push(`<g class="bob" style="animation-delay:-.8s"><path d="M${f(x - 2)} ${f(y)}l.8-5h2.400l.8 5Z" fill="#de4e2b" stroke="${INK}" stroke-width=".4"/><path d="M${f(x)} ${f(y - 5)}v-3" stroke="${INK}" stroke-width=".5"/></g><path d="M${f(x - 4)} ${f(y + .6)}q2-1.200 4 0t4 0" fill="none" stroke="#fff" stroke-width=".6"/>`); }
+    // gulls over the working face of the landfill and the open dump: they scatter what they pick at
+    { let gl = ''; [[36, 672, 26], [60, 690, 34], [74, 664, 22], [48, 700, 30], [744, 120, 30], [766, 132, 38], [730, 140, 26]].forEach((v, i) => { const [x, y] = S(v[0], v[1], v[2]); gl += `<path class="gull" style="animation-delay:-${f(i * .9)}s" d="M${f(x - 3)} ${f(y - 1)}q1.600-1.600 3 0q1.400-1.600 3 0" fill="none" stroke="${INK}" stroke-width=".7" stroke-linecap="round"/>`; }); out.top.push(gl); }
     // ================= signs, small enough to need zooming in =================
     // a board painted on a wall that faces us (the +q face, from p0 to p1, between heights z0 and z1)
     const wallSign = (p0, p1, q, z0, z1, txt, bg, fg) => { const [x, y] = S(p0, q, z1), a = Math.SQRT1_2, b = -K * Math.SQRT1_2, L = p1 - p0, H = z1 - z0, fs = H * .62;
