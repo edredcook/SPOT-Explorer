@@ -840,6 +840,7 @@ class HomeTests(unittest.TestCase):
         for spot in ('transfer', 'hwrc', 'gas', 'leachate', 'capped', 'junk', 'reproc', 'hamlet', 'boom', 'seabed', 'ship', 'net'):
             self.assertIn('spots.%s = [' % spot, world)
         self.assertIn("'dust cart to transfer station'", life)
+        self.assertIn("'fisher (tide line)'", life)
         # step 5 adds up by municipality, region or the whole island, in total or per person, and a municipality's card
         # has a what-if for its collection and disposal that re-adds the island
         for hook in ('function setView(', 'function hud(', 'Per person', 'Municipalities', 'Regions', 'What if?'):
