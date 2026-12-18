@@ -63,7 +63,7 @@ const lab = (small, span, pre) => `${pre || ''}<div><small>${small}</small><span
 const SRC = [[[500, 690, 8], [-20, 100], 'Uncollected waste', 'Burned in yards, dumped nearby', () => BURN() + DEB()],
   [[880, 520, 2], [50, -50], 'Littering', 'Dropped on the beach and streets', () => DEB()],
   [[220, 618, 8], [-30, -70], 'Collection system', 'Spills from skips and carts', () => DEB()],
-  [[756, 124, 16], [-70, -46], 'Uncontrolled disposal', 'The open dump burns; bits blow away', () => BURN() + DEB()],
+  ['dumpfire', [-70, -46], 'Uncontrolled disposal', 'A fire on the open dump; bits blow away', () => BURN() + DEB()],
   [null, [-120, -40], 'Sorting rejects', 'Burned or dumped at the yard', () => BURN() + DEB()],
   [[800, 712, 0], [80, 40], 'Debris', 'Washed down the river to the sea', () => DEB()]];
 // places to click while looking around: at = [p, q, z], r = size in town units, s = the steps that cover it
@@ -78,7 +78,8 @@ const PLACES = sp => [
   {at: sp.rec, r: 30, t: 'Recycling centre', x: 'Sorted plastic, paper, glass and metal are baled and sent to be made into new things.', s: [3]},
   {at: sp.rejects, r: 16, t: 'Sorting yard', x: 'Waste pickers sell what they have gathered. What cannot be sold, the rejects, is dumped or burned here.', s: [3, 4]},
   {at: sp.comp, r: 32, t: 'Composting', x: 'Food and garden waste is turned into compost for the fields.', s: [3]},
-  {at: sp.dump, r: 40, t: 'Open dump', x: 'Uncontrolled disposal: waste is tipped in the open. It often burns, light plastic blows away, and animals graze on it.', s: [3, 4]},
+  {at: sp.dump, r: 40, t: 'Open dump', x: 'Uncontrolled disposal: waste is tipped in the open and piles up into a mound. Waste pickers climb it for anything they can sell, cows graze on it, light plastic blows away, and fires break out and smoulder.', s: [3, 4]},
+  {at: sp.pstore, r: 16, t: "Pickers' store", x: 'Waste pickers carry what they find on the dump down to their store, sort it into bottles, cans, card and film, and weigh it before it is sold on. In many towns, waste pickers do much of the recycling.', s: [3], f: 1},
   {at: sp.home, r: 26, t: 'Uncollected waste', x: 'Where no one collects, people burn their waste in the yard or dump it nearby.', s: [3, 4]},
   {at: sp.dump2, r: 20, t: 'Dump by the river', x: 'Waste dumped by the water burns, and what is left washes away downstream.', s: [4]},
   {at: sp.beach, r: 34, t: 'Beach', x: 'Litter dropped on the beach and in the streets is one of the ways plastic escapes. Left on the sand, it is soon washed into the sea.', s: [4]},
@@ -123,9 +124,9 @@ function PINS() {
      {at: sp.study, d: [44, 50], h: lab('What it is made of', 'Predicted' + range(30, 58, 45))},
      {at: [220, 618, 8], d: [70, 18], h: lab('Collected', 'Predicted' + range(40, 86, 66))},
      {at: [50, 680, 0], d: [-54, 46], h: lab('Where it goes', 'Predicted' + range(15, 55, 33))}],
-    [[0, ...sp.rec, 60, 30], [1, ...sp.comp, -64, 24], [2, ...sp.inc, 56, -40], [3, 50, 680, 0, -40, 50], [4, 756, 124, 16, -20, -66], [6, 500, 690, 8, -40, 66], [7, 880, 520, 2, 56, 20]]
+    [[0, ...sp.rec, 60, 30], [1, ...sp.comp, -64, 24], [2, ...sp.inc, 56, -40], [3, 50, 680, 0, -40, 50], [4, ...sp.dumptop, -20, -66], [6, 500, 690, 8, -40, 66], [7, 880, 520, 2, 56, 20]]
       .map(([i, p, q, z, dx, dy]) => ({at: [p, q, z], d: [dx, dy], h: sw(i) + lab(FATE[i], pct(sh[i])), c: sw(i) + `<span>${pct(sh[i])}</span>`})),
-    SRC.map((v, j) => ({at: v[0] || sp.rejects, d: v[1], h: lab(v[2], v[3], v[4]()), c: j < 5 ? `<b class="no">${j + 1}</b>` : DEB()})),
+    SRC.map((v, j) => ({at: typeof v[0] === 'string' ? sp[v[0]] : v[0] || sp.rejects, d: v[1], h: lab(v[2], v[3], v[4]()), c: j < 5 ? `<b class="no">${j + 1}</b>` : DEB()})),
     []];
 }
 
@@ -157,7 +158,7 @@ function fx() {
   const S = W.S, P = (p, q, z) => S(p, q, z || 0).map(v => v.toFixed(1)).join(' ');
   const sh = AGG.world.shares, O = [215, 420, 14];
   // arcs from the homes to where the waste ends up, width by world share
-  const sp = W.spots, ends = [[0, ...sp.rec], [1, ...sp.comp], [2, ...sp.inc], [3, 60, 676, 2], [4, 756, 124, 16], [6, 500, 690, 8], [7, 880, 520, 2]];
+  const sp = W.spots, ends = [[0, ...sp.rec], [1, ...sp.comp], [2, ...sp.inc], [3, 60, 676, 2], [4, ...sp.dumptop], [6, 500, 690, 8], [7, 880, 520, 2]];
   let a = '';
   ends.slice().sort((x, y) => sh[y[0]] - sh[x[0]]).forEach((e, j) => {
     const [i, p1, q1, z1] = e, dist = Math.hypot(p1 - O[0], q1 - O[1]), H = 40 + dist * .12;
@@ -168,7 +169,7 @@ function fx() {
   });
   a += `<circle cx="${S(...O)[0]}" cy="${S(...O)[1]}" r="5" fill="#fff" stroke="#16273a" stroke-width="1.5"/>`;
   // fires glowing and debris washing down the river (step 4)
-  const glow = [[500, 690, 4], [562, 726, 4], [470, 250, 4], [682, 706, 5], [764, 120, 9], [732, 128, 6], [sp.rejects[0] + 2, sp.rejects[1], 5]].map(v => { const s = S(...v); return `<circle class="glow" cx="${s[0].toFixed(1)}" cy="${s[1].toFixed(1)}" r="16" fill="url(#mfglow)"/>`; }).join('');
+  const glow = [[500, 690, 4], [562, 726, 4], [484, 250, 4], [682, 706, 5], [sp.dumpfire[0], sp.dumpfire[1], sp.dumpfire[2] + 3], [sp.rejects[0] + 2, sp.rejects[1], 5]].map(v => { const s = S(...v); return `<circle class="glow" cx="${s[0].toFixed(1)}" cy="${s[1].toFixed(1)}" r="16" fill="url(#mfglow)"/>`; }).join('');
   const riv = [[790, 134], [818, 150], [812, 172], [772, 200], [728, 212], [694, 246], [690, 296], [708, 342], [684, 392], [646, 424], [624, 466], [630, 498], [622, 528], [606, 556], [600, 586], [614, 614], [648, 636], [694, 654], [740, 672], [772, 688], [798, 700], [822, 712], [848, 726], [876, 740], [905, 752]];
   const dr = 'M' + riv.map(v => P(v[0], v[1], 0)).join('L');
   svg.insertAdjacentHTML('beforeend', `<defs><radialGradient id="mfglow"><stop offset="0" stop-color="#ffb02e" stop-opacity=".9"/><stop offset=".5" stop-color="#f26a1b" stop-opacity=".35"/><stop offset="1" stop-color="#f26a1b" stop-opacity="0"/></radialGradient></defs>

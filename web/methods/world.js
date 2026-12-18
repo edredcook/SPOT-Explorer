@@ -23,6 +23,7 @@ window.buildWorld = function (SP, opt) {
   const rndA = mkRnd(seed), rndB = mkRnd(7719);
   let rnd = rndA;
   const extra = fn => { const keep = rnd; rnd = rndB; try { return fn(); } finally { rnd = keep; } };
+  const rndC = mkRnd(5150), extraC = fn => { const keep = rnd; rnd = rndC; try { return fn(); } finally { rnd = keep; } };   // the dump as redone on 18 Dec
   const R = (a, b) => a + (b - a) * rnd();
   const pick = a => a[Math.floor(rnd() * a.length)];
   const out = {under: [], ground: [], fields: [], pit: [], hills: [], items: [], top: []}, spots = {}, AUD = [];
@@ -873,13 +874,9 @@ window.buildWorld = function (SP, opt) {
   // ---------- informal dumping on the river bank by the mouth
   put('dump', 664, 730, 1); put('pileB', 688, 724, .75); claim(634, 704, 708, 754); spots.dump2 = [682, 714, 14];
   // ---------- the open dump upstream: heaps of her waste piles, litter, pickers, a flatbed tipping
-  { const hp = []; for (let i = 0; i < 62; i++) { const t = R(0, Math.PI * 2), d = Math.sqrt(rnd()) * .8; hp.push([DU.pc + Math.cos(t) * DU.rp * d, DU.qc + Math.sin(t) * DU.rq * d, R(.55, 1.05), pick(['pileA', 'pileB', 'pileA'])]); }
-    hp.forEach(v => put(v[3], v[0], v[1], v[2]));
-    put('dump', 748, 122, 1.25); put('dump', 770, 132, .95, 0, null, true); put('dump', 668, 116, 1.15); put('dump', 694, 132, 1, 0, null, true); put('dump', 640, 128, .85);
-    [[724, 136, .5], [782, 118, .5], [760, 142, .45], [736, 112, .45], [650, 112, .5], [628, 132, .45], [676, 146, .5], [700, 100, .45]].forEach(v => put('litterbits', v[0], v[1], v[2]));
-    put('bagbits', 716, 124, .5); put('bagbits', 790, 136, .45); put('bagbits', 646, 140, .5); put('bagbits', 684, 104, .45);
-    put('pkman', 726, 144, .55); put('pkman', 660, 104, .55); put('pdman', 638, 140, .55, 0, null, true); if (!LIVE) { put('pkman', 786, 146, .55); put('pdman', 770, 150, .55); }   // live: the brown cow grazes here
-    spots.dump = [712, 124, 22]; }
+  // (its heaps were drawn here until 18 Dec; their random draws are kept so that everything drawn after stays where it was.
+  // The dump itself, a mound with the pickers' store at its foot, is drawn after the round 7 block, from its own stream.)
+  for (let i = 0; i < 62; i++) { R(0, 1); rnd(); R(0, 1); pick([0, 1, 2]); }
   // pickers' shacks on the near side of the dump, between it and the hills
   OCC.splice(SHI, 3); claim(583, 97, 598, 112); claim(572, 141, 585, 155);   // the huts
   for (const [Z, N] of [[SHZ, 6], [SHR, 2], [SHF, 4]]) for (let i = 0, n = 0; i < 400 && n < N; i++) {
@@ -890,7 +887,7 @@ window.buildWorld = function (SP, opt) {
     sh += `<path d="${ln}" stroke="${INK}" stroke-width=".3" opacity=".55"/>` + win(p + w * .55, q + d, 0, w * .22, h * .6, 'q', '#5a3f28');
     item(ys([[p + w, q + d]]), `<g>${sh}</g>`); claim(p, q, p + w, q + d); n++;
   }
-  put('bagbits', 700, 150, .45); if (!LIVE) put('pkman', 708, 132, .55); put('litterbits', 806, 150, .4);   // live: a cow grazes where the picker stands
+  put('bagbits', 700, 150, .45); put('litterbits', 806, 150, .4);
 
   // ---------- reeds where the river meets the sea
   for (let i = 0; i < 46; i++) { const t = R(0, 1), p = 730 + t * 70 + R(-20, 20), q = 650 + t * 70 + R(-18, 18); if (inRiver(p, q, -1) || inSea(p, q, -2) || onRoad(p, q, 1)) continue; const [x, y] = S(p, q); out.top.push(`<path d="M${f(x)} ${f(y)}l-1.2-4M${f(x)} ${f(y)}l.3-5M${f(x)} ${f(y)}l1.5-3.6" stroke="#5d8a4c" stroke-width=".7" stroke-linecap="round"/>`); }
@@ -959,17 +956,16 @@ window.buildWorld = function (SP, opt) {
 
   // ---------- emissions: fires with open burning arrows and smoke, debris arrows, litter on the move
   spots.fires = [];
-  function fire(p, q, s) {
-    put('fire1', p, q, s); put('emit1', p + 3, q - 9, s * .8, 0, S(p, q)[1] + .1); spots.fires.push([p, q, s]);
+  function fire(p, q, s, z) {
+    z = z || 0; put('fire1', p, q, s, z, z ? S(p, q)[1] : null); put('emit1', p + 3, q - 9, s * .8, z, S(p, q)[1] + .1); spots.fires.push([p, q, s, z]);
     if (LIVE) return;
-    const [x, y] = S(p, q); let sm = '';
+    const [x, y] = S(p, q, z); let sm = '';
     for (let i = 0; i < 6; i++) sm += `<circle cx="${f(x - 2 - i * 3)}" cy="${f(y - 16 * s - i * 6.5)}" r="${f(2.2 + i * 1.2)}" fill="#d9dadb" stroke="#939598" stroke-width=".45" opacity="${f(.92 - i * .13)}"/>`;
     out.top.push(sm);
   }
   fire(500, 690, .6); put('pileA', 492, 688, .45); spots.home = [500, 690, 8];     // backyard burning (uncollected waste)
   fire(562, 726, .5); put('pileA', 556, 724, .4);
   fire(682, 706, .55);                                     // informal dumping by the mouth, burning
-  fire(764, 120, .8); fire(732, 128, .55); fire(666, 124, .7); fire(694, 108, .5); fire(642, 134, .45);                 // the open dump burning (uncontrolled disposal)
   put('deb5', 800, 140, .5);                                // and litter blowing off it toward the river
   fire(805, 427, .55);                                     // rejects burned at the sorting yard
   fire(484, 250, .45); put('pileA', 476, 250, .45);         // burning in a field (beside the farm road, not on it)
@@ -1260,6 +1256,124 @@ window.buildWorld = function (SP, opt) {
     sign(596, 852, ['FRESH FISH'], {bg: '#6eaada', fg: '#ffffff'});
   });
   // <<< round7
+  // ---------- the open dump, redone (Ed, 18 Dec 2026): a tall mound of waste with things on it that stand out, one small fire
+  // instead of smoke everywhere, the pickers' paths up its face and their store at its left foot, where they sort what they
+  // bring down. From its own random stream, so nothing else in the town moves.
+  const HEAP = {pc: 726, qc: 108, rp: 58, rq: 30, H: 36, top: .2, N: 16};
+  const heapW = t => 1 + .07 * Math.sin(3 * t + 1) + .05 * Math.cos(5 * t + 2);
+  const heapD = (p, q) => { const a = (p - HEAP.pc) / HEAP.rp, b = (q - HEAP.qc) / HEAP.rq; return Math.hypot(a, b) / heapW(Math.atan2(b, a)); };
+  // the height above the ground: a flat top where the waste is tipped, falling away at about the same slope all round
+  const heapG = d => d >= 1 ? 0 : d <= HEAP.top ? 1 : 1 - Math.pow((d - HEAP.top) / (1 - HEAP.top), 1.15);
+  const heapZ = (p, q) => HEAP.H * heapG(heapD(p, q));
+  // the drawn mound is N layers; what stands on it stands on the layer that shows there
+  const heapZs = (p, q) => { const z = heapZ(p, q); return Math.floor(z / HEAP.H * HEAP.N + 1e-6) * HEAP.H / HEAP.N; };
+  extraC(() => {
+    const {pc, qc, rp, rq, H, N} = HEAP, ST5 = `stroke="${INK}" stroke-width=".45" stroke-linejoin="round"`;
+    const at = (p, q, z) => { const v = S(p, q, z || 0); return f(v[0]) + ' ' + f(v[1]); };
+    const ring = (d, z) => { const L = []; for (let j = 0; j < 64; j++) { const t = j / 64 * Math.PI * 2, w = heapW(t) * d; L.push([pc + Math.cos(t) * rp * w, qc + Math.sin(t) * rq * w, z]); } return L; };
+    const dOf = g => g >= 1 ? HEAP.top : HEAP.top + (1 - HEAP.top) * Math.pow(1 - g, 1 / 1.15);
+    const inHeap = (p, q, m) => heapD(p, q) < 1 - (m || 0);
+    // the mound, one layer at a time from the bottom: each a little lighter, flecked with what it is made of
+    const TER = ['#6b645b', '#81796e', '#988e80', '#b1a694'];
+    const FLECK = ['#ffffff', '#ffffff', '#f4f1ea', '#95d7df', '#6eaada', '#3b3a3c', '#58595b', '#de4e2b', '#f6a542', '#edc721', '#2f9e53', '#8fad84', '#bcbec0'];
+    const fl = Array.from({length: N}, () => '');
+    for (let i = 0; i < 2600; i++) { const p = R(pc - rp * 1.1, pc + rp * 1.1), q = R(qc - rq * 1.1, qc + rq * 1.1); if (!inHeap(p, q, .02)) continue;
+      const z = heapZs(p, q), k = Math.min(N - 1, Math.round(z / H * N)), [x, y] = S(p, q, z), c = pick(FLECK), w = R(.7, 1.9), h = R(.45, 1.1);
+      fl[k] += rnd() < .3 ? `<path d="M${f(x)} ${f(y)}l${f(w)} ${f(-h * .4)}l${f(-w * .3)} ${f(h)}z" fill="${c}"/>` : `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${c}"/>`; }
+    // bin bags, mostly white, a few black and blue, tied at the neck
+    for (let i = 0; i < 520; i++) { const p = R(pc - rp, pc + rp), q = R(qc - rq, qc + rq); if (!inHeap(p, q, .05)) continue;
+      const z = heapZs(p, q), k = Math.min(N - 1, Math.round(z / H * N)), [x, y] = S(p, q, z), r = R(.9, 1.6), c = rnd() < .72 ? '#ffffff' : pick(['#3b3a3c', '#6eaada', '#f4f1ea', '#95d7df']);
+      fl[k] += `<path d="M${f(x - r)} ${f(y)}q0 ${f(-r * 1.3)} ${f(r)} ${f(-r * 1.3)}q${f(r)} 0 ${f(r)} ${f(r * 1.3)}z" fill="${c}" stroke="${INK}" stroke-width=".25"/><path d="M${f(x - .3)} ${f(y - r * 1.3)}l.3 -.6l.3 .6" fill="none" stroke="${INK}" stroke-width=".25"/>`; }
+    // its outline on screen: the hull of every layer, filled with the darkest colour and inked, so the mound reads as one heap
+    const all = []; for (let k = 0; k <= N; k++) P3(ring(k ? dOf(Math.min(1, k / N)) : 1, Math.min(N, k) * H / N)).forEach(v => all.push(v));
+    const hull = (() => { const a = all.slice().sort((u, v) => u[0] - v[0] || u[1] - v[1]), cr = (o, u, v) => (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]), lo = [], up = [];
+      for (const v of a) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], v) <= 0) lo.pop(); lo.push(v); }
+      for (const v of a.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], v) <= 0) up.pop(); up.push(v); }
+      return lo.slice(0, -1).concat(up.slice(0, -1)); })();
+    const hx = hull.map(v => v[0]), gid = 'heapsh' + (LIVE ? 'L' : '');
+    let mound = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${f(Math.min(...hx))}" x2="${f(Math.max(...hx))}" y1="0" y2="0"><stop offset="0" stop-color="#231f20" stop-opacity=".34"/><stop offset=".55" stop-color="#231f20" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient></defs>`;
+    mound += `<polygon points="${pts(hull)}" fill="${TER[0]}" stroke="${INK}" stroke-width=".8" stroke-linejoin="round"/>`;
+    for (let k = 0; k < N; k++) { const z = k * H / N, d = k ? dOf(k / N) : 1;
+      const ter = k % 4 === 0 && k;          // every fourth layer is the lip of a terrace, inked
+      mound += `<polygon points="${pts(P3(ring(d, z)))}" fill="${TER[k >> 2]}" stroke="${ter ? INK : shade(TER[k >> 2], .9)}" stroke-width="${ter ? .6 : .45}" stroke-linejoin="round"/>` + fl[k]; }
+    // light from the right: the left flank in shade
+    mound += `<polygon points="${pts(hull)}" fill="url(#${gid})"/><polygon points="${pts(hull)}" fill="none" stroke="${INK}" stroke-width=".8" stroke-linejoin="round"/>`;
+    // the whole mound sorts by its back edge: what is behind it is drawn first and hidden, what stands on it or in front comes after
+    item(Math.min(...ring(1, 0).map(v => S(v[0], v[1])[1])) - .5, `<g>${mound}</g>`);
+
+    // ---- things that stand out on it, each sorted by where it stands
+    const on = (p, q) => heapZs(p, q);
+    const g1 = (p, q, s, fp) => { item(S(p, q)[1], `<g>${s}</g>`, fp || [p - 1, q - 1, p + 1, q + 1], null); };   // sorted by its nearest corner (p, q)
+    const cyl = (p, q, r, h, col, z0, top) => { const [x, y] = S(p, q, z0 || 0), ry = r * K * Math.SQRT2 * .72; return `<path d="M${f(x - r)} ${f(y)}A${f(r)} ${f(ry)} 0 0 0 ${f(x + r)} ${f(y)}V${f(y - h)}A${f(r)} ${f(ry)} 0 0 1 ${f(x - r)} ${f(y - h)}Z" fill="${col}" ${ST5}/><ellipse cx="${f(x)}" cy="${f(y - h)}" rx="${f(r)}" ry="${f(ry)}" fill="${top || shade(col, 1.12)}" ${ST5}/>`; };
+    const cube = (p0, q0, w, d, z0, h, c) => prism(p0, q0, p0 + w, q0 + d, z0, z0 + h, c, shade(c, .84), shade(c, 1.12));
+    // tyres, stacked or lying about
+    const tyres = (p, q, n) => { const z = on(p, q); let s = ''; for (let i = 0; i < n; i++) { const [x, y] = S(p + (i % 2) * .5, q, z + i * 1.3), r = 2.5, ry = r * K * Math.SQRT2 * .72;
+      s += `<path d="M${f(x - r)} ${f(y)}A${f(r)} ${f(ry)} 0 0 0 ${f(x + r)} ${f(y)}V${f(y - 1.3)}A${f(r)} ${f(ry)} 0 0 1 ${f(x - r)} ${f(y - 1.3)}Z" fill="#3b3a3c" ${ST5}/><ellipse cx="${f(x)}" cy="${f(y - 1.3)}" rx="${f(r)}" ry="${f(ry)}" fill="#58595b" ${ST5}/><ellipse cx="${f(x)}" cy="${f(y - 1.3)}" rx="${f(r * .48)}" ry="${f(ry * .48)}" fill="#231f20"/>`; }
+      g1(p - 1.8, q + 1.8, s, [p - 2.5, q - 2.5, p + 2.5, q + 2.5]); };
+    // a fridge standing, one lying on its back
+    const fridge = (p, q, lying) => { const z = on(p, q); if (lying) { g1(p, q + 4, cube(p, q, 8, 4, z, 3.4, '#f4f1ea') + `<path d="M${at(p + 5.6, q + 4, z + .4)}L${at(p + 5.6, q + 4, z + 3)}" stroke="${INK}" stroke-width=".35"/>`, [p, q, p + 8, q + 4]); return; }
+      g1(p, q + 3.4, cube(p, q, 3.6, 3.4, z, 8.2, '#f4f1ea') + `<path d="M${at(p, q + 3.4, z + 5.4)}L${at(p + 3.6, q + 3.4, z + 5.4)}M${at(p + 3, q + 3.4, z + 6.2)}L${at(p + 3, q + 3.4, z + 7.6)}M${at(p + 3, q + 3.4, z + 2.6)}L${at(p + 3, q + 3.4, z + 4.6)}" stroke="${INK}" stroke-width=".4"/>`, [p, q, p + 3.6, q + 3.4]); };
+    // a washing machine with its round door
+    const washer = (p, q) => { const z = on(p, q), [x, y] = S(p + 1.8, q + 3.4, z + 2.1); g1(p, q + 3.4, cube(p, q, 3.4, 3.4, z, 4, '#e6e1d3') + `<ellipse cx="${f(x + 1.2)}" cy="${f(y)}" rx="1.05" ry="1.25" fill="#6e8fa8" ${ST5}/>`, [p, q, p + 3.4, q + 3.4]); };
+    // a car with no wheels, gone to rust
+    const wreck = (p, q) => { const z = on(p, q), RU = '#b5652b';
+      let s = cube(p, q, 13, 6, z + .6, 3, RU) + cube(p + 3.4, q + .7, 6, 4.6, z + 3.6, 2.6, '#c47a3d');
+      s += poly([[p + 3.6, q + 5.3, z + 4], [p + 9.2, q + 5.3, z + 4], [p + 9.2, q + 5.3, z + 5.8], [p + 3.6, q + 5.3, z + 5.8]], `fill="#95d7df" ${ST5}`) + poly([[p + 3.4, q + 1.2, z + 4], [p + 3.4, q + 5, z + 4], [p + 3.4, q + 5, z + 5.8], [p + 3.4, q + 1.2, z + 5.8]], `fill="#3b3a3c" ${ST5}`);
+      s += `<path d="M${at(p + 1, q + 6, z + 1.4)}L${at(p + 12, q + 6, z + 1.4)}" stroke="#7a3d17" stroke-width=".5" stroke-dasharray="1.6 1.1"/>` + `<ellipse cx="${f(S(p + 2.6, q + 6, z + .7)[0])}" cy="${f(S(p + 2.6, q + 6, z + .7)[1])}" rx="1.3" ry=".9" fill="#231f20"/><ellipse cx="${f(S(p + 10.4, q + 6, z + .7)[0])}" cy="${f(S(p + 10.4, q + 6, z + .7)[1])}" rx="1.3" ry=".9" fill="#231f20"/>`;
+      g1(p, q + 6, s, [p, q, p + 13, q + 6]); };
+    // a mattress, a broken sofa, plastic drums, crates, a pallet, an old television
+    const mattress = (p, q) => { const z = on(p, q); let s = cube(p, q, 9, 5.6, z, 1.4, '#dfe9f1'); for (let i = 1; i < 5; i++) s += `<path d="M${at(p + i * 1.8, q, z + 1.4)}L${at(p + i * 1.8, q + 5.6, z + 1.4)}" stroke="#8fbcd8" stroke-width=".5"/>`; g1(p, q + 5.6, s, [p, q, p + 9, q + 5.6]); };
+    const sofa = (p, q) => { const z = on(p, q), C = '#c4483a'; g1(p, q + 4, cube(p, q, 8, 1.4, z, 5, C) + cube(p, q + 1.4, 8, 2.6, z, 2.4, shade(C, 1.08)) + cube(p, q + 1.4, 1.3, 2.6, z, 3.6, C) + cube(p + 6.7, q + 1.4, 1.3, 2.6, z, 3.6, C) + `<path d="M${at(p + 3.2, q + 4, z + 2.4)}l.6 -1.4l.9 .8" fill="none" stroke="#f4f1ea" stroke-width=".5"/>`, [p, q, p + 8, q + 4]); };
+    const drum = (p, q, c) => { const z = on(p, q); g1(p - 1, q + 1, cyl(p, q, 1.5, 3.8, c, z) + `<path d="M${at(p - 1.5, q, z + 1.3)}L${at(p + 1.5, q, z + 1.3)}M${at(p - 1.5, q, z + 2.6)}L${at(p + 1.5, q, z + 2.6)}" stroke="${shade(c, .7)}" stroke-width=".4"/>`, [p - 1.5, q - 1.5, p + 1.5, q + 1.5]); };
+    const crate = (p, q, c, n) => { const z = on(p, q); let s = ''; for (let i = 0; i < (n || 1); i++) s += cube(p, q, 3, 3, z + i * 2.2, 2.2, c) + `<path d="M${at(p + 1, q + 3, z + i * 2.2 + .5)}h1.4M${at(p, q + 1, z + i * 2.2 + .5)}" stroke="${shade(c, .6)}" stroke-width=".5"/>`; g1(p, q + 3, s, [p, q, p + 3, q + 3]); };
+    const pallet = (p, q) => { const z = on(p, q); let s = cube(p, q, 6, 5, z, .9, '#c49a6c'); for (let i = 1; i < 5; i++) s += `<path d="M${at(p + i * 1.2, q, z + .9)}L${at(p + i * 1.2, q + 5, z + .9)}" stroke="#8a6440" stroke-width=".4"/>`; g1(p, q + 5, s, [p, q, p + 6, q + 5]); };
+    const tv = (p, q) => { const z = on(p, q); g1(p, q + 2.6, cube(p, q, 3, 2.6, z, 2.8, '#808285') + poly([[p + .4, q + 2.6, z + .5], [p + 2.6, q + 2.6, z + .5], [p + 2.6, q + 2.6, z + 2.4], [p + .4, q + 2.6, z + 2.4]], `fill="#231f20"`), [p, q, p + 3, q + 2.6]); };
+    // heaps of bags, and her own dump drawings, lying on the layer where they are
+    const bags = (p, q, s) => put('bagbits', p, q, s, on(p, q), S(p, q)[1]);
+    const lit = (p, q, s) => put('litterbits', p, q, s, on(p, q), S(p, q)[1]);
+    const her = (id, p, q, s, mir) => put(id, p, q, s, on(p, q), S(p, q)[1], mir);
+    // (placed off the pickers' paths up the face, which life.js walks)
+    [[672, 104, .55, 'pileA'], [694, 92, .5, 'pileB'], [748, 94, .55, 'pileA'], [776, 104, .5, 'pileB'], [706, 132, .5, 'pileB'], [764, 124, .5, 'pileA'], [730, 92, .5, 'pileA'], [684, 128, .48, 'pileA'], [740, 136, .45, 'pileB'], [660, 124, .45, 'pileB'],
+      [676, 118, .42, 'pileB'], [690, 110, .4, 'pileA'], [698, 126, .42, 'pileA'], [722, 124, .45, 'pileB'], [736, 120, .4, 'pileA'], [756, 128, .42, 'pileB'], [770, 116, .4, 'pileA'], [718, 104, .42, 'pileB'], [742, 100, .4, 'pileB'], [700, 100, .4, 'pileA']].forEach(v => her(v[3], v[0], v[1], v[2]));
+    her('dump', 712, 98, .6); her('dump', 752, 106, .48, true);
+    tyres(690, 98, 3); tyres(760, 115, 2); tyres(744, 130, 1); tyres(678, 106, 1);
+    fridge(716, 99); fridge(734, 95, true); washer(686, 121);
+    wreck(724, 112);
+    mattress(772, 114); sofa(758, 123); tv(701, 96);
+    drum(708, 104, '#4a78b0'); drum(770, 108, '#f6a542'); drum(740, 106, '#2f9e53');
+    crate(764, 101, '#edc721', 2); crate(712, 92, '#de4e2b'); pallet(716, 126);
+    [[704, 112, .5], [746, 114, .5], [676, 132, .45], [768, 98, .45], [726, 128, .45], [696, 140, .42], [662, 132, .42]].forEach(v => bags(v[0], v[1], v[2]));
+    [[728, 104, .5], [698, 120, .45], [756, 112, .45], [680, 100, .45], [748, 134, .42], [668, 118, .4], [712, 138, .4]].forEach(v => lit(v[0], v[1], v[2]));
+    spots.dump = [720, 110, H + 6];
+    // one small fire, at the back of the top; its smoke is the only smoke on the dump
+    { const fp = 762, fq = 110; fire(fp, fq, .55, on(fp, fq)); spots.dumpfire = [fp, fq, on(fp, fq)]; }
+    spots.dumptop = [718, 108, H];
+
+    // ---- the pickers' store at the dump's left foot: a tarp on poles over sacks of sorted material, heaps of bottles,
+    // cans and card in the open, a scale to weigh what is sold, a handcart
+    const SY = [608, 113, 645, 148];
+    out.fields.push(poly([[SY[0], SY[1]], [SY[2], SY[1]], [SY[2], SY[3]], [SY[0], SY[3]]], `fill="#d6cbb0" stroke="#b4a39c" stroke-width=".7"`));
+    // the shelter: four poles, a blue tarp sloping down to the front; under it, white sacks filled with sorted plastic
+    { const p0 = 613, q0 = 115, p1 = 632, q1 = 125, zb = 9, zf = 7.4; let s = '';
+      [[p0 + 1, q0 + 1, 'p', '#6eaada'], [p0 + 6, q0 + 1, 'p', '#f4f1ea'], [p0 + 11, q0 + 1, 'p', '#95d7df'], [p0 + 3.4, q0 + 5, 'p', '#f4f1ea'], [p0 + 8.4, q0 + 5, 'p', '#edc721'], [p0 + 13.4, q0 + 5, 'p', '#f4f1ea']]
+        .forEach(([p, q, , c]) => { s += cube(p, q, 4, 4, 0, 4.6, '#f4f1ea') + poly([[p + .5, q + .5, 4.6], [p + 3.5, q + .5, 4.6], [p + 3.5, q + 3.5, 4.6], [p + .5, q + 3.5, 4.6]], `fill="${c}" ${ST5}`); });
+      s += [[p0, q0, zb], [p1, q0, zb], [p0, q1, zf], [p1, q1, zf]].map(v => `<path d="M${at(v[0], v[1], 0)}L${at(v[0], v[1], v[2])}" stroke="${INK}" stroke-width=".9"/><path d="M${at(v[0], v[1], 0)}L${at(v[0], v[1], v[2])}" stroke="#a97c50" stroke-width=".45"/>`).join('');
+      s += poly([[p0 - 1.5, q0 - 1, zb + .3], [p1 + 1.5, q0 - 1, zb + .3], [p1 + 1.5, q1 + 1.5, zf - .3], [p0 - 1.5, q1 + 1.5, zf - .3]], `fill="#4a78b0" ${ST}`) + `<path d="M${at(p0 + 6, q0 - 1, zb + .3)}L${at(p0 + 6, q1 + 1.5, zf - .3)}M${at(p0 + 12, q0 - 1, zb + .3)}L${at(p0 + 12, q1 + 1.5, zf - .3)}" stroke="#3a6390" stroke-width=".5"/>`;
+      item(S(p0, q1)[1], `<g>${s}</g>`, [p0, q0, p1, q1], null); }
+    // what the pickers have brought down, sorted: bottles, cans, card in bundles, film in white sacks
+    const heapOf = (p, q, r, cols, base) => { const [x, y] = S(p, q), ry = r * .42; let s = `<path d="M${f(x - r)} ${f(y)}Q${f(x - r * .5)} ${f(y - ry * 2.6)} ${f(x)} ${f(y - ry * 2.8)}Q${f(x + r * .5)} ${f(y - ry * 2.6)} ${f(x + r)} ${f(y)}Q${f(x)} ${f(y + ry)} ${f(x - r)} ${f(y)}Z" fill="${base}" ${ST5}/>`;
+      for (let i = 0; i < r * 5; i++) { const u = R(-.85, .85), v = R(0, 1) * (1 - Math.abs(u)) * 2.4; s += `<rect x="${f(x + u * r - .5)}" y="${f(y - v * ry - .4)}" width="${f(R(.8, 1.4))}" height="${f(R(.5, .9))}" fill="${pick(cols)}"/>`; }
+      g1(p, q, s, [p - r * .7, q - r * .7, p + r * .7, q + r * .7]); };
+    heapOf(620, 132, 4.8, ['#95d7df', '#ffffff', '#6eaada', '#8fad84'], '#cfe9ee');          // bottles
+    heapOf(632, 132, 4, ['#bcbec0', '#808285', '#de4e2b', '#edc721'], '#a7a9ac');            // cans
+    { let s = ''; [[636, 117, 0], [636, 121.2, 0], [636, 117, 2.6]].forEach(v => { s += cube(v[0], v[1], 4.2, 4, v[2], 2.6, '#c49a6c') + `<path d="M${at(v[0] + 2.1, v[1] + 4, v[2])}L${at(v[0] + 2.1, v[1] + 4, v[2] + 2.6)}" stroke="#f4f1ea" stroke-width=".5"/>`; });
+      g1(636, 125.2, s, [636, 117, 640.2, 125.2]); }                                                            // card in bundles
+    // a platform scale with its dial on a post
+    item(S(610, 144)[1], `<g>${prism(610, 139, 615, 144, 0, 1, '#a7a9ac', '#939598', '#d1d3d4')}${prism(614.2, 138, 615, 138.8, 0, 7, '#808285', '#6d6e71', '#939598')}<circle cx="${f(S(615, 138.8, 7.6)[0])}" cy="${f(S(615, 138.8, 7.6)[1])}" r="1.5" fill="#fff" stroke="${INK}" stroke-width=".4"/></g>`, [610, 138, 615, 144], null);
+    put('cart', 611, 130, .42);
+    spots.pstore = [624, 128, 6];
+    claim(SY[0], SY[1], SY[2], SY[3]);
+  });
   HILLS.sort((a, b) => a.key - b.key).forEach(H => out.hills.push(H.svg));
   out.items.sort((a, b) => a.key - b.key);
   const X0 = Math.floor(Math.min(...SOUT.map(v => v[0])) - 14), X1 = Math.ceil(Math.max(...SOUT.map(v => v[0])) + 14), Y0 = Math.floor(Math.min(...SOUT.map(v => v[1])) - 100), Y1 = Math.ceil(Math.max(...SOUT.map(v => v[1])) + DEPTH + 16);
@@ -1277,7 +1391,7 @@ window.buildWorld = function (SP, opt) {
   }
   function solids() { const L = []; out.items.forEach(i => { if (!i.fp) return; const b = i.bb || polyBB(i.svg); if (b) L.push([i.key].concat(i.fp, b).map(v => Math.round(v * 100) / 100)); }); return L; }
   function bands() { const NB = Math.ceil((H - Y0) / 2) + 2, B = Array.from({length: NB}, () => []); out.items.forEach(i => B[Math.max(0, Math.min(NB - 1, Math.floor((i.key - Y0) / 2)))].push(i.svg)); return B.map((a, k) => `<g data-b="${k}">${a.join('')}</g>`).join(''); }
-  const net = {RIV, RIVUP, TRIB, FB1, FB2, DRAINS, LF, INCY, INCF, RECY, CMPY, DU, P, Q, OUT, COASTX, RD: ROADS.concat(ROADS2, TRACKS).map(r => ({a: r.a, b: r.b, w: r.w}))};
+  const net = {RIV, RIVUP, TRIB, FB1, FB2, DRAINS, LF, INCY, INCF, RECY, CMPY, DU, HEAP, heapZ, P, Q, OUT, COASTX, RD: ROADS.concat(ROADS2, TRACKS).map(r => ({a: r.a, b: r.b, w: r.w}))};
   return {w: W, h: H, box: [X0, Y0, X1, Y1], S, G, P, Q, F, spots, net, inTown, sea, solids: LIVE ? solids() : null, aud: opt.audit ? {AUD, OCC, inRiver, onRoad, onHill, inSea, inDump} : null,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${X0} ${Y0} ${X1 - X0} ${Y1 - Y0}"><defs>${SP.defs.base}${SP.defs.over}<linearGradient id="cyl" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#231f20" stop-opacity=".22"/></linearGradient><clipPath id="plat"><polygon points="${pts(SOUT)}"/></clipPath>${LFCLIP}</defs><g id="twUnder">${out.under.join('')}</g>${out.ground[0]}<g clip-path="url(#plat)">${out.fields.join('')}${out.ground.slice(1).join('')}</g><g id="twWash"></g>${out.pit.join('')}${LIVE ? '<g id="lifeRiver"></g>' : ''}${out.hills.join('')}${LIVE ? bands() : out.items.map(i => i.svg).join('')}${out.top.join('')}${LIVE ? '<g id="lifeTop"></g>' : ''}</svg>`};
 };

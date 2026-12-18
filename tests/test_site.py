@@ -855,6 +855,12 @@ class HomeTests(unittest.TestCase):
         for hook in ('function setIntro(', 'function crumb(', 'function provRect(', 'Start with a whole country', 'Then one province',
                      "if (cur === 0 && intro < 2) setIntro(intro + 1)"):
             self.assertIn(hook, steps)
+        # Ed (18 Dec 2026): a bigger, more realistic open dump: things on it that stand out, one small fire instead of
+        # smoke everywhere, waste pickers climbing it with sacks down to their store at its left foot, cows walking about
+        for hook in ('const HEAP = {', 'const heapZ = (p, q) =>', 'spots.pstore = [', 'spots.dumpfire = [', 'extraC(() => {'):
+            self.assertIn(hook, world)
+        self.assertIn("t: \"Pickers' store\"", steps)
+        self.assertIn("'dump picker 4'", life)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):

@@ -343,6 +343,7 @@ window.startLife = function (svg, Wd, opt) {
   const RIV = N.RIV, bi = nearI(RIV, 630, 466.5), BR0 = RIV[bi][0] - RIV[bi][2] * 1.35 - 5, BR1 = RIV[bi][0] + RIV[bi][2] * 1.35 + 5;
   // heights of the decks: the road bridge (2 up, ramps at each end) and the two plank footbridges
   function zAt(p, q) {
+    if (N.heapZ) { const z = N.heapZ(p, q); if (z > 0) return z; }          // up the open dump's mound
     if (q > 450 && q < 483 && p > BR0 - 7 && p < BR1 + 7) return 2 * Math.min(1, (p - BR0 + 7) / 7, (BR1 + 7 - p) / 7);
     for (const FB of [N.FB1, N.FB2]) {
       const ax = FB.A[0], ay = FB.A[1], dx = FB.B[0] - ax, dy = FB.B[1] - ay, L2 = dx * dx + dy * dy, t = ((p - ax) * dx + (q - ay) * dy) / L2;
@@ -436,7 +437,7 @@ window.startLife = function (svg, Wd, opt) {
   }
   // a mover's size for that: [half length, half width, heading (null: round), height on screen]
   const EXT = {veh: [17, 5.5, 0, 26], man: [1, 1, null, 15]};
-  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
+  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0) + ((m[2] || 0) > 3 ? m[2] : 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
   const flyers = [];
   function flyer(kind, size) { const e = kind === 'bag' ? clone('pbag') : sprite(fxL, kind, size); if (kind === 'bag') { fxL.appendChild(e); e.k = 'bag'; } e.setAttribute('opacity', 0); return e; }
   function flyTo(e, a, b, u, hop, rot, sc, op) {
@@ -1242,10 +1243,12 @@ window.startLife = function (svg, Wd, opt) {
   Litterer([536, 622], hdTo([536, 622], [536, 605.6]), [[536, 605.6], [548, 605.6], [566, 611], [584, 617], [597, 620]]);
   Sweeper([270, 349], hdTo([0, 0], [1, 0]));
 
-  // cows grazing on the rubbish: two on the open dump, clear of the flatbed's tipping place and the bike's path, one at the dump behind the hotels
-  Cow([[702, 128], [714, 132], [708, 120]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0});
-  Cow([[770, 140], [778, 134], [764, 132]], {body: '#a97c50', face: '#8a6240', off: 7000, graze: [10000, 8000, 6000], eats: 6});
-  Cow([[648, 116], [662, 124], [642, 130]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, graze: [8000, 9000, 10000], eats: 2});   // a red cow with a white face on the new side of the dump
+  // cows grazing on the rubbish round the foot of the open dump's mound, out where they can be seen (Ed, 18 Dec: they were lost
+  // among the heaps), wandering from bite to bite; clear of the flatbed's tipping place, the bike and the pickers' paths.
+  // One more at the dump behind the hotels.
+  Cow([[680, 154], [700, 156], [716, 152], [696, 150]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0, v: 4.6, graze: [3200, 2400, 3800, 2800]});
+  Cow([[772, 140], [786, 133], [795, 121], [783, 127]], {body: '#a97c50', face: '#8a6240', off: 7000, v: 4.4, graze: [2800, 3600, 2600, 3400], eats: 6});
+  Cow([[648, 153], [661, 157], [674, 158], [658, 151]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, v: 4.2, graze: [3600, 2600, 3000, 2400], eats: 2});   // a red cow with a white face
   Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
   // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
   // on the sand for the tide to take
@@ -1295,14 +1298,20 @@ window.startLife = function (svg, Wd, opt) {
   Picker(null, [1110, 256], [[1102, 248], [1094, 254], [1090, 258]], null, [1088, 260], {off: 1000, pick: 6000, ln: 0, sack: '#f4f1ea'});
   Picker(null, [1040, 340], [[1034, 332], [1044, 316], [1054, 300]], null, [1057, 296], {off: 4000, pick: 7000, ln: 0, sack: '#f4f1ea'});
   Picker(null, [730, 800], [[706, 784], [698, 796], [690, 806]], null, [686, 810], {off: 2500, pick: 6500, ln: 0, sack: '#6fae9a'});   // a fisher clearing what the tide brought in
+  // the open dump (Ed, 18 Dec 2026): waste pickers climb the mound, fill the sacks on their backs and carry them down to
+  // their store at its left foot, where each tips out on the heap for its material (bottles, cans, card and film)
+  Picker(null, [704, 100], [[700, 106], [684, 116], [668, 126], [652, 136], [634, 140], [622, 139]], null, [620, 132], {off: 0, pick: 7000, ln: 0, sack: '#f4f1ea', bits: [0, 4, 0, 6, 0]});
+  Picker(null, [730, 98], [[726, 104], [712, 118], [694, 130], [672, 140], [650, 142], [634, 139]], null, [632, 132], {off: 5200, pick: 8000, ln: 0, sack: '#f4f1ea', bits: [2, 2, 7, 2, 2]});
+  Picker(null, [756, 98], [[752, 104], [748, 118], [730, 132], [704, 142], [672, 146], [652, 140], [640, 130]], null, [638, 121], {off: 9800, pick: 7500, ln: 0, sack: '#e6e1d3', bits: [3, 1, 6, 1, 3]});
+  Picker(null, [712, 118], [[708, 124], [692, 134], [668, 144], [646, 144], [626, 140]], null, [620, 132], {off: 14000, pick: 6000, ln: 0, sack: '#f4f1ea', bits: [5, 0, 0, 4, 0]});
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2', 'fisher (tide line)'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (open dump, red)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2', 'fisher (tide line)', 'dump picker 1', 'dump picker 2', 'dump picker 3', 'dump picker 4'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
-  const FIRES = (Wd.spots.fires || []).map(([p, q, s], j) => ({at: SPQ(p, q, 2), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
+  const FIRES = (Wd.spots.fires || []).map(([p, q, s, z], j) => ({at: SPQ(p, q, 2 + (z || 0)), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
   // bits blowing off the dumps and the landfill face, hopping left
-  const BLOW = [[752, 127, 3], [732, 120, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [74, 660, 2], [70, 700, 1]].map(([p, q, n], j) =>
-    ({a: SPQ(p, q, 3), el: Array.from({length: n}, (_, i) => sprite(fxL, [6, 1, 3, 5, 2][(i + j) % 5], 5)), ph: j * 830}));
+  const BLOW = [[758, 106, 3], [724, 102, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [74, 660, 2], [70, 700, 1]].map(([p, q, n], j) =>
+    ({a: SPQ(p, q, 3 + zAt(p, q)), el: Array.from({length: n}, (_, i) => sprite(fxL, [6, 1, 3, 5, 2][(i + j) % 5], 5)), ph: j * 830}));
   // litter washing down the river and out to sea
   const iTop = nearI(RIV, 830, 132), RL = line(RIV.slice(iTop).map(v => PQ(v[0], v[1], 0)).concat([PQ(905, 760, 0), PQ(940, 790, 0)]));
   const FLOAT = Array.from({length: 11}, (_, i) => ({el: sprite(riverL, [0, 2, 3, 5, 1, 7, 4, 6][i % 8], 5.5), ph: i / 11, sd: sx(i, 3) * 2 - 1}));
