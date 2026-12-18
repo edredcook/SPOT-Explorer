@@ -322,3 +322,13 @@
 /* a tall card (a municipality with its what-if sliders) scrolls inside the picture rather than running off it */
 .mf .card{max-height:calc(100% - 20px);overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:640px){.mf .card{max-height:calc(100% - 16px)}}
+/* per person at Municipalities: a hotspot map, each municipality washed by its kg per person */
+.mf.pp[data-lv="0"] .ov .cell{animation:none}
+.mf.pp[data-lv="0"] .ov .cell:not(.sel){fill:var(--pcf,transparent);fill-opacity:.66}
+.mf.pp[data-lv="0"] .ov .cell:hover:not(.sel){fill-opacity:.85}
+.mf.pp[data-lv="0"]:not(.far) .ov .cell.here{display:block;pointer-events:none}
+.mf .isum .pk{display:none;align-items:center;gap:2px;margin-top:5px;font-size:11px;color:var(--mut)}
+.mf.pp[data-lv="0"] .isum.done .pk{display:flex}
+.mf .isum .pk i{display:block;width:17px;height:9px}
+.mf .isum .pk{flex-wrap:wrap}
+.mf .isum .pk span:first-child{margin-right:4px}.mf .isum .pk span:last-child{margin-left:4px}

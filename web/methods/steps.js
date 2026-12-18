@@ -418,8 +418,17 @@ function overlay() {
   ov.addEventListener('click', e => { const c = e.target.closest('[data-m]'); if (c && !dragged) openMun(+c.dataset.m); });
 }
 // what the columns stand for: each municipality, each region or the whole island (l), in total or per person (p)
+// per person at Municipalities: each municipality washed by its kg per person, in five steps fixed from the starting numbers
+const PPC = ['#fdebc8', '#f9c98d', '#f2a05f', '#e06a3c', '#b53b27'];
+let PPT = null;
+function tint() {
+  if (!IS || !ov) return;
+  if (!PPT) { const v = IS.muns.map(m => m.em0 * 1000 / m.pop).sort((a, b) => a - b); PPT = [.2, .4, .6, .8].map(u => v[Math.floor(u * (v.length - 1))]); }
+  ov.querySelectorAll('.cell[data-m]').forEach(c => { const m = IS.muns[+c.dataset.m]; if (!m) return; const j = PPT.filter(x => m.pc > x).length; c.style.setProperty('--pcf', PPC[j]); });
+  const k = $('.isum .pk'); if (k) k.innerHTML = `<span>Under ${f1(PPT[0])} kg</span>${PPC.map(c => `<i style="background:${c}"></i>`).join('')}<span>over ${f1(PPT[3])} kg per person</span>`;
+}
 function setView(l, p, quiet) {
-  lvl = l; per = p; root.dataset.lv = l;
+  lvl = l; per = p; root.dataset.lv = l; root.classList.toggle('pp', !!p); tint();
   if (ov) { const g = ov.querySelector('.cols'); g.classList.toggle('re', !quiet); g.innerHTML = colsHTML(!quiet); if (card >= 1000) ov.querySelectorAll(`[data-m="${card - 1000}"]`).forEach(b => b.classList.add('sel')); }
   root.querySelectorAll('.sg [data-l]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.l === l));
   root.querySelectorAll('.sg [data-p]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.p === p));
@@ -457,7 +466,7 @@ function openMun(id) {
     const upd = () => { IS.calc(m); IS.sum(); c.querySelector('.mb').innerHTML = munBody(m); rs.hidden = m.cov === m.cov0 && m.ctrl === m.ctrl0;
       ins.forEach(i => { i.value = Math.round(m[i.dataset.k] * 100); i.parentNode.querySelector('b').textContent = i.value + '%'; });
       if (ov) { const g = ov.querySelector('.cols'); g.classList.remove('re'); g.innerHTML = colsHTML(); ov.querySelectorAll(`[data-m="${id}"]`).forEach(b => b.classList.add('sel')); }
-      hud(); };
+      tint(); hud(); };
     ins.forEach(i => { i.oninput = () => { m[i.dataset.k] = +i.value / 100; upd(); }; });
     rs.onclick = () => { m.cov = m.cov0; m.ctrl = m.ctrl0; upd(); };
     rs.hidden = m.cov === m.cov0 && m.ctrl === m.ctrl0;
@@ -470,7 +479,7 @@ function sumHTML() {
   $('.isum').innerHTML = `<div class="kk">Invented island, illustrative numbers</div><div class="cnt"><b class="n">0</b> of ${N.n} municipalities added</div>
     <div class="tot"><b class="v">0 t</b><span class="vu">of plastic emitted a year</span></div>
     <div class="hb2"><i class="b1" style="background:${BURNC}"></i><i class="b2" style="background:${DEBC}"></i><u></u></div>
-    <div class="nt rg"></div><div class="nt was" hidden></div>
+    <div class="nt rg"></div><div class="pk"></div><div class="nt was" hidden></div>
     <button class="real" type="button">See it with real data ›</button>`;
   $('.isum .real').onclick = () => { root.classList.add('real'); closeCard(); requestAnimationFrame(lines); };
   hud();
