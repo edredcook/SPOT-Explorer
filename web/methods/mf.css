@@ -1,4 +1,5 @@
-/* Click-through methods figure (round 6). One figure card: stage (town) + explanation panel + step bar. */
+/* Click-through methods figure (round 7). One figure card: stage (town, and the island it belongs to) + explanation panel + step bar. */
+@property --k{syntax:"<number>";inherits:true;initial-value:1}
 .mf{--ink:#16273a;--mut:#536579;--line:#d9e0e8;--or:#f6a542;--orink:#a45a00;--soft:#f2f5f8;--blue:#4a78b0;
   color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;
   font:15px/1.55 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light;text-align:left}
@@ -8,9 +9,72 @@
 .mf .top{display:grid;grid-template-columns:minmax(0,1fr) 340px}
 .mf .stage{position:relative;height:580px;overflow:hidden;background:#fff}
 .mf .cam{position:absolute;inset:0;transition:opacity .7s,filter .7s}
-.mf .cam svg{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform 1.25s cubic-bezier(.65,0,.35,1)}
-.mf .cam svg.now{transition:none}
-.mf[data-s="5"] .cam{opacity:0;filter:blur(3px)}
+/* the camera: one wrapper carries the view (translate + scale, --k = the scale); the island, the town and the overlay sit in it at their own places */
+.mf .world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;--k:1;transition:transform var(--ms,1.25s) cubic-bezier(.65,0,.35,1),--k var(--ms,1.25s) cubic-bezier(.65,0,.35,1)}
+.mf .world.now{transition:none}
+.mf .world>svg{position:absolute;display:block}
+.mf.real .cam{opacity:.16;filter:blur(3px)}
+/* the island shows at step 5 and when the viewer zooms out; then the town loses its cut sides and sits in the island */
+.mf .isl,.mf .ov{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+.mf.island .isl,.mf.island .ov{opacity:1;visibility:visible;transition:opacity .9s}
+.mf .tw #twUnder{transition:opacity .9s}.mf .tw #twEdge{transition:stroke-opacity .9s}
+.mf.island .tw #twUnder{opacity:0}.mf.island .tw #twEdge{stroke-opacity:0}
+/* island line widths: fine detail in drawing units, coast, hills and roads kept visible when far out */
+.mf .isl .it{stroke-width:clamp(.7px,calc(.8px/var(--k)),2.6px)}
+.mf .isl .il{stroke-width:clamp(1px,calc(1.25px/var(--k)),9px);stroke-linejoin:round}
+.mf .isl .itk{stroke-width:clamp(1.2px,calc(1.1px/var(--k)),3px)}
+.mf .isl .iw{stroke-width:clamp(1px,calc(1.1px/var(--k)),7px)}
+.mf .isl .ir0{stroke-width:max(12px,calc(2.5px/var(--k)))}.mf .isl .ir1{stroke-width:max(9.6px,calc(1.5px/var(--k)))}
+/* over the island: municipal boundaries, emission columns, names (columns and names keep their size on screen) */
+.mf .ov{pointer-events:none;overflow:visible}
+.mf .ov .cell{fill:transparent;stroke:none;pointer-events:all;cursor:pointer}
+/* the municipalities (white edges) and provinces (darker borders) are drawn on the ground, under houses and trees */
+.mf .gcell{fill:rgba(255,255,255,0);stroke:#fff;stroke-opacity:.9;stroke-width:calc(1.5px/var(--k));stroke-linejoin:round;transition:fill .2s}
+.mf .gcell.hov{fill:rgba(255,255,255,.3)}
+.mf .gcell.sel{fill:rgba(246,165,66,.34);stroke:#f6a542}
+.mf .gcell.here{stroke:none}
+/* the town's own edge in orange on a dark casing; the province borders a bright pink on white (Ed, 18 Dec 2026: clearer at the country scale) */
+.mf .isb .gtown,.mf .isb .gtownc{fill:none;stroke-linejoin:round}
+.mf .isb .gtownc{stroke:#16273a;stroke-width:calc(7.8px/var(--k))}
+.mf .isb .gtown{stroke:#ff9a1f;stroke-width:calc(4.6px/var(--k))}
+.mf .isb .pvc,.mf .isb .pv{fill:none;stroke-linejoin:round;stroke-linecap:round;transition:opacity .4s}
+.mf .isb .pvc{stroke:#fff;stroke-opacity:.92;stroke-width:calc(7.6px/var(--k))}
+.mf .isb .pv{stroke:#e0307a;stroke-width:calc(3.6px/var(--k))}
+.mf .isb .te.pvc{stroke-width:calc(12.8px/var(--k))}.mf .isb .te.pv{stroke-width:calc(6px/var(--k))}
+.mf.far .isb .te,.mf[data-in="0"] .isb .te,.mf[data-in="1"] .isb .te{display:none}
+.mf:not(.island) #twWash{display:none}
+.mf:not(.far) .gcell.here,.mf:not(.far) .isb .gtown,.mf:not(.far) .isb .gtownc,.mf:not(.far) .ov .cell.here,.mf:not(.far) .ov .col.here{display:none}
+.mf.go5 .gcell{animation:mfcell 1.1s var(--d) both}
+@keyframes mfcell{0%{fill:rgba(255,255,255,0)}25%{fill:rgba(255,255,255,.6)}100%{fill:rgba(255,255,255,0)}}
+.mf .ov .col{transform:scale(calc(1/var(--k)));pointer-events:all;cursor:pointer}
+.mf .ov .bar{transform:scaleY(0);transition:transform .55s cubic-bezier(.3,1.35,.5,1)}
+.mf.go5 .ov .bar{transform:none;transition-delay:var(--d)}
+.mf:not([data-s="5"]) .ov .bar{display:none}
+.mf .ov .ol{fill:none;stroke:#16273a;stroke-width:1}
+.mf .ov .wh{fill:none;stroke:#16273a;stroke-width:1.3}
+.mf .ov .nm{font:600 10.5px Poppins,system-ui,sans-serif;fill:#16273a;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.mf .ov .col.city .nm,.mf .ov .col.here .nm{font-size:12px}
+.mf .ov .col.here .nm{fill:#8a4a00}
+.mf .ov .col.sel .ol{stroke-width:2.2}
+/* step 5: the running total */
+.mf .isum{position:absolute;left:12px;top:12px;z-index:2;width:240px;background:rgba(255,255,255,.96);border-radius:11px;padding:10px 13px 12px;box-shadow:0 3px 14px rgba(22,39,58,.18),0 0 0 1px rgba(22,39,58,.12);font-size:12.5px;line-height:1.4;cursor:auto;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .35s,transform .35s,visibility 0s .35s}
+.mf[data-s="5"]:not(.real) .isum{opacity:1;visibility:visible;transform:none;transition:opacity .5s 1.8s,transform .5s 1.8s}
+.mf .isum .kk{font-size:11.5px;font-weight:600;color:var(--orink)}
+.mf .isum .cnt{color:var(--mut)}.mf .isum .cnt b{color:var(--ink)}
+.mf .isum .tot b{display:block;font-size:25px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.mf .isum .tot span{color:var(--mut)}
+.mf .isum .hb2{position:relative;display:flex;height:11px;border-radius:3px;background:#e9eef3;margin:7px 0 5px}
+.mf .isum .hb2 i{display:block;height:100%}.mf .isum .hb2 i:first-child{border-radius:3px 0 0 3px}
+.mf .isum .hb2 u{position:absolute;top:1px;bottom:1px;border:solid var(--ink);border-width:0 2px;background:linear-gradient(var(--ink),var(--ink)) center/100% 2px no-repeat;opacity:0;transition:opacity .5s}
+.mf .isum .rg{color:var(--mut);opacity:0;transition:opacity .5s}
+.mf .isum.done .rg,.mf .isum.done .hb2 u{opacity:1}
+.mf .isum .real{margin-top:9px;border:0;border-radius:999px;background:#fff3e3;color:var(--orink);font-weight:600;font-size:12.5px;padding:5px 12px 6px;box-shadow:inset 0 0 0 1px #f3c58a}
+.mf .isum .real:hover{background:#ffe8c9}
+.mf .isum .sm{display:none}
+@media (max-width:640px){.mf .isum .sm{display:inline}}
+.mf .whk{width:14px;height:9px;border:solid var(--ink);border-width:0 2px;background:linear-gradient(var(--ink),var(--ink)) center/100% 2px no-repeat}
+.mf .panel .lad{gap:5px}.mf .panel .lad .r{padding:5px 10px 7px;gap:2px 10px}.mf .panel .lad .r h5{font-size:13.5px}.mf .panel .lad .r h5 span{font-weight:400;color:var(--mut);font-size:12px}.mf .panel .lad .r .v{font-size:15px}.mf .panel .lad .r .hb{height:8px}
+.mf.far .isl .it{stroke-opacity:.5}
 .mf .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px}
 
 /* labels on the town */
@@ -106,10 +170,13 @@
 .mf .dots li.cur button b{background:var(--or);color:var(--ink);box-shadow:0 0 0 2px var(--or),0 0 0 6px rgba(246,165,66,.3)}
 
 /* step 5: what is added up */
-.mf .agg{position:absolute;inset:0;padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:center;opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
-.mf[data-s="5"] .agg{opacity:1;visibility:visible;transition:opacity .5s .35s}
-.mf .agg .it{opacity:0;transform:translateX(-14px);transition:opacity .45s,transform .45s}
-.mf.go5 .agg .it{opacity:1;transform:none;transition-delay:var(--d)}
+.mf .agg{position:absolute;inset:0;z-index:4;padding:46px 22px 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:center;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;cursor:auto}
+.mf.real .agg{opacity:1;visibility:visible;transition:opacity .4s .1s}
+.mf .aggx{position:absolute;left:14px;top:10px;border:1px solid #c4ced9;background:#fff;border-radius:999px;padding:4px 13px 5px;font-size:13px;font-weight:600}
+.mf .aggx:hover{background:var(--soft)}
+.mf .agg .it,.mf .panel .lad .it{opacity:0;transform:translateX(-14px);transition:opacity .45s,transform .45s}
+.mf.real .agg .it{opacity:1;transform:none;transition-delay:calc(var(--d)*.5)}
+.mf.go5 .panel .lad .it{opacity:1;transform:none;transition-delay:var(--d)}
 .mf .mun{display:grid;grid-template-columns:70px minmax(0,1fr);gap:3px 12px;align-items:center;padding:7px 10px;border-radius:10px;border:1px solid #e3e8ee;margin-bottom:8px;background:#fff}
 .mf .mun svg.tile{width:70px;height:46px;grid-row:span 3}
 .mf .mun h5{margin:0;font-size:14px;line-height:1.2}.mf .mun h5 span{font-weight:400;color:var(--mut);font-size:12.5px}
@@ -126,7 +193,7 @@
 .mf .lad .r h5{margin:0;font-size:14.5px}.mf .lad .r .v{font-weight:700;font-size:17px}
 .mf .lad .r .hb{grid-column:1/-1;height:10px;border-radius:3px;background:#eef2f6;overflow:hidden;display:flex}
 .mf .lad .r .hb i{display:block;height:100%;width:0;transition:width 1s cubic-bezier(.5,0,.3,1)}
-.mf.go5 .lad .r .hb i{width:var(--w);transition-delay:var(--d)}
+.mf.go5 .panel .lad .r .hb i{width:var(--w);transition-delay:var(--d)}.mf.real .agg .lad .r .hb i{width:var(--w);transition-delay:calc(var(--d)*.5)}
 .mf .lad .r .nt{grid-column:1/-1}
 .mf .lad .ar{font-size:12.5px;color:var(--mut);padding-left:12px}
 .mf .lines{position:absolute;inset:0;pointer-events:none;overflow:visible}
@@ -144,7 +211,8 @@
 .mf .hs span{position:absolute;left:50%;bottom:100%;transform:translate(-50%,-6px);white-space:nowrap;background:var(--ink);color:#fff;font-size:12px;font-weight:600;line-height:1.3;padding:3px 9px;border-radius:999px;opacity:0;transition:opacity .15s;pointer-events:none}
 .mf .hs:hover span,.mf .hs:focus-visible span{opacity:1}
 .mf .stage.drag .hs span,.mf .hs.sel span{opacity:0}
-.mf[data-s="5"] .hot,.mf[data-s="5"] .zb,.mf[data-s="5"] .hint,.mf[data-s="5"] .card{display:none}
+.mf.far .hot,.mf.real .hot,.mf.real .zb,.mf.real .card,.mf[data-s="5"] .hint{display:none}
+.mf .zb .zw[hidden]{display:none}.mf .zb .zw.in{color:var(--orink);background:#fff3e3}
 .mf .zb{position:absolute;right:12px;top:12px;z-index:2;display:flex;flex-direction:column;background:#fff;border-radius:9px;overflow:hidden;box-shadow:0 2px 10px rgba(22,39,58,.16),0 0 0 1px rgba(22,39,58,.12)}
 .mf .zb button{width:34px;height:34px;border:0;padding:0;background:#fff;display:grid;place-items:center;font-size:20px;font-weight:500;line-height:1;color:var(--ink)}
 .mf .zb button+button{border-top:1px solid var(--line)}
@@ -153,6 +221,12 @@
 .mf .card{position:absolute;z-index:3;width:280px;background:#fff;border-radius:11px;padding:12px 14px 13px;box-shadow:0 6px 22px rgba(22,39,58,.22),0 0 0 1px rgba(22,39,58,.12);font-size:13.5px;line-height:1.5;cursor:auto;-webkit-user-select:text;user-select:text}
 .mf .card[hidden]{display:none}
 .mf .card h4{margin:0 26px 4px 0;font-size:15px;line-height:1.35}
+.mf .card h4 span{font-weight:400;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.mf .card .mini{margin:6px 0 4px}
+.mf .card .fl{display:flex;flex-wrap:wrap;gap:1px 10px;font-size:11.5px;color:var(--mut);margin:0 0 8px}
+.mf .card .fl i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.mf .card .em b{font-size:17px}.mf .card .em span{display:block;font-size:12px;color:var(--mut)}
+.mf .card .inv{font-style:italic;margin:6px 0 9px}
 .mf .card p{margin:0 0 10px;color:var(--mut)}
 .mf .card .x{position:absolute;right:6px;top:6px;width:28px;height:28px;border:0;padding:0;background:none;border-radius:50%;font-size:20px;line-height:1;color:var(--mut)}
 .mf .card .x:hover{background:var(--soft);color:var(--ink)}
@@ -172,12 +246,21 @@
   .mf .top{grid-template-columns:minmax(0,1fr)}
   .mf .panel{border-left:0;border-top:1px solid var(--line)}
   .mf .stage{height:clamp(280px,56vw,520px)}
-  .mf[data-s="5"] .stage{height:auto}
+  .mf.real .stage{height:auto}
   .mf .agg{position:relative;inset:auto}
-  .mf:not([data-s="5"]) .agg{position:absolute;inset:0}
+  .mf:not(.real) .agg{position:absolute;inset:0}
 }
 @media (max-width:640px){
-  .mf .agg{grid-template-columns:minmax(0,1fr);padding:14px}
+  .mf .agg{grid-template-columns:minmax(0,1fr);padding:44px 14px 14px}
+  /* phones: the running total is a slim strip along the top, so the island keeps nearly all of the picture */
+  .mf .isum{left:8px;right:48px;top:8px;width:auto;padding:5px 9px 6px;font-size:11px;line-height:1.25;display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:9px;row-gap:3px;align-items:center}
+  .mf .isum .kk,.mf .isum .rg,.mf .isum .tot span,.mf .isum .lg{display:none}
+  .mf .isum .tot{grid-column:1;grid-row:1/3}.mf .isum .tot b{font-size:18px}
+  .mf .isum .cnt{grid-column:2;grid-row:1}
+  .mf .isum .hb2{grid-column:2;grid-row:2;margin:0;height:8px}
+  .mf .isum .real{grid-column:3;grid-row:1/3;margin:0;font-size:11px;padding:4px 9px 5px}
+  .mf .isum .pk,.mf .isum .was{grid-column:1/-1}
+  .mf.far .ov .col.rural .nm{display:none}
   .mf .lines{display:none}
   .mf .dots button span{display:none}
   .mf .dots li:before{top:22px}
@@ -192,3 +275,120 @@
   .mf .flow{animation:none}
 }
 @media (prefers-reduced-motion:reduce){.mf.go4 .glow{opacity:.7}}
+
+/* round 7: places to look at closely, offered in the first panel; a note on cards for things SPOT does not count */
+.mf .find{margin-top:auto;padding-top:8px}
+.mf .find .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.mf .find button{border:0;border-radius:999px;background:var(--soft);color:var(--ink);font-size:12.5px;font-weight:500;line-height:1.3;padding:4px 11px 5px;box-shadow:inset 0 0 0 1px var(--line)}
+.mf .find button:hover,.mf .find button:focus-visible{background:#fff3e3;box-shadow:inset 0 0 0 1px #f3c58a;color:var(--orink)}
+.mf .card .outs{display:inline-block;background:var(--soft);border-radius:4px;padding:1px 7px;margin:-4px 0 9px;font-size:11.5px}
+/* under the sea, on the cut face: fish idle to and fro, plastic sinks */
+.mf .tw .fish{animation:mffish 7s ease-in-out infinite alternate}
+.mf .tw .sink{animation:mfsink 9s linear infinite}
+@keyframes mffish{from{transform:translateX(-5px)}to{transform:translateX(5px)}}
+@keyframes mfsink{from{transform:translateY(-3px);opacity:0}15%{opacity:1}85%{opacity:1}to{transform:translateY(5px);opacity:0}}
+.mf .tw .turb .rotor{animation:mfspin 5.5s linear infinite}
+.mf .tw .turb:nth-of-type(2) .rotor{animation-duration:6.4s}
+@keyframes mfspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.mf .tw .fish,.mf .tw .sink,.mf .tw .turb .rotor{animation:none}}
+.mf.far .tw .fish,.mf.far .tw .sink,.mf.far .tw .turb .rotor,.mf.island .tw .fish,.mf.island .tw .sink{animation-play-state:paused}
+/* small movements drawn into the town itself: chimney smoke, the gas flare, boats at anchor, gulls */
+.mf .tw .puff{transform-box:fill-box;transform-origin:center;animation:mfpuff 6s linear infinite}
+.mf .tw .flick{transform-box:fill-box;transform-origin:50% 100%;animation:mfflick .7s ease-in-out infinite alternate}
+.mf .tw .bob{animation:mfbob 3.6s ease-in-out infinite alternate}
+.mf .tw .gull{animation:mfgull 8s ease-in-out infinite alternate}
+@keyframes mfpuff{from{transform:translate(0,0) scale(.5);opacity:.9}to{transform:translate(-11px,-27px) scale(2.3);opacity:0}}
+@keyframes mfflick{from{transform:scale(.92,.86)}to{transform:scale(1.06,1.16)}}
+@keyframes mfbob{from{transform:translateY(-.5px)}to{transform:translateY(.7px)}}
+@keyframes mfgull{from{transform:translate(-7px,2px)}50%{transform:translate(3px,-3px)}to{transform:translate(9px,1px)}}
+@media (prefers-reduced-motion:reduce){.mf .tw .puff,.mf .tw .flick,.mf .tw .bob,.mf .tw .gull{animation:none}.mf .tw .puff{opacity:.6}}
+.mf.far .tw .puff,.mf.far .tw .flick,.mf.far .tw .bob,.mf.far .tw .gull{animation-play-state:paused}
+/* step 5: add up by municipality, region or the whole island; in total or per person */
+.mf .lvs{display:flex;flex-wrap:wrap;gap:6px 8px;transition:opacity .4s}
+.mf .lvs.st{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 24px);justify-content:center;opacity:0;visibility:hidden;cursor:auto}
+.mf.sum[data-s="5"]:not(.real) .lvs.st{opacity:1;visibility:visible}
+.mf .lvs.st .sg{box-shadow:0 1px 7px rgba(22,39,58,.2),0 0 0 1px rgba(22,39,58,.14)}
+.mf .lvs.pn{display:none}
+.mf:not(.sum) .lvs.pn{opacity:.4;pointer-events:none}
+@media (max-width:640px){.mf .lvs.st{display:none}.mf .lvs.pn{display:flex}}
+.mf .sg{display:inline-flex;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);background:#fff;padding:2px}
+.mf .sg button{border:0;background:none;border-radius:999px;font-weight:600;font-size:12px;line-height:1.3;padding:4px 10px 5px;color:var(--mut)}
+.mf .sg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.mf .sg button:hover:not([aria-pressed=true]){color:var(--ink);background:var(--soft)}
+.mf[data-lv="1"] .gcell{animation:none;stroke-opacity:.55}
+.mf[data-lv="1"] .gcell.rg0:not(.sel){fill:#a9d8f5;fill-opacity:.55}.mf[data-lv="1"] .gcell.rg1:not(.sel){fill:#ffd98f;fill-opacity:.55}
+.mf[data-lv="1"] .gcell.rg2:not(.sel){fill:#dcc4f2;fill-opacity:.6}.mf[data-lv="1"] .gcell.rg3:not(.sel){fill:#f7c1b3;fill-opacity:.55}
+.mf[data-lv="1"] .gcell.hov:not(.sel){fill-opacity:.75}
+.mf[data-lv="2"] .gcell{animation:none;stroke-opacity:.3}.mf[data-lv="2"] .gcell:not(.sel){fill:#fff;fill-opacity:.28}
+.mf[data-lv="2"] .isb .pv,.mf[data-lv="2"] .isb .pvc{opacity:.4}
+.mf[data-lv="1"]:not(.far) .gcell.here,.mf[data-lv="2"]:not(.far) .gcell.here{display:block}
+.mf .ov .vl{font:700 12px Poppins,system-ui,sans-serif;fill:#16273a;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+.mf .ov .col.region .nm,.mf .ov .col.island .nm{font-size:12.5px;font-weight:700}
+.mf .ov .cols.re .bar{animation:mfgrow .5s var(--d) both cubic-bezier(.3,1.35,.5,1)}
+@keyframes mfgrow{from{transform:scaleY(0)}}
+/* a municipality's card: what if more of its waste were collected, or better disposed of */
+.mf .card .wi{border-top:1px solid var(--line);margin:9px 0 0;padding:7px 0 0}
+.mf .card .wk{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:12.5px}
+.mf .card .wi label{display:block;font-size:12px;color:var(--mut);margin-top:4px}
+.mf .card .wi label span{display:flex;justify-content:space-between;gap:8px}
+.mf .card .wi label b{color:var(--ink);font-variant-numeric:tabular-nums}
+.mf .card .wi input{display:block;width:100%;margin:1px 0 0;accent-color:#e08a1a;touch-action:pan-y}
+.mf .card .rs,.mf .isum .was button{border:0;background:none;color:var(--orink);font-weight:600;font-size:12px;padding:0 2px;text-decoration:underline;text-underline-offset:2px}
+.mf .card .em s{color:var(--mut);font-size:12.5px;margin-left:3px}
+.mf .isum .was{color:var(--mut);margin-top:3px}
+.mf .isum .was[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.mf .ov .cols.re .bar{animation:none}}
+/* a tall card (a municipality with its what-if sliders) scrolls inside the picture rather than running off it */
+.mf .card{max-height:calc(100% - 20px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:640px){.mf .card{max-height:calc(100% - 16px)}}
+/* per person at Municipalities: a hotspot map, each municipality washed by its kg per person */
+.mf.pp[data-lv="0"] .gcell{animation:none}
+.mf.pp[data-lv="0"] .gcell:not(.sel){fill:var(--pcf,transparent);fill-opacity:.66}
+.mf.pp[data-lv="0"] .gcell.hov:not(.sel){fill-opacity:.85}
+.mf.pp[data-lv="0"]:not(.far) .gcell.here{display:block}
+.mf .isum .pk{display:none;align-items:center;gap:2px;margin-top:5px;font-size:11px;color:var(--mut)}
+.mf.pp[data-lv="0"] .isum.done .pk{display:flex}
+.mf .isum .pk i{display:block;width:17px;height:9px}
+.mf .isum .pk{flex-wrap:wrap}
+.mf .isum .pk span:first-child{margin-right:4px}.mf .isum .pk span:last-child{margin-left:4px}
+/* step 0 opens on the whole island country (data-in 0), then the town's province (1), then the town (2) */
+.mf .crumb{position:absolute;left:12px;top:12px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:0 2px;max-width:calc(100% - 70px);background:rgba(255,255,255,.95);border-radius:999px;padding:3px 8px;box-shadow:0 1px 6px rgba(22,39,58,.16),0 0 0 1px rgba(22,39,58,.1);font-size:12.5px;line-height:1.3;cursor:auto}
+.mf .crumb[hidden],.mf[data-s="5"] .crumb,.mf.real .crumb{display:none}
+.mf .crumb button{border:0;background:none;padding:3px 5px;border-radius:999px;color:var(--mut);font-weight:500}
+.mf .crumb button:hover{color:var(--ink);background:var(--soft)}
+.mf .crumb button[aria-current]{color:var(--ink);font-weight:700}
+.mf .crumb button[aria-current]:last-child{color:#8a4a00}
+.mf .crumb i{font-style:normal;color:#9aa7b4}
+@media (max-width:640px){.mf .crumb{left:8px;top:8px;font-size:11.5px;padding:2px 6px}.mf .crumb .lg{display:none}.mf .crumb button{padding:3px 4px}}
+.mf .panel .mfn+.start{margin-top:2px}
+/* the town's marker, the same size on screen at any zoom */
+.mf .ov .tlab{display:none;transform:scale(calc(1/var(--k)))}
+.mf[data-in="0"] .ov .tlab,.mf[data-in="1"] .ov .tlab{display:block}
+.mf .ov .tlab circle{fill:var(--or);stroke:#16273a;stroke-width:1.6}
+.mf .ov .tlab text{font:700 12.5px Poppins,system-ui,sans-serif;fill:#8a4a00;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+/* the country: each province in its own wash (the Provinces wash of step 5), named */
+.mf[data-in="0"] .ov .col.region .nm{font-size:13.5px}
+/* the province: its municipalities washed and named, the rest of the island veiled */
+.mf[data-in="1"] .gcell{animation:none}
+.mf[data-in="1"] .gcell.mine.rg0:not(.sel){fill:#a9d8f5;fill-opacity:.45}.mf[data-in="1"] .gcell.mine.rg1:not(.sel){fill:#ffd98f;fill-opacity:.45}
+.mf[data-in="1"] .gcell.mine.rg2:not(.sel){fill:#dcc4f2;fill-opacity:.5}.mf[data-in="1"] .gcell.mine.rg3:not(.sel){fill:#f7c1b3;fill-opacity:.45}
+.mf[data-in="1"] .gcell:not(.mine):not(.sel){fill:#fff;fill-opacity:.45}
+.mf[data-in="1"] .ov .col:not(.mine) .nm,.mf[data-in="1"] .ov .col.here{display:none}
+.mf[data-in="0"] .gcell.here,.mf[data-in="1"] .gcell.here,.mf[data-in="0"] .isb .gtown,.mf[data-in="1"] .isb .gtown,.mf[data-in="0"] .isb .gtownc,.mf[data-in="1"] .isb .gtownc{display:block}
+.mf[data-in="0"] .hint,.mf[data-in="1"] .hint{opacity:0}
+/* going into the town: the names and borders go first, the island fades once the camera has arrived */
+.mf.island.ilo .ov,.mf.island.ilo .isl .isb{opacity:0;transition:opacity .45s}
+@media (max-width:640px){.mf[data-in="1"] .ov .col.mine.rural .nm{display:block}}
+/* open burning: a dotted line rising from each fire, its dots running upwards (Ed, 18 Dec 2026: instead of her arrow) */
+.mf .tw .burnl path:first-child{animation:mfburn 1.1s linear infinite}
+@keyframes mfburn{from{stroke-dashoffset:var(--dp,6px)}to{stroke-dashoffset:0}}
+.mf .ki path[stroke-dasharray]{animation:mfburn 1.1s linear infinite;--dp:4.6px}
+.mf.far .tw .burnl path:first-child{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.mf .tw .burnl path,.mf .ki path{animation:none}}
+.mf .tw .lfcomp{animation:mflfc 8s ease-in-out infinite alternate}
+@keyframes mflfc{from{transform:translate(0,0)}to{transform:translate(var(--dx),var(--dy))}}
+.mf.far .tw .lfcomp{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.mf .tw .lfcomp{animation:none}}
+.mf .crumfx{position:absolute;pointer-events:none;overflow:visible}
+.mf .crumfx .cp{transform-box:fill-box;transform-origin:50% 50%}
+.mf.crum .isl{opacity:1;visibility:visible;transition:none}.mf.crum .isl .isb{opacity:0;transition:none}

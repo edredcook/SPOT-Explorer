@@ -822,6 +822,64 @@ class HomeTests(unittest.TestCase):
         life = (ROOT / 'web' / 'methods' / 'life.js').read_text(encoding='utf-8')
         for actor in ('Sorter', 'Cow', 'Swimmer', 'Floater', 'BeachWalker', 'Sitter'):
             self.assertIn(f'function {actor}(', life)
+        # Ed (17 Dec 2026): the town's land is irregular and is one municipality of an invented island, used to show
+        # municipal results adding up to a national total; the town has many more waste and emission features, some
+        # small enough to need zooming in, each with a card. Steps still only move when the reader clicks.
+        self.assertIn('/static/methods/island.js', assets)
+        self.assertLess(assets.index('/static/methods/world.js'), assets.index('/static/methods/island.js'))
+        self.assertLess(assets.index('/static/methods/island.js'), assets.index('/static/methods/steps.js'))
+        island = (ROOT / 'web' / 'methods' / 'island.js').read_text(encoding='utf-8')
+        self.assertIn('window.buildIsland = ', island)
+        self.assertNotRegex(island, r'(?:fetch|import)\(\s*[\'"`]https?:')
+        for hook in ('function wholeIsland(', 'function openMun(', 'function flyTo(', 'function sum5('):
+            self.assertIn(hook, steps)
+        for place in ('Transfer station', 'Village with no collection', 'Plastics reprocessor', 'Junk shop', 'Landfill gas',
+                      'Litter boom', 'Under the water', 'Waste for export', 'Fishing gear', 'Beach clean'):
+            self.assertIn("t: '%s'" % place, steps)
+        world = (ROOT / 'web' / 'methods' / 'world.js').read_text(encoding='utf-8')
+        for spot in ('transfer', 'hwrc', 'gas', 'leachate', 'capped', 'junk', 'reproc', 'hamlet', 'boom', 'seabed', 'ship', 'net'):
+            self.assertIn('spots.%s = [' % spot, world)
+        self.assertIn("'dust cart to transfer station'", life)
+        self.assertIn("'fisher (tide line)'", life)
+        # step 5 adds up by municipality, province or the whole island, in total or per person, and a municipality's card
+        # has a what-if for its collection and disposal that re-adds the island. Ed (18 Dec 2026): call the regions
+        # provinces / states, give the island a name, draw the borders on the land (under houses and trees) at every
+        # zoom, and keep the running total off the land.
+        for hook in ('function setView(', 'function hud(', 'Per person', 'Municipalities', 'Provinces', 'What if?',
+                     'Calvessa, an invented island', 'function borders(', 'function fitI('):
+            self.assertIn(hook, steps)
+        self.assertIn('<g class="isb"></g>', island)
+        self.assertIn('<g id="twWash"></g>', world)
+        # Ed (18 Dec 2026): start the journey with the whole island, then the province, then the town, so the reader
+        # sees from the start that the town is a small part; each of those views is one click, like the steps
+        for hook in ('function setIntro(', 'function crumb(', 'function provRect(', 'Start with a whole country', 'Then one province',
+                     "if (cur === 0 && intro < 2) setIntro(intro + 1)"):
+            self.assertIn(hook, steps)
+        # Ed (18 Dec 2026): a bigger, more realistic open dump: things on it that stand out, one small fire instead of
+        # smoke everywhere, waste pickers climbing it with sacks down to their store at its left foot, cows walking about
+        for hook in ('const HEAP = {', 'const heapZ = (p, q) =>', 'spots.pstore = [', 'spots.dumpfire = [', 'extraC(() => {'):
+            self.assertIn(hook, world)
+        self.assertIn("t: \"Pickers' store\"", steps)
+        self.assertIn("'dump picker 4'", life)
+        # Ed's notes of 18 Dec 2026 afternoon: open burning as a moving dotted line, not her arrow, and no debris arrows;
+        # "No dumping" (not the global-north "fly-tipping"); the landfill as a working site that every load weighs in at;
+        # a tidy depot; people cleaning the park; City Hall with its card; borders clearer at the country scale; the land
+        # round the town falling away as the camera goes in
+        for hook in ('function burnLine(', "'NO DUMPING'", 'spots.lfyard = [', 'spots.hall = [', "'CITY HALL'", "'CLEANSING DEPOT'", 'class="lfcomp"'):
+            self.assertIn(hook, world)
+        self.assertNotIn('FLY-TIPPING', world)
+        self.assertNotRegex(world, r"put\('(?:emit|deb)\d'")
+        for hook in ("{k: 'weigh', dur:", 'function SweeperOn(', "'park cleaner 2'", "'cow (on the mound)'", 'climb: 1'):
+            self.assertIn(hook, life)
+        for hook in ("t: 'City Hall'", "t: 'Landfill yard'", 'function crumble(', 'function crumPrep(', 'class="gtownc"', 'clip-path="url(#isMain)"'):
+            self.assertIn(hook, steps)
+        self.assertNotIn('ly-tipping', steps)
+        # the town has its own invented name, used on the marker, the breadcrumb and the step 0 text
+        self.assertIn("name: 'Selvara'", island)
+        self.assertIn('const townName = ', steps)
+        self.assertNotIn('This town', steps)
+        for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
+            self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]

@@ -331,18 +331,19 @@ window.startLife = function (svg, Wd, opt) {
 
   // =====================================================================================================================
   // ---------- the town: layers, plateau to world, bridges, routes
-  const N = Wd.net, C = Math.SQRT1_2, SPV = opt.people || .72, SVV = opt.vehicles || .72;
+  const N = Wd.net, C = Math.SQRT1_2, SPV = opt.people || .36, SVV = opt.vehicles || .72;
   const PQ = (p, q, z) => [30 + (p + q) * C, 901 + (q - p) * C, z || 0];
   const SPQ = (p, q, z) => S(PQ(p, q, z));
   const BANDS = [...svg.querySelectorAll('g[data-b]')], NB = BANDS.length;
   const topL = svg.querySelector('#lifeTop'), riverL = svg.querySelector('#lifeRiver');
   const fxL = mk('g', {class: 'life-fx'}, topL), smokeL = mk('g', {class: 'life-smoke'}, topL);
-  const bandOf = y => BANDS[Math.max(0, Math.min(NB - 1, Math.floor(y / 2)))];
+  const BY0 = Wd.box ? Wd.box[1] : 0, bandOf = y => BANDS[Math.max(0, Math.min(NB - 1, Math.floor((y - BY0) / 2)))];
   const sx = (s0, n) => { let x = Math.sin(s0 * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
   const nearI = (L, p, q) => { let b = 0, bd = 1e9; L.forEach((v, i) => { const d = Math.hypot(v[0] - p, v[1] - q); if (d < bd) { bd = d; b = i; } }); return b; };
   const RIV = N.RIV, bi = nearI(RIV, 630, 466.5), BR0 = RIV[bi][0] - RIV[bi][2] * 1.35 - 5, BR1 = RIV[bi][0] + RIV[bi][2] * 1.35 + 5;
   // heights of the decks: the road bridge (2 up, ramps at each end) and the two plank footbridges
   function zAt(p, q) {
+    if (N.heapZ) { const z = N.heapZ(p, q); if (z > 0) return z; }          // up the open dump's mound
     if (q > 450 && q < 483 && p > BR0 - 7 && p < BR1 + 7) return 2 * Math.min(1, (p - BR0 + 7) / 7, (BR1 + 7 - p) / 7);
     for (const FB of [N.FB1, N.FB2]) {
       const ax = FB.A[0], ay = FB.A[1], dx = FB.B[0] - ax, dy = FB.B[1] - ay, L2 = dx * dx + dy * dy, t = ((p - ax) * dx + (q - ay) * dy) / L2;
@@ -401,7 +402,42 @@ window.startLife = function (svg, Wd, opt) {
   const actors = [];
   let VIEW = [0, 0, Wd.w, Wd.h];
   const inView = (x, y, m) => x > VIEW[0] - m && x < VIEW[2] + m && y > VIEW[1] - m && y < VIEW[3] + m * 1.6;
-  function holder(s) { const w = mk('g', {}, null); return {w, s, at(m, dy) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = bandOf(p[1] + (dy || 0)); if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
+  // sorting a mover against the town's solids (buildings, hedges, huts, trees, people standing still: Wd.solids, each
+  // [key, p0, q0, p1, q1, x0, y0, x1, y1]). A mover's own key is the y of where it stands, which is right against small things
+  // but not against a long building (sorted by its front corner): going past the right-hand end of a house's front, a lorry
+  // would be drawn behind it. So wherever the mover overlaps a solid on screen, it goes after the solids it is wholly in front
+  // of and before the ones it is wholly behind; if it can't do both, the bigger overlap wins.
+  const SOL = Wd.solids || [], SG = 24, SGRID = new Map(), SSEEN = new Int32Array(SOL.length);
+  let sTick = 0;
+  SOL.forEach((v, i) => { for (let gx = Math.floor(v[5] / SG); gx <= Math.floor(v[7] / SG); gx++) for (let gy = Math.floor(v[6] / SG); gy <= Math.floor(v[8] / SG); gy++) { const k = gx * 4096 + gy; let a = SGRID.get(k); if (!a) SGRID.set(k, a = []); a.push(i); } });
+  const bIdx = y => Math.max(0, Math.min(NB - 1, Math.floor((y - BY0) / 2)));
+  function sortBand(m, y, e) {
+    const b0 = bIdx(y); if (!SOL.length || !e) return b0;
+    const sp = (m[0] - 30) / C, dq = (m[1] - 901) / C, pm = (sp - dq) / 2, qm = (sp + dq) / 2;   // where it stands, in p and q
+    let rp = e[0], rq = e[0];
+    if (e[2] != null) { const c = Math.cos(e[2]), sn = Math.sin(e[2]), up = Math.abs((c - sn) * C), uq = Math.abs((c + sn) * C); rp = up * e[0] + uq * e[1]; rq = uq * e[0] + up * e[1]; }
+    const z = m[2] || 0, x0 = 30 + (pm - rp + qm - rq) * C - 2.5, x1 = 30 + (pm + rp + qm + rq) * C + 2.5;   // arms, bags and wing mirrors reach past the feet
+    const yb = K * (901 + (qm + rq - pm + rp) * C) - z, yBack = K * (901 + (qm - rq - pm - rp) * C) - z, yt = yBack - e[3];
+    let lo = -1, hi = 1e9, loA = 0, hiA = 0; sTick++;
+    for (let gx = Math.floor(x0 / SG); gx <= Math.floor(x1 / SG); gx++) for (let gy = Math.floor(yt / SG); gy <= Math.floor(yb / SG); gy++) {
+      const a = SGRID.get(gx * 4096 + gy); if (!a) continue;
+      for (const i of a) {
+        if (SSEEN[i] === sTick) continue; SSEEN[i] = sTick;
+        const v = SOL[i], ox = Math.min(x1, v[7]) - Math.max(x0, v[5]), oy = Math.min(yb, v[8]) - Math.max(yt, v[6]);
+        if (ox <= .4 || oy <= .4) continue;
+        const front = pm + rp <= v[1] + .05 || qm - rq >= v[4] - .05, behind = pm - rp >= v[3] - .05 || qm + rq <= v[2] + .05;
+        if (front === behind) continue;               // standing on it or beside a corner: its own key is good enough
+        const kb = bIdx(v[0]), ar = ox * oy;
+        if (front) { lo = Math.max(lo, kb); loA = Math.max(loA, ar); } else { hi = Math.min(hi, kb - 1); hiA = Math.max(hiA, ar); }
+      }
+    }
+    let b = lo > hi ? (loA >= hiA ? lo : hi) : Math.min(Math.max(b0, lo), hi);
+    if (b < b0) b = Math.max(b, bIdx(yBack));            // never under the ground it stands on (decks sort by their back edge)
+    return b;
+  }
+  // a mover's size for that: [half length, half width, heading (null: round), height on screen]
+  const EXT = {veh: [17, 5.5, 0, 26], man: [1, 1, null, 15]};
+  function holder(s, ext) { const w = mk('g', {}, null); return {w, s, at(m, dy, e) { const p = S(m); w.setAttribute('transform', `translate(${f2(p[0])} ${f2(p[1])}) scale(${s})`); const b = BANDS[sortBand(m, p[1] + (dy || 0) + ((m[2] || 0) > 3 ? m[2] : 0), e || ext || EXT.man)]; if (w.parentNode !== b) b.appendChild(w); return p; }, hide(h) { if (w.hidden !== h) { w.style.display = h ? 'none' : ''; w.hidden = h; } }}; }
   const flyers = [];
   function flyer(kind, size) { const e = kind === 'bag' ? clone('pbag') : sprite(fxL, kind, size); if (kind === 'bag') { fxL.appendChild(e); e.k = 'bag'; } e.setAttribute('opacity', 0); return e; }
   function flyTo(e, a, b, u, hop, rot, sc, op) {
@@ -488,7 +524,7 @@ window.startLife = function (svg, Wd, opt) {
       const moving = a.path ? Math.sin(Math.PI * q.p) : 0;
       if (heap) heap.k = fill(q);
       lorry.update([0, 0, .3 * Math.sin(q.ms / 70) * moving], st.h, isFlat ? {f0: -24, u0: 5, ang: .6 * tip} : {f0: -25, u0: 4.2, ang: .56 * tip});
-      H.at(st.p, 3);
+      H.at(st.p, 3, [17, 5.5, st.h, 26]);
       const toS = (v, t) => { const l = lorry.scr(v, t); return [P[0] + l[0] * SVV, P[1] + l[1] * SVV]; };
       pieces.forEach(e => e.setAttribute('opacity', 0));
       if (a.k === 'load' && a.from) {
@@ -542,7 +578,7 @@ window.startLife = function (svg, Wd, opt) {
         const u = q.ms / a.dur, ang = u < .4 ? lerp(.18, -1.05, smooth(u / .4)) : u < .58 ? lerp(-1.05, 2.3, smooth((u - .4) / .18)) : lerp(2.3, .3, smooth((u - .58) / .42));
         pose.arms[0] = {a: ang, e: u < .4 ? .5 : .15}; pose.lean = u < .4 ? -.08 : .14; mode = u < .52 ? 'hand' : 'fly';
       }
-      draw3(P, [0, 0, 0], st.h, pose); H.at(st.p);
+      draw3(P, [0, 0, 0], st.h, pose); H.at(st.p, o.dy);
       if (mode === 'hand') flyTo(bag, [Ps[0] + P.hands[0][0] * SPV, Ps[1] + P.hands[0][1] * SPV], [0, 0], 0, 0, 0, SPV * 1.1);
       else if (mode === 'fly') { const u = Math.min(1, (q.ms - .52 * a.dur) / 560), h0 = P.F.toS([6, 0, 36]), T = SPQ(target[0], target[1], 2); if (u < 1) flyTo(bag, [Ps[0] + h0[0] * SPV, Ps[1] + h0[1] * SPV], T, u, 14, -200 * u, SPV * lerp(1.1, .9, u)); else bag.setAttribute('opacity', 0); }
       else bag.setAttribute('opacity', 0);
@@ -560,6 +596,7 @@ window.startLife = function (svg, Wd, opt) {
     ], {turn: 1.3});
     const iPick = R.find('pick'), iDrop = R.find('drop');
     const H = holder(SPV), P = Puppet(H.w), sack = sackOn(P, o.sack), bits = Array.from({length: 5}, (_, i) => flyer((o.bits || [2, 5, 3, 1, 0])[i], 4.6));
+    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
     const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, i = q.i, Ps = S(st.p);
       M.fp = [[st.p[0], st.p[1], 3]];
@@ -655,26 +692,43 @@ window.startLife = function (svg, Wd, opt) {
   function Cow(pts, o) {
     o = o || {};
     const id = 'cowc' + (cowN++), body = o.body || '#f4f1ea', patch = o.patch || null, face = o.face || body, zebu = !!o.zebu;
-    const H = holder(SPV), g = H.w, leg = shade(body, .82), legFar = shade(body, .7);
-    const defs = mk('defs', {}, g), cp = mk('clipPath', {id}, defs), cpPath = mk('path', {}, cp);
-    const LEGS = [[11, 3.6], [11, -3.6], [-11.5, 3.6], [-11.5, -3.6]];
-    const legEl = LEGS.map(() => { const e = mk('g', {}, g); return {g: e, p: [mk('path', {fill: 'none', stroke: INK, 'stroke-width': 3.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e), mk('path', {fill: 'none', stroke: leg, 'stroke-width': 2.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e)], hoof: mk('circle', {r: 1.5, fill: INK}, e)}; });
-    const tail = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1, 'stroke-linecap': 'round'}, g), tuft = mk('ellipse', {rx: 1.3, ry: 2, fill: '#3b3a3c', stroke: INK, 'stroke-width': .4}, g);
-    const bodyEl = mk('path', {fill: body, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
+    const H = holder(SPV), g = H.w, legNear = shade(body, .96), legFar = shade(body, .8), HOOF = '#3b3a3c', PINK = '#d9a7a0';
+    const earCol = o.ear || patch || face, tuftCol = o.tuft || patch || '#4a3526', udder = o.udder !== false;
+    const defs = mk('defs', {}, g), cp = mk('clipPath', {id}, defs);
+    // legs: elbow or stifle, then the knee (front, bends forwards) or the hock (back, bends backwards), then fetlock and hoof.
+    // A cow walks in four beats: left hind, left fore, right hind, right fore.
+    const LEGS = [[10, 3.3, 14.8, 10.6, 7.8, 5.2, 1, .25, 3.4, [3.1, 2.1, 1.45]], [10, -3.3, 14.8, 10.6, 7.8, 5.2, 1, .75, 3.4, [3.1, 2.1, 1.45]],
+      [-10.8, 3.7, 15.2, -12.6, 7.6, 6.4, -1, 0, 2.8, [3.9, 2.0, 1.45]], [-10.8, -3.7, 15.2, -12.6, 7.6, 6.4, -1, .5, 2.8, [3.9, 2.0, 1.45]]]
+      .map(([x, y, z, hx, a, b, pole, off, lift, w]) => ({x, y, z, hx, a, b, pole, off, lift, w}));
+    const legEl = LEGS.map(() => { const e = mk('g', {}, g); return {g: e, leg: mk('path', {stroke: INK, 'stroke-width': .6, 'stroke-linejoin': 'round'}, e), hoof: mk('path', {fill: HOOF, stroke: INK, 'stroke-width': .45, 'stroke-linejoin': 'round'}, e)}; });
+    const udG = udder ? mk('g', {}, g) : null, teatO = udder && mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-linecap': 'round'}, udG),
+      teat = udder && mk('path', {fill: 'none', stroke: PINK, 'stroke-width': .75, 'stroke-linecap': 'round'}, udG), udEl = udder && mk('path', {fill: PINK, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, udG);
+    const tg = mk('g', {}, g), tail = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1.05, 'stroke-linecap': 'round'}, tg), tuft = mk('ellipse', {rx: 1.15, ry: 2.1, fill: tuftCol, stroke: INK, 'stroke-width': .4}, tg);
+    // the body is a few rounded pieces (barrel, hindquarters, neck, the zebu's hump) drawn as one: every outline first, then every fill
+    const uO = mk('g', {}, g), uF = mk('g', {}, g);
+    const pcs = [0, 1, 2].concat(zebu ? [3] : []).map(() => ({o: mk('path', {fill: body, stroke: INK, 'stroke-width': 1.5, 'stroke-linejoin': 'round'}, uO), f: mk('path', {fill: body}, uF), c: mk('path', {}, cp)}));
     const patches = mk('g', {'clip-path': `url(#${id})`}, g), patchEls = patch ? [0, 1, 2].map(() => mk('path', {fill: patch}, patches)) : [];
-    const earB = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
-    const head = mk('path', {fill: face, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
-    const muzzle = mk('path', {fill: '#d9a7a0', stroke: INK, 'stroke-width': .5}, g);
-    const earF = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
-    const horns = mk('path', {fill: 'none', stroke: '#e6dcc4', 'stroke-width': 1.3, 'stroke-linecap': 'round'}, g), hornsI = mk('path', {fill: 'none', stroke: INK, 'stroke-width': .3, 'stroke-linecap': 'round'}, g);
-    const eye = mk('circle', {r: .75, fill: INK}, g);
+    const lines = mk('path', {fill: 'none', stroke: INK, 'stroke-width': .45, 'stroke-linecap': 'round', opacity: .55}, g);
+    const hg = mk('g', {}, g);
+    const earB = mk('path', {fill: earCol, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg);
+    const head = mk('path', {fill: face, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, hg);
+    const muzzle = mk('path', {fill: PINK, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg), nose = mk('path', {fill: INK}, hg), eyes = mk('path', {fill: INK}, hg);
+    const earF = mk('path', {fill: earCol, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg), earFi = mk('path', {fill: PINK}, hg);
+    const hornO = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 2.1, 'stroke-linecap': 'round'}, hg), horn = mk('path', {fill: 'none', stroke: '#e6dcc4', 'stroke-width': 1.2, 'stroke-linecap': 'round'}, hg);
     const chew = flyer(o.eats != null ? o.eats : 1, 4.2);
-    // the body's side outline (x along, z up), a hump for the zebu, and patches on its sides
-    const SIDE = [[-15, 26], [-16.5, 24], [-17, 19.5], [-14.5, 15], [-6, 13.6], [5, 14], [13.5, 15.5], [16.5, 20], [15, 25.5], [11, 27.6], [-4, 26.4]].concat(zebu ? [[9, 31.5], [12.5, 29.6]] : []);
-    const PATCH = [[[-12, 25], [-5, 25.8], [-3, 21], [-8, 18], [-13, 20]], [[2, 26], [9, 26.8], [10, 21], [5, 17.5], [1, 21]], [[-14, 17], [-9, 16], [-10, 14], [-15, 15]]];
-    // the head and neck, turned about the shoulder: (u forward, v up)
-    const HEAD = [[-1, 6.5], [0, -5], [8, -4.6], [14, -4.4], [19, -2.6], [19.6, 0], [17, 2.6], [12, 4.4], [8, 5]];
-    const PIV = [12, 20];
+    // side profiles (x along, z up, half-width): a deep barrel with a straight back, then hip bones, a sloping rump and the thighs
+    const BARREL = [[11.5, 27.6, 4.4], [4, 27.3, 4.8], [-4, 27.2, 5.2], [-8.5, 27.6, 5.6], [-3, 20, 6.6], [6, 20, 6.3], [-9.6, 17.5, 6.2], [-7, 13.8, 5.4],
+      [-1, 12.6, 5.6], [5, 12.8, 5.4], [10, 13.4, 4.8], [13.6, 15.4, 4.4], [15.2, 19.2, 4.4], [14.8, 23.4, 4.2], [13.2, 26.4, 4.2]];
+    const HIND = [[-7, 28.3, 5.4], [-8.6, 28.7, 6.0], [-11.5, 28.1, 5.0], [-15.2, 27.9, 3.4], [-16.9, 26.4, 3.4], [-17.5, 22.5, 4.6], [-16.8, 17.5, 4.6],
+      [-15.4, 13.8, 3.8], [-12.6, 12.8, 4.2], [-10.4, 13.6, 4.8], [-8.6, 17, 6.0], [-7.6, 22, 6.4]];
+    const HUMP = [[6.5, 27, 3], [8, 31.6, 2.6], [10.5, 32.4, 2.6], [12.6, 30.6, 2.8], [13.4, 27, 3.2]];
+    const UDDER = [[-10, 14.2, 2.2], [-9.8, 12, 2.6], [-8.6, 10.6, 2.6], [-5.6, 10.6, 2.6], [-4.4, 12, 2.4], [-4.6, 14.2, 2]];
+    const PATCH = [[[2, 28], [9, 28], [10.4, 21.5], [5, 17.4], [0.6, 20.6]], [[-14.4, 28.4], [-6.4, 28.8], [-5.2, 22.4], [-9.2, 18.6], [-15.4, 20.4]], [[-4.4, 15.2], [1.4, 14.2], [0.4, 11.8], [-5.2, 12.2]]];
+    // the head (a along it from the poll, b towards the face, half-width), turned on the neck
+    const HEADP = [[-.6, .6, 2.0], [0, 1.4, 2.2], [2.6, 1.7, 3.2], [6.4, 1.3, 2.4], [9.6, 1.2, 2.5], [10.9, .9, 2.7], [11.5, -.5, 2.7], [11.1, -1.9, 2.4],
+      [8.6, -2.4, 2.2], [5.2, -3.3, 2.4], [2.8, -4.4, 2.8], [.6, -3.7, 2.4]];
+    const MUZ = [[9.3, 1.25], [10.95, .95], [11.55, -.5], [11.15, -2.0], [9.3, -2.2]];
+    const NB = [11.5, 21], LN = 9.5, HSC = 1.15, STR = 15, BETA = .66;     // neck base, neck length, stride and the share of it a hoof is on the ground
     // the route: graze at each point, turn, walk on
     const V = o.v || 3.2, seq = []; let T = 0;
     const W2 = pts.map(v => PQ(v[0], v[1]));
@@ -686,6 +740,17 @@ window.startLife = function (svg, Wd, opt) {
       seq.push({k: 'walk', t0: T, dur: dist / V * 1000, a, b, h}); T += dist / V * 1000;
     }
     seq.forEach((s, i) => { if (s.k === 'turn') { let j = i; do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); s.h0 = seq[j].h; } });
+    const nrm = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; };
+    function ribbon(P, w) {          // a leg seen from anywhere: tapering from the body down to the fetlock, with a knobbly joint
+      const n1 = nrm(P[0], P[1]), n2 = nrm(P[1], P[2]); let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const lj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / lj, nj[1] / lj];
+      const mj = 1 / Math.max(.6, n1[0] * nj[0] + n1[1] * nj[1]), L = [[P[0], n1, w[0]], [P[1], nj, w[1] * mj], [P[2], n2, w[2]]];
+      const side = s => L.map(([p, n, ww]) => [p[0] + s * n[0] * ww / 2, p[1] + s * n[1] * ww / 2]);
+      return 'M' + side(1).concat(side(-1).reverse()).map(P2).join('L') + 'Z';
+    }
+    function quad(a, b, wa, wb) {     // a hoof: narrow at the pastern, wide where it meets the ground
+      const n = nrm(a, b); return 'M' + [[a[0] + n[0] * wa, a[1] + n[1] * wa], [b[0] + n[0] * wb, b[1] + n[1] * wb], [b[0] - n[0] * wb, b[1] - n[1] * wb], [a[0] - n[0] * wa, a[1] - n[1] * wa]].map(P2).join('L') + 'Z';
+    }
+    const dot = (p, r) => `M${f2(p[0] - r)} ${f2(p[1])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
     const M = {fp: [[W2[0][0], W2[0][1], 6]], update(ms) {
       const u = (((ms + (o.off || 0)) % T) + T) % T;
       let s = seq[0]; for (const x of seq) if (x.t0 <= u) s = x;
@@ -694,53 +759,89 @@ window.startLife = function (svg, Wd, opt) {
       if (s.k === 'walk') { const t = k / s.dur; m = [lerp(s.a[0], s.b[0], t), lerp(s.a[1], s.b[1], t), 0]; h = s.h; walking = Math.min(1, k / 600, (s.dur - k) / 600); dist = k / 1000 * V / SPV; }
       else if (s.k === 'turn') { m = s.at; h = s.h0 + angTo(s.h0, s.h) * smooth(k / s.dur); walking = .45 * Math.sin(Math.PI * k / s.dur); dist = k / 1000 * 1.4 / SPV; }
       else { m = s.at; let j = seq.indexOf(s); do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); h = seq[j].h; gz = Math.min(1, k / 900, (s.dur - k) / 900); }
+      if (o.climb) { const sx = (m[0] - 30) / C, dy = (m[1] - 901) / C; m = [m[0], m[1], zAt((sx - dy) / 2, (sx + dy) / 2)]; }   // up the dump's mound
       M.fp[0] = [m[0], m[1], 6];
       const Ps = S(m);
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); chew.setAttribute('opacity', 0); return; }
       H.hide(false);
-      const F = frame([0, 0, 0], h), c = Math.cos(h), near = c >= 0 ? 1 : -1;      // the side towards us
-      // head: up a little while walking, down to the rubbish while grazing, chewing, now and then looking up
-      const look = s.k === 'graze' && s.dur > 8000 ? Math.max(0, Math.sin(Math.PI * (k - s.dur * .45) / 2200)) * (k > s.dur * .45 && k < s.dur * .45 + 2200 ? 1 : 0) : 0;
-      const ang = lerp(-.25 + .06 * Math.sin(dist * .8), 1.12 + .04 * Math.sin(ms / 260), gz * (1 - look * .8));
-      const ca = Math.cos(ang), sa = Math.sin(ang), hp = (uu, vv, y) => [PIV[0] + uu * ca + vv * sa, y || 0, PIV[1] - uu * sa + vv * ca];
-      // body silhouette from both sides
-      const B = []; SIDE.forEach(([x, z]) => { const bob = walking * .5 * Math.sin(dist * .9); B.push(F.toS([x, 6, z + bob])); B.push(F.toS([x, -6, z + bob])); });
-      const bd = smoothClosed(hull2(B)); bodyEl.setAttribute('d', bd); cpPath.setAttribute('d', bd);
-      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(F.toS([x, near * 6.1, z]))).join('L') + 'Z'));
-      // head from both sides of the face
-      const Hd = []; HEAD.forEach(([uu, vv]) => { const w = uu < 4 ? 3.6 : 2.6; Hd.push(F.toS(hp(uu, vv, w))); Hd.push(F.toS(hp(uu, vv, -w))); });
+      const F = frame([0, 0, 0], h), near = Math.cos(h) >= 0 ? 1 : -1;      // the side towards us
+      const cyc = dist / STR, bob = walking * .3 * Math.sin(4 * Math.PI * cyc);
+      const B3 = (x, y, z) => F.toS([x, y, z + bob]);
+      // head: carried low while walking, nodding with each front step; down in the rubbish to graze, chewing; now and then it looks up at us
+      const look = s.k === 'graze' && s.dur > 8000 && k > s.dur * .45 && k < s.dur * .45 + 2200 ? Math.sin(Math.PI * (k - s.dur * .45) / 2200) : 0;
+      const gk = gz * (1 - look * .85);
+      const th = lerp(.28 + walking * .06 * Math.sin(4 * Math.PI * cyc + .6), -.95, gk), ph = lerp(-.8, -1.45 + .04 * Math.sin(ms / 260), gk);
+      const psi = gz * .14 * Math.sin(ms / 2300 + (o.off || 0)) + look * .5 * near, cy = Math.cos(psi), sy = Math.sin(psi);
+      const poll = [NB[0] + LN * Math.cos(th), NB[1] + LN * Math.sin(th)], ah = [Math.cos(ph), Math.sin(ph)], bh = [-ah[1], ah[0]];
+      const hq = (a, b, y) => { a *= HSC; b *= HSC; y *= HSC; const x = poll[0] + a * ah[0] + b * bh[0] - NB[0], z = poll[1] + a * ah[1] + b * bh[1] + bob; return [NB[0] + x * cy - y * sy, x * sy + y * cy, z]; };
+      const hS = (a, b, y) => F.toS(hq(a, b, y));
+      // body pieces
+      const piece = (L, e) => { const Q = []; L.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); const d = smoothClosed(hull2(Q)); e.o.setAttribute('d', d); e.f.setAttribute('d', d); e.c.setAttribute('d', d); };
+      piece(BARREL, pcs[0]); piece(HIND, pcs[1]); if (zebu) piece(HUMP, pcs[3]);
+      const Nk = []; [[9.2, 26.6, 3.8], [14.6, 15.6, 3.6], [12.6, 22, 4.4]].forEach(([x, z, w]) => { Nk.push(B3(x, w, z)); Nk.push(B3(x, -w, z)); });
+      [[0, 1.3], [.6, -3.6], [1.6, 1.5], [1.8, -3.9]].forEach(([a, b]) => { Nk.push(hS(a, b, 2.3)); Nk.push(hS(a, b, -2.3)); });
+      const thr = hq(.6, -3.7, 0), dw = zebu ? 3.4 : 1.5;     // the dewlap hangs under the neck
+      [[.5, 1.2], [.25, 1]].forEach(([t, k_]) => { const x = lerp(14.6, thr[0], t), z = lerp(15.6, thr[2] - bob, t) - dw * k_, y = lerp(0, thr[1], t); Nk.push(B3(x, y + 1.4, z)); Nk.push(B3(x, y - 1.4, z)); });
+      const nd = smoothClosed(hull2(Nk)); pcs[2].o.setAttribute('d', nd); pcs[2].f.setAttribute('d', nd); pcs[2].c.setAttribute('d', nd);
+      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(B3(x, near * 6.5, z))).join('L') + 'Z'));
+      const sd = near * 6.3;
+      lines.setAttribute('d', `M${P2(B3(-7.8, sd, 24.6))}Q${P2(B3(-6, sd + near * .4, 19.6))} ${P2(B3(-9.4, sd, 15))}`);     // the front of the thigh
+      if (udder) {
+        const Q = []; UDDER.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); udEl.setAttribute('d', smoothClosed(hull2(Q)));
+        const td = [-8.4, -5.8].map(x => [1.3, -1.3].map(y => `M${P2(B3(x, y, 11))}L${P2(B3(x + .2, y, 9.4))}`).join('')).join('');
+        teatO.setAttribute('d', td); teat.setAttribute('d', td);
+      }
+      // the head and its bits
+      const Hd = []; HEADP.forEach(([a, b, w]) => { Hd.push(hS(a, b, w)); Hd.push(hS(a, b, -w)); });
       head.setAttribute('d', smoothClosed(hull2(Hd)));
-      muzzle.setAttribute('d', smoothClosed(hull2([].concat(...[2.2, -2.2].map(y => [[17.4, -3.2], [19.9, -.2], [19.6, 1.2], [17.6, -.4]].map(([uu, vv]) => F.toS(hp(uu, vv, y))))))));
-      const ear = sd => { const r = F.toS(hp(10.5, 3.4, sd * 2.6)), tp = F.toS(hp(9, 4.2, sd * 7.2)), lo = F.toS(hp(11.8, 1.6, sd * 6.4)); return `M${P2(r)}Q${P2(tp)} ${P2(lo)}Z`; };
-      earB.setAttribute('d', ear(-near)); earF.setAttribute('d', ear(near));
-      if (o.horns !== false) { const hd = sd => `M${P2(F.toS(hp(11.4, 4.2, sd * 2)))}Q${P2(F.toS(hp(10, 8.2, sd * 4.6)))} ${P2(F.toS(hp(12.6, 8.4, sd * 5)))}`; horns.setAttribute('d', hd(1) + hd(-1)); hornsI.setAttribute('d', hd(1) + hd(-1)); }
-      const ey = F.toS(hp(14.2, 1.6, near * 2.7)); eye.setAttribute('cx', f2(ey[0])); eye.setAttribute('cy', f2(ey[1]));
-      // legs: diagonal pairs swing together while walking
-      LEGS.forEach(([x, y], j) => {
-        const ph = dist * .55 + ((j === 0 || j === 3) ? 0 : Math.PI), sw = walking * 3.6 * Math.sin(ph), lift = walking * Math.max(0, Math.cos(ph)) * 2.2;
-        const top = [x, y, 17], knee = [x + sw * .45 + (x > 0 ? .8 : -.8), y, 8.5 + lift * .6], hoof = [x + sw, y, lift];
-        const e = legEl[j], d = 'M' + [top, knee, hoof].map(v => P2(F.toS(v))).join('L');
-        e.p[0].setAttribute('d', d); e.p[1].setAttribute('d', d); e.p[1].setAttribute('stroke', y * near > 0 ? leg : legFar);
-        const hs = F.toS(hoof); e.hoof.setAttribute('cx', f2(hs[0])); e.hoof.setAttribute('cy', f2(hs[1] - .6));
-        e.dep = F.dep(top);
+      const Mz = []; MUZ.forEach(([a, b]) => { Mz.push(hS(a, b, 2.75)); Mz.push(hS(a, b, -2.75)); }); muzzle.setAttribute('d', smoothClosed(hull2(Mz)));
+      const fwd = hq(12, -.5, 0), bk = hq(10, -.5, 0), front = F.dep([fwd[0] - bk[0], fwd[1] - bk[1], 0]) > .3 && gk < .5;
+      nose.setAttribute('d', front ? [1, -1].map(y => dot(hS(11.5, -.3, y * 1.05), .38)).join('') : '');
+      const vis = y => F.dep([-y * sy, y * cy, 0]) > .12;     // is that side of the face towards us?
+      eyes.setAttribute('d', [1, -1].filter(vis).map(y => dot(hS(3.1, .3, y * 3.05), .68)).join(''));
+      const flick = Math.pow(Math.max(0, Math.sin(ms / 900 + (o.off || 0) * .7)), 12) * 1.6;
+      const ear = (y, inner) => {
+        const q = inner ? .62 : 1, Z = zebu ? [[.2, .3], [-.2, -2.2, 4.8], [3.4, -5.6 + flick, 4.4], [3.8, -3.6, 3.0], [1.9, -1.5]] : [[.4, .2], [.2, -.4, 5.0], [3.4, -2.2 + flick, 6.0], [3.4, -2.8, 4.2], [1.9, -1.5]];
+        const at = (p, w) => hS(lerp(1.15, p[0], q), lerp(-.6, p[1], q), y * (inner ? lerp(2.1, w, .92) + .05 : w));
+        return `M${P2(at(Z[0], 2.1))}Q${P2(at(Z[1], Z[1][2]))} ${P2(at(Z[2], Z[2][2]))}Q${P2(at(Z[3], Z[3][2]))} ${P2(at(Z[4], 2.1))}Z`;
+      };
+      const ny = vis(1) ? 1 : -1;
+      earB.setAttribute('d', ear(-ny)); earF.setAttribute('d', ear(ny)); earFi.setAttribute('d', ear(ny, true));
+      if (o.horns !== false) {
+        const hd = y => zebu ? `M${P2(hS(.2, 1.2, y * 1.4))}Q${P2(hS(-.2, 3.4, y * 2.4))} ${P2(hS(.6, 5.0, y * 2.0))}` : `M${P2(hS(.3, 1.0, y * 1.7))}Q${P2(hS(-.6, 2.4, y * 4.4))} ${P2(hS(.4, 4.2, y * 4.9))}`;
+        const d = hd(1) + hd(-1); hornO.setAttribute('d', d); horn.setAttribute('d', d);
+      }
+      // legs
+      LEGS.forEach((L, j) => {
+        const phs = ((cyc + L.off) % 1 + 1) % 1, A = BETA * STR / 2 * walking;
+        let hx, hz;
+        if (phs < BETA) { hx = A * (1 - 2 * phs / BETA); hz = 0; }
+        else { const t = (phs - BETA) / (1 - BETA); hx = -A + 2 * A * smooth(t); hz = L.lift * walking * Math.sin(Math.PI * t); }
+        const top = [L.x, L.y, L.z + bob], fet = [L.hx + hx, L.y, 1.9 + hz];
+        const [jt, fe] = ik3(top, fet, L.a, L.b, [L.pole, 0, .05]);
+        const ex = fe[0] - jt[0], ez = fe[2] - jt[2], el = Math.hypot(ex, ez) || 1, hb = [fe[0] + ex / el * 1.9 + .3, L.y, Math.max(0, fe[2] + ez / el * 1.9)];
+        const e = legEl[j], Sx = [F.toS(top), F.toS(jt), F.toS(fe)], ht = F.toS([lerp(fe[0], hb[0], .3), L.y, lerp(fe[2], hb[2], .3)]);
+        e.leg.setAttribute('d', ribbon(Sx, L.w)); e.leg.setAttribute('fill', L.y * near > 0 ? legNear : legFar);
+        e.hoof.setAttribute('d', quad(ht, F.toS(hb), .8, 1.15));
+        e.dep = F.dep([L.x, L.y, 0]);
       });
       // tail swishing
-      const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = F.toS([-16.6, 0, 24.5]), t1 = F.toS([-18.6, sw * .6, 16]), t2 = F.toS([-18, sw, 9.5]);
-      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.2));
-      // order: far legs, tail if it is on the far side, body, patches, near legs, then the head and neck on whichever side
-      const headNear = F.dep([20, 0, 0]) > 0, tailNear = F.dep([-17, 0, 0]) > 0, order = [];
-      legEl.filter(e => e.dep < 0).forEach(e => order.push(e.g));
-      if (!headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
-      if (!tailNear) order.push(tail, tuft);
-      order.push(bodyEl, patches);
-      legEl.filter(e => e.dep >= 0).forEach(e => order.push(e.g));
-      if (tailNear) order.push(tail, tuft);
-      if (headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
-      const key = order.map(e => e === head ? 'h' : e === tail ? 't' : e === bodyEl ? 'b' : legEl.findIndex(l => l.g === e)).join();
+      const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = B3(-15.9, 0, 27.4), t1 = B3(-18.4, sw * .5, 21), t2 = F.toS([-17.8, sw, 11.4]);
+      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.4));
+      // order: everything under or behind the body by depth, then the body, then the tail and head if they are on our side
+      const headNear = F.dep([20, 0, 0]) > -12, tailNear = F.dep([-17, 0, 0]) > 0, pre = legEl.map(e => [e.dep, e.g]);
+      if (udder) pre.push([F.dep([-7.2, 0, 0]), udG]);
+      if (!headNear) pre.push([F.dep(hq(4, 0, 0)), hg]);
+      if (!tailNear) pre.push([F.dep([-17, 0, 0]), tg]);
+      pre.sort((a, b) => a[0] - b[0]);
+      const order = pre.map(v => v[1]).concat([uO, uF, lines, patches]);
+      if (tailNear) order.push(tg);
+      if (headNear) order.push(hg);
+      const key = order.map(e => e === hg ? 'h' : e === tg ? 't' : e === udG ? 'u' : e === uO ? 'b' : legEl.findIndex(l => l.g === e)).join();
       if (key !== M.key) { M.key = key; order.forEach(e => g.appendChild(e)); }
-      H.at(m);
+      H.at(m, 0, [6, 2.4, h, 10]);
       // a bit of plastic at its mouth while it grazes, gone when it lifts its head
-      if (gz > .6 && look < .2) { const mp = F.toS(hp(19.4, -2, 0)); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
+      if (gz > .6 && look < .2) { const mp = hS(11.2, -2, 0); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
       else chew.setAttribute('opacity', 0);
     }};
     actors.push(M); return M;
@@ -938,23 +1039,23 @@ window.startLife = function (svg, Wd, opt) {
       Hm.hide(false); Hc.hide(false);
       const hc = Math.atan2(m[1] - w[1], m[0] - w[0]), cc = Math.cos(hc), cs = Math.sin(hc);
       heap.k = fill(q);
-      cart.update([0, 0, (w[2] || 0) - (m[2] || 0) * 0], hc); const Pc = Hc.at([w[0], w[1], w[2] || 0]);
+      cart.update([0, 0, (w[2] || 0) - (m[2] || 0) * 0], hc); const Pc = Hc.at([w[0], w[1], w[2] || 0], 0, [4, 3, hc, 9]);
       const grip = [w[0] + (26 * cc - 2.6 * cs) * SPV, w[1] + (26 * cs + 2.6 * cc) * SPV, (w[2] || 0) + 19.4 * SPV], gl = frame(m, st.h).toLocal(grip);
       const pose = walkPose(st.dist / SPV, st.k);
       pose.arms[0] = {to: [gl[0] / SPV, gl[1] / SPV, gl[2] / SPV]};
       if (a.k === 'collect' || a.k === 'unload') { const r = Math.sin(Math.PI * c01((q.ms % 1900 - 200) / 1300)); pose.arms[1] = {a: (a.k === 'unload' ? 2.2 : 1.6) * r, e: .3 * r}; }
-      draw3(P, [0, 0, 0], st.h, pose); Hm.at(m);
+      draw3(P, [0, 0, 0], st.h, pose); Hm.at(m, 0, [1, 1, null, 15]);
       const top = [Pc[0] + cart.scr([0, 0, 24])[0] * SPV, Pc[1] + cart.scr([0, 0, 24])[1] * SPV];
       if (a.k === 'collect' && a.from) { const j = Math.floor(q.ms / 1900), u = (q.ms - j * 1900 - 500) / 800; if (u >= 0 && u <= 1 && j * 1900 + 1300 < a.dur) flyTo(bits[j % 4], SPQ(a.from[0], a.from[1], 3), top, smooth(u), 12, 200 * u, SPV, Math.min(1, u / .15)); }
       if (a.k === 'unload' && a.to) { const T = SPQ(a.to[0], a.to[1], 2); for (let k = 0; k < 4; k++) { const u = (q.ms - 300 - k * 380) / 700; if (u >= 0 && u <= 1) flyTo(bits[k], top, [T[0] + (k - 1.5) * 3, T[1]], u, 10, 200 * u, SPV); } }
     }};
     actors.push(M); return M;
   }
-  // a waste picker on a bicycle, sacks of recyclables tied on the rack behind
+  // a waste picker on a bicycle, panniers of recyclables either side of the back wheel
   function Cyclist(acts, o) {
     o = o || {};
     const R = round(acts, {turn: 1.4});
-    const H = holder(SPV), FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
+    const H = holder(SPV); H.w.setAttribute('data-a', 'bike'); const FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
     const bike = Model(H.w, [
       wh([-9, 0, 5.6]),
       {type: 'rod', a: [-9, 0, 5.6], b: [-1, 0, 6.4], w: 1.1, fill: FR}, {type: 'rod', a: [-9, 0, 5.6], b: [-3.6, 0, 15], w: 1.1, fill: FR},
@@ -962,11 +1063,17 @@ window.startLife = function (svg, Wd, opt) {
       {type: 'rod', a: [-1, 0, 6.4], b: [6.4, 0, 15.6], w: 1.2, fill: FR}, {type: 'rod', a: [6.4, 0, 15.6], b: [9.6, 0, 5.6], w: 1.1, fill: FR},
       {type: 'rod', a: [6.4, 0, 15.6], b: [7, 0, 19], w: 1, fill: '#58595b'}, {type: 'rod', a: [7, -3.4, 19], b: [7, 3.4, 19], w: 1.1, fill: '#58595b'},
       {type: 'rod', a: [-5.6, 0, 16.2], b: [-2.2, 0, 16.2], w: 1.6, fill: INK},
-      {type: 'box', lo: [-14, -3.6, 11.6], hi: [-5, 3.6, 12.8], fill: '#58595b', sw: .5},
-      {type: 'heap', lo: [-15.5, -5.6], hi: [-4.2, 5.6], u0: 12.8, H: 11, fill: '#ece5d3', sw: .7, bias: 1.5, items: [{kind: 0, size: 4.6, X: -.2, Y: 0, th: .4, rot: 15}, {kind: 2, size: 4.2, X: .3, Y: .3, th: .6, rot: -20}]},
+      {type: 'box', lo: [-13.6, -2.4, 12.2], hi: [-5.4, 2.4, 13], fill: '#58595b', sw: .5},
+      {type: 'rod', a: [-12.8, 2.2, 12.4], b: [-9, .8, 5.6], w: .7, fill: '#58595b'}, {type: 'rod', a: [-12.8, -2.2, 12.4], b: [-9, -.8, 5.6], w: .7, fill: '#58595b'},
+      // a pannier hung either side of the back wheel, the waste she has picked showing at the top
+      ...[1, -1].map(sd => ({type: 'box', lo: [-14.4, sd > 0 ? 2.6 : -6, 4.2], hi: [-6.2, sd > 0 ? 6 : -2.6, 13.4], fill: '#c49a6c', sw: .55,
+        decals: [{face: sd > 0 ? '+s' : '-s', fill: '#a97c50', pts: [[-14.4, sd * 6, 13.4], [-6.2, sd * 6, 13.4], [-6.2, sd * 6, 10.2], [-14.4, sd * 6, 10.2]]},
+          {face: sd > 0 ? '+s' : '-s', fill: '#58595b', w: .35, pts: [[-10.9, sd * 6, 10.2], [-9.7, sd * 6, 10.2], [-9.7, sd * 6, 7.2], [-10.9, sd * 6, 7.2]]}]})),
+      ...[1, -1].map(sd => ({type: 'heap', lo: [-14, sd > 0 ? 2.9 : -5.7], hi: [-6.6, sd > 0 ? 5.7 : -2.9], u0: 13.4, H: 6.5, fill: '#ece5d3', sw: .6, bias: .6,
+        items: [{kind: sd > 0 ? 0 : 7, size: 4.2, X: -.3, Y: 0, th: .35, rot: 15 * sd}, {kind: sd > 0 ? 2 : 4, size: 3.8, X: .4, Y: .2, th: .6, rot: -20 * sd}]})),
       wh([9.6, 0, 5.6]),
     ]);
-    const heap = bike.parts.find(p => p.type === 'heap'), P = Puppet(H.w), bits = Array.from({length: 4}, (_, i) => flyer([0, 2, 4, 7][i], 4.8));
+    const heaps = bike.parts.filter(p => p.type === 'heap'), P = Puppet(H.w), bits = Array.from({length: 4}, (_, i) => flyer([0, 2, 4, 7][i], 4.8));
     let lv = 0; const start = []; for (let k = 0; k < 2; k++) R.acts.forEach((a, i) => { start[i] = lv; if (a.k === 'collect') lv = 1; if (a.k === 'unload') lv = 0; });
     const M = {R, isV: true, bike: true, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, Ps = S(st.p);
@@ -974,8 +1081,8 @@ window.startLife = function (svg, Wd, opt) {
       bits.forEach(e => e.setAttribute('opacity', 0));
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); return; }
       H.hide(false);
-      heap.k = a.k === 'collect' ? lerp(start[q.i], 1, c01(q.ms / (a.dur - 600))) : a.k === 'unload' ? (1 - smooth(c01((q.ms - 300) / (a.dur - 900)))) * start[q.i] : start[q.i];
-      heap.k = Math.max(.25, heap.k);
+      const hk = Math.max(.25, a.k === 'collect' ? lerp(start[q.i], 1, c01(q.ms / (a.dur - 600))) : a.k === 'unload' ? (1 - smooth(c01((q.ms - 300) / (a.dur - 900)))) * start[q.i] : start[q.i]);
+      heaps.forEach(h_ => { h_.k = hk; });
       bike.update([0, 0, 0], st.h);
       const ph = st.dist / SPV / 9, riding = !!a.path && st.k > 0;
       const pose = {hipY: 17.2, hipX: -3.4, lean: .42, feet: [0, 1].map(k => { const t = ph + k * Math.PI; return [-1 + 3.3 * Math.cos(t), -(6.4 + 3.3 * Math.sin(t))]; }), arms: [{to: [7 - .4, 3, 19.2]}, {to: [7 - .4, -3, 19.2]}]};
@@ -984,7 +1091,7 @@ window.startLife = function (svg, Wd, opt) {
       draw3(P, [0, 0, 0], st.h, pose);
       // the rider sits in front of the bike's far parts and behind its near parts: keep him between them
       if (P.g.parentNode !== H.w || P.g.nextSibling !== null) H.w.appendChild(P.g);
-      H.at(st.p);
+      H.at(st.p, 0, [5, 1.2, st.h, 15]);
       const rack = [Ps[0] + bike.scr([-10, 0, 20])[0] * SPV, Ps[1] + bike.scr([-10, 0, 20])[1] * SPV];
       if (a.k === 'collect' && a.from) { const j = Math.floor(q.ms / 1600), u = (q.ms - j * 1600 - 300) / 800; if (u >= 0 && u <= 1 && j * 1600 + 1100 < a.dur) flyTo(bits[j % 4], SPQ(a.from[0], a.from[1], 3), rack, smooth(u), 10, 200 * u, SPV, Math.min(1, u / .15)); }
       if (a.k === 'unload' && a.to) { const T = SPQ(a.to[0], a.to[1], 2); for (let k = 0; k < 4; k++) { const u = (q.ms - 300 - k * 380) / 700; if (u >= 0 && u <= 1) flyTo(bits[k], rack, [T[0] + (k - 1.5) * 3, T[1]], u, 10, 200 * u, SPV); } }
@@ -1020,6 +1127,44 @@ window.startLife = function (svg, Wd, opt) {
     }};
     actors.push(M); return M;
   }
+  // a sweeper who works along a path: brushes as he shuffles along, stops to sweep up where the litter lies, then works back
+  // (Ed, 18 Dec 2026: the park sweeper should move about, not stand behind a tree)
+  function SweeperOn(nodes, o) {
+    o = o || {};
+    const legs = [], stops = o.stops || [];
+    let k0 = 0;
+    stops.concat([nodes.length - 1]).forEach((k, j) => { legs.push(walk(nodes.slice(k0, k + 1), {v: 5, ln: 0, tag: j ? undefined : 'out'})); legs.push({k: 'sweep', dur: o.sweep || 4200}); k0 = k; });
+    const back = nodes.slice().reverse(), rs = stops.map(k => nodes.length - 1 - k).reverse(); k0 = 0;
+    rs.concat([nodes.length - 1]).forEach(k => { legs.push(walk(back.slice(k0, k + 1), {v: 5, ln: 0})); legs.push({k: 'sweep', dur: o.sweep || 4200}); k0 = k; });
+    const R = round(legs, {turn: 1.6});
+    const H = holder(SPV), P = Puppet(H.w);
+    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
+    const pole = {name: 'pole', g: mk('g', {}, P.g), depth: 0};
+    const lines = [0, 1].map(k => mk('path', {fill: 'none', stroke: k ? '#fff' : INK, 'stroke-width': k ? 1.1 : 2.24, 'stroke-linecap': 'round'}, pole.g));
+    const head = mk('path', {fill: '#c49a6c', stroke: INK, 'stroke-width': .6, 'stroke-linejoin': 'round'}, pole.g); P.extra.push(pole);
+    const SD = -1.4;
+    const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
+      const st = M.at(ms), Ps = S(st.p);
+      M.fp = [[st.p[0], st.p[1], 3]];
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); return; }
+      H.hide(false);
+      const th = 2 * Math.PI * ms / (st.k > .1 ? 1500 : 1150), s_ = Math.sin(th);
+      const T = [10.6 + 1.4 * s_, SD, 37.6 - .4 * Math.cos(th)];
+      let B = [16 + 4.2 * s_, SD, 8.4 - .5 * Math.max(0, Math.cos(th))];
+      const v = [B[0] - T[0], B[2] - T[2]], vl = Math.hypot(v[0], v[1]); B = [T[0] + v[0] / vl * 29.4, SD, T[2] + v[1] / vl * 29.4];
+      const pose = walkPose(st.dist / SPV, Math.max(st.k, .25), 2.6); pose.lean = .1 + .05 * s_; pose.hipY = 18.1;
+      const on = u => [lerp(T[0], B[0], u), SD, lerp(T[2], B[2], u)];
+      pose.arms[0] = {to: on(.27)}; pose.arms[1] = {to: on(.5)};
+      pole.depth = frame([0, 0, 0], st.h).dep(on(.5)) + .5;
+      draw3(P, [0, 0, 0], st.h, pose);
+      const Ts = P.F.toS(T), Bs = P.F.toS(B), d = 'M' + P2(Ts) + 'L' + P2(Bs);
+      lines.forEach(p => p.setAttribute('d', d));
+      const cs = Math.cos(st.h + Math.PI / 2), sn = Math.sin(st.h + Math.PI / 2), hb = (k, z) => P2([Bs[0] + 4 * k * cs, Bs[1] + K * 4 * k * sn - z]);
+      head.setAttribute('d', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
+      H.at(st.p);
+    }};
+    actors.push(M); return M;
+  }
   // someone dropping litter: flicks a piece into the drain by their feet every few seconds; it runs off down the drain
   function Litterer(at_, hd, drainPath, o) {
     const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), TP = 4200, FLOW = 9000, NFL = 4;
@@ -1051,10 +1196,13 @@ window.startLife = function (svg, Wd, opt) {
   const hdTo = (a, b) => { const A = PQ(a[0], a[1]), B = PQ(b[0], b[1]); return Math.atan2(B[1] - A[1], B[0] - A[0]); };
   const BJ = [882.5, 466.5], BN = [962, 336], FBW1 = N.FB1.W, FBE1 = N.FB1.E, FBW2 = N.FB2.W, FBE2 = N.FB2.E, Q4 = Math.PI / 2;
 
-  // dust cart 1: houses off the main road and the town street, to the landfill at the bottom left
+  // dust cart 1: houses off the main road and the town street, to the landfill at the bottom left. It goes in by the site
+  // entrance, stops on the weighbridge to be weighed, then takes the site road behind the landfill round to the tipping area
   Lorry('rcv', [
     {k: 'load', dur: 4200, from: [[244, 490], [262, 492]], share: .45},
-    drive([[250, 466.5], [138, 466.5], [138, 704]], {fout: true}),
+    drive([[250, 466.5], [-48, 466.5], [-48, 516]]),
+    {k: 'weigh', dur: 3000},
+    drive([[-48, 516], [-48, 548], [-42, 568], [-32, 584], [-22, 597], [138, 597], [138, 704]], {fout: true}),
     backUp(revArc(138, 704, Q4, 0, 20)),
     {k: 'tip', dur: 5200, to: [74, 684, -9]},
     drive([[118, 684], [138, 684], [138, 339], [220, 339]], {fin: true}),
@@ -1097,10 +1245,11 @@ window.startLife = function (svg, Wd, opt) {
   // the small green tipper: market food waste to the digester at the composting site
   Lorry('tipper', [
     {k: 'load', dur: 4800, from: [[420, 362], [436, 366], [404, 360]], share: .7},
-    drive([[430, 339], [463.5, 339], [463.5, 165], [652, 165]], {fout: true}),
-    backUp(revArc(652, 165, 0, Q4, 16).concat([[636, 141], [636, 135]])),   // right back off the track, so the bike and the flatbed can get by
-    {k: 'tip', dur: 5200, to: [634, 119, 3]},
-    drive([[636, 135], [636, 165], [309, 165], [309, 339], [430, 339]], {fin: true}),
+    drive([[430, 339], [463.5, 339], [463.5, 59]], {fout: true}),
+    // back round into the yard along its back edge, between the crates and the digester, so nothing tall stands in front of it
+    backUp([0, 1, 2, 3, 4, 5, 6].map(k => { const t = k / 6 * Math.PI / 2; return [463.5 - 8 * (1 - Math.cos(t)), 59 + 8 * Math.sin(t)]; }).concat([[424, 67]])),
+    {k: 'tip', dur: 5200, to: [405, 70, 3]},
+    drive([[426, 67], [463.5, 67], [463.5, 339], [430, 339]], {fin: true}),
   ], {off: 30000});
 
   // a waste picker with a handcart: bottles and cans from the settlement, over the lower footbridge to the recycling yard
@@ -1115,7 +1264,7 @@ window.startLife = function (svg, Wd, opt) {
   ], {off: 0});
 
   // a farmer fills a sack at the windrows and carries the compost across the track to the field
-  Picker(null, [566, 140], [[566, 150], [566, 174], [574, 184]], null, [586, 192], {off: 12000, pick: 5200, sack: '#a98b6c', bits: [8, 8, 8, 8, 8]});
+  Picker(null, [390, 92], [[392, 112], [402, 124], [412, 136]], null, [418, 142], {off: 12000, pick: 5200, sack: '#a98b6c', bits: [8, 8, 8, 8, 8]});
 
   // a waste picker on a bicycle: from the open dump along the farm track and over the bridge to the recycling yard
   const BIKE = [[724, 152], [720, 165], [463.5, 165], [463.5, 466.5], [830, 466.5], [830, 445]];
@@ -1137,10 +1286,17 @@ window.startLife = function (svg, Wd, opt) {
   Litterer([536, 622], hdTo([536, 622], [536, 605.6]), [[536, 605.6], [548, 605.6], [566, 611], [584, 617], [597, 620]]);
   Sweeper([270, 349], hdTo([0, 0], [1, 0]));
 
-  // cows grazing on the rubbish: two on the open dump, clear of the flatbed's tipping place and the bike's path, one at the dump behind the hotels
-  Cow([[702, 128], [714, 132], [708, 120]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0});
-  Cow([[782, 146], [792, 140], [776, 139]], {body: '#a97c50', face: '#8a6240', off: 7000, graze: [10000, 8000, 6000], eats: 6});
+  // cows grazing on the rubbish round the foot of the open dump's mound, out where they can be seen (Ed, 18 Dec: they were lost
+  // among the heaps), wandering from bite to bite; clear of the flatbed's tipping place, the pickers' paths and the bike's track along the front.
+  // One more at the dump behind the hotels.
+  Cow([[684, 149], [700, 151], [714, 148], [698, 146]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0, v: 4.6, graze: [3200, 2400, 3800, 2800]});
+  Cow([[772, 140], [786, 133], [795, 121], [783, 127]], {body: '#a97c50', face: '#8a6240', off: 7000, v: 4.4, graze: [2800, 3600, 2600, 3400], eats: 6});
+  Cow([[650, 149], [662, 152], [674, 151], [660, 147]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, v: 4.2, graze: [3600, 2600, 3000, 2400], eats: 2});   // a red cow with a white face
   Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
+  // two more (Ed, 18 Dec 2026): a black and white cow that walks down from the meadow to pick over the dump's far edge and back,
+  // and a brown one that climbs the side of the mound to eat what has been tipped up there
+  Cow([[822, 64], [814, 80], [806, 94], [796, 106], [806, 94], [814, 80]], {body: '#f4f1ea', patch: '#3b3a3c', off: 9000, v: 4.4, graze: [9000, 1500, 1500, 8000, 1500, 1500], eats: 0});
+  Cow([[652, 106], [666, 104], [678, 102], [688, 100], [678, 102], [666, 104]], {body: '#8a5a3a', face: '#8a5a3a', off: 2000, v: 3.6, graze: [6000, 1000, 1000, 9000, 1000, 1000], eats: 4, climb: 1});
   // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
   // on the sand for the tide to take
   { const BA = (t, d) => [lerp(962, 806, t) + .854 * d, lerp(336, 592, t) + .521 * d], SEA = (t, d) => PQ(...BA(t, d));
@@ -1162,13 +1318,51 @@ window.startLife = function (svg, Wd, opt) {
     Sorter([202, 744], HP, [[4, G], [7, Y], [4, G], [7, Y], [1, Y]], {off: 1300, tc: 2800});
     Recorder([236, 746], [224, 744.5], {off: 2000}); }
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  // ---------- round 7: the land round the old town
+  // dust cart 3: the supermarket's bins, round the block, then backing in to tip at the transfer station
+  Lorry('rcv', [
+    {k: 'load', dur: 4200, from: [[-58, 404], [-58, 410]], share: .5},
+    drive([[-70, 406], [-70, 466.5], [138, 466.5], [138, 339], [-70, 339], [-70, 228]], {fout: true}),
+    backUp(revArc(-70, 228, -Q4, 0, 18)),
+    {k: 'tip', dur: 5200, to: [-110, 236, 0]},
+    drive([[-88, 246], [-70, 246], [-70, 406]], {fin: true}),
+  ], {off: 14000});
+  // a waste picker brings a handcart of bottles along the front street to the junk shop
+  { const JS = [[506, 815], [206, 815], [196, 824], [193, 836]];
+    Carter([
+      {k: 'collect', dur: 5200, from: [500, 802], share: 1},
+      walk(JS, {tag: 'out', v: 15, ln: 0}),
+      {k: 'unload', dur: 3600, to: [182, 836]},
+      walk(JS.slice().reverse(), {v: 16, ln: 0}),
+      {k: 'rest', dur: 2500},
+    ], {off: 5000}); }
+  // the village with no collection: residents carry their bags to the pit and to the heap
+  Dumper([368, -32], [404, -27], [412, -24], {door: PQ(362, -40), off: 2000, rest: 6000});
+  Dumper([484, -44], [496, -49], [500, -52], {door: PQ(486, -34), off: 8000, rest: 9000});
+  // the park after the festival: a sweeper works along the path, sweeping up as he goes
+  SweeperOn([[-36, 116], [-50, 109], [-62.5, 96.8], [-70, 80], [-72.9, 61.8], [-71.5, 45]], {stops: [1, 3], vest: 1, off: 3000});
+  // the beach clean: volunteers fill sacks along the tide line and carry them up to the pile
+  Picker(null, [1110, 256], [[1102, 248], [1094, 254], [1090, 258]], null, [1088, 260], {off: 1000, pick: 6000, ln: 0, sack: '#f4f1ea'});
+  Picker(null, [1040, 340], [[1034, 332], [1044, 316], [1054, 300]], null, [1057, 296], {off: 4000, pick: 7000, ln: 0, sack: '#f4f1ea'});
+  Picker(null, [730, 800], [[706, 784], [698, 796], [690, 806]], null, [686, 810], {off: 2500, pick: 6500, ln: 0, sack: '#6fae9a'});   // a fisher clearing what the tide brought in
+  // the open dump (Ed, 18 Dec 2026): waste pickers climb the mound, fill the sacks on their backs and carry them down to
+  // their store at its left foot, where each tips out on the heap for its material (bottles, cans, card and film)
+  Picker(null, [704, 100], [[700, 106], [684, 116], [668, 126], [652, 136], [634, 140], [622, 139]], null, [620, 132], {off: 0, pick: 7000, ln: 0, sack: '#f4f1ea', bits: [0, 4, 0, 6, 0]});
+  Picker(null, [730, 98], [[726, 104], [712, 118], [694, 130], [672, 140], [650, 142], [634, 139]], null, [632, 132], {off: 5200, pick: 8000, ln: 0, sack: '#f4f1ea', bits: [2, 2, 7, 2, 2]});
+  Picker(null, [756, 98], [[752, 104], [748, 118], [730, 132], [704, 142], [672, 146], [652, 140], [640, 130]], null, [638, 121], {off: 9800, pick: 7500, ln: 0, sack: '#e6e1d3', bits: [3, 1, 6, 1, 3]});
+  Picker(null, [712, 118], [[708, 124], [692, 134], [668, 144], [646, 144], [626, 140]], null, [620, 132], {off: 14000, pick: 6000, ln: 0, sack: '#f4f1ea', bits: [5, 0, 0, 4, 0]});
+  // and two more clearing the park after the festival: they pick up the litter into bin bags and empty them into the bins
+  Picker(null, [-28, 82], [[-36, 78], [-46, 75], [-56, 73]], null, [-62, 70], {off: 1500, pick: 7000, ln: 0, sack: '#3b3a3c', vest: 1, bits: [0, 2, 5, 1, 3]});
+  Picker(null, [-48, 98], [[-42, 102], [-33, 107], [-25, 112]], null, [-20, 116], {off: 6500, pick: 6000, ln: 0, sack: '#3b3a3c', vest: 1, bits: [3, 0, 2, 5, 0]});
+
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (open dump, red)', 'cow (hotel dump)', 'cow (meadow to dump)', 'cow (on the mound)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2', 'fisher (tide line)', 'dump picker 1', 'dump picker 2', 'dump picker 3', 'dump picker 4', 'park cleaner 1', 'park cleaner 2'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
-  const FIRES = (Wd.spots.fires || []).map(([p, q, s], j) => ({at: SPQ(p, q, 2), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
-  // bits blowing off the dumps and the landfill face, hopping left
-  const BLOW = [[752, 127, 3], [732, 120, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [74, 660, 2], [70, 700, 1]].map(([p, q, n], j) =>
-    ({a: SPQ(p, q, 3), el: Array.from({length: n}, (_, i) => sprite(fxL, [6, 1, 3, 5, 2][(i + j) % 5], 5)), ph: j * 830}));
+  const FIRES = (Wd.spots.fires || []).map(([p, q, s, z], j) => ({at: SPQ(p, q, 2 + (z || 0)), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
+  // bits blowing off the dumps, the fishing beach and the lay-by, hopping left: debris shown on the move, not with arrows. None from the
+  // sanitary landfill: its face is covered each day and fenced (Ed, 18 Dec 2026)
+  const BLOW = [[758, 106, 3], [724, 102, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [716, 818, 2], [1068, 290, 2], [800, 140, 2], [1064, 60, 1]].map(([p, q, n], j) =>
+    ({a: SPQ(p, q, 3 + zAt(p, q)), el: Array.from({length: n}, (_, i) => sprite(fxL, [6, 1, 3, 5, 2][(i + j) % 5], 5)), ph: j * 830}));
   // litter washing down the river and out to sea
   const iTop = nearI(RIV, 830, 132), RL = line(RIV.slice(iTop).map(v => PQ(v[0], v[1], 0)).concat([PQ(905, 760, 0), PQ(940, 790, 0)]));
   const FLOAT = Array.from({length: 11}, (_, i) => ({el: sprite(riverL, [0, 2, 3, 5, 1, 7, 4, 6][i % 8], 5.5), ph: i / 11, sd: sx(i, 3) * 2 - 1}));
