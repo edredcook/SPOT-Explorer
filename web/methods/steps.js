@@ -307,36 +307,48 @@ function fitI(r) {
 // the part of the town on screen, so the moving people and vehicles outside it can rest
 function seen() { const st = $('.stage'); return [-V.tx / V.k, -V.ty / V.k, (st.clientWidth - V.tx) / V.k, (st.clientHeight - V.ty) / V.k]; }
 const K0 = () => fit(RECT(W)[0]).k, KI = () => fit(IBOX()).k;
-const apply = () => { cam.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`; cam.style.setProperty('--k', V.k); };
+// --k (the zoom) keeps the island's lines and labels the same width on screen. It is set only on the island, its overlay and the
+// town's wash, and only while the island can be seen: set on the whole camera it made the browser restyle all 48,000 parts of
+// the drawing on every frame of every move (Ed, 18 Dec 2026: the figure lagged)
+let islOffT = 0;
+const setK = () => { for (const e of [cam.querySelector('.isl'), ov, svg && svg.querySelector('#twWash')]) if (e) e.style.setProperty('--k', V.k); };
+const apply = () => { cam.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`; if (isOn || crum || performance.now() < islOffT) setK(); };
 // the island shows (and the town loses its cut sides) at step 5 and whenever the viewer zooms out past the town
-function island(on) { if (on && !ensureIsland()) on = false; if (on) crumbleStop(); isOn = on; root.classList.toggle('island', on); root.classList.remove('ilo'); }
+function island(on) { if (on && !ensureIsland()) on = false; if (on) crumbleStop(); if (isOn && !on) islOffT = performance.now() + 1000; isOn = on; if (on) setK(); root.classList.toggle('island', on); root.classList.remove('ilo'); }
 // going into the town, the land round it cracks and falls away, from the town's edge outwards, leaving the town on its own
 // piece (Ed, 18 Dec 2026). The island is cut away a piece at a time, and each piece of land drops as a block of earth.
 let crum = null, crumImg = null;
 function crumbleStop() {
-  if (!crum) return; cancelAnimationFrame(crum.raf); clearTimeout(crum.t); crum.anims.forEach(a => a.cancel()); crum.fx.remove();
-  const s = cam.querySelector('.isl'); if (s) s.style.clipPath = ''; root.classList.remove('crum'); crum = null;
+  if (!crum) return; clearTimeout(crum.t); clearTimeout(crum.tc); crum.cut.forEach(a => { try { a.finish(); } catch (e) {} }); crum.anims.forEach(a => a.cancel()); crum.fx.remove(); root.classList.remove('crum'); crum = null;
 }
-// a picture of the island where the camera is going, made while it moves, so that each falling piece carries its own bit of land
+// a picture of the island where the camera is going, made while it moves and painted once onto a canvas, so that each falling
+// piece is a small canvas cut from it (moved by the browser's compositor, so the fall stays smooth on a slow machine)
 function crumPrep() {
   if (crumImg) { URL.revokeObjectURL(crumImg.url); crumImg = null; }
   const isl = cam.querySelector('.isl'); if (reduced || !isl || !IS || !window.XMLSerializer) return;
-  const r = seen(), mg = 30 / V.k, R = [r[0] - mg, r[1] - mg, r[2] + mg, r[3] + mg], k = V.k * Math.min(2, window.devicePixelRatio || 1), f = v => Math.round(v * 10) / 10;
-  const job = {R, k: V.k, ready: false, url: ''}; crumImg = job;
+  const r = seen(), mg = 30 / V.k, R = [r[0] - mg, r[1] - mg, r[2] + mg, r[3] + mg], f = v => Math.round(v * 10) / 10;
+  const k = Math.min(V.k * Math.min(2, window.devicePixelRatio || 1), 4096 / (R[2] - R[0]), 4096 / (R[3] - R[1]));
+  const job = {R, k: V.k, ready: false, url: '', cv: null}; crumImg = job;
   setTimeout(() => { if (crumImg !== job) return;
     const c = isl.cloneNode(true), b = c.querySelector('.isb'); if (b) b.remove();
     const st = ['it', 'il', 'itk', 'iw', 'ir0', 'ir1'].map(n => { const e = isl.querySelector('.' + n); return e ? `.${n}{stroke-width:${getComputedStyle(e).strokeWidth}}` : ''; }).join('');
     c.insertAdjacentHTML('afterbegin', `<style>${st}</style>`); c.removeAttribute('style'); c.removeAttribute('class');
-    c.setAttribute('viewBox', `${f(R[0])} ${f(R[1])} ${f(R[2] - R[0])} ${f(R[3] - R[1])}`); c.setAttribute('width', Math.round((R[2] - R[0]) * k)); c.setAttribute('height', Math.round((R[3] - R[1]) * k));
+    const pw = Math.round((R[2] - R[0]) * k), ph = Math.round((R[3] - R[1]) * k);
+    c.setAttribute('viewBox', `${f(R[0])} ${f(R[1])} ${f(R[2] - R[0])} ${f(R[3] - R[1])}`); c.setAttribute('width', pw); c.setAttribute('height', ph);
     job.url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(c)], {type: 'image/svg+xml'}));
-    const im = new Image(); im.src = job.url; (im.decode ? im.decode() : Promise.resolve()).then(() => { job.ready = true; }, () => {});
+    const im = new Image(); im.src = job.url;
+    (im.decode ? im.decode() : new Promise(res => { im.onload = res; })).then(() => { if (crumImg !== job) return;
+      const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph; cv.getContext('2d').drawImage(im, 0, 0, pw, ph); job.cv = cv; job.ready = true; }, () => {});
   }, 60);
 }
 function crumble() {
   crumbleStop();
   const isl = cam.querySelector('.isl');
-  if (reduced || !isl || !IS || !isl.animate) return;
+  if (reduced || !isl || !IS || !isl.animate || !window.Path2D) return;
   const K = IS.S(0, 1)[1], r = seen(), mg = 30 / V.k, x0 = r[0] - mg, y0 = r[1] - mg, x1 = r[2] + mg, y1 = r[3] + mg, f = v => Math.round(v * 10) / 10;
+  // without the picture the pieces would not match the land, so the island just fades as it used to
+  const img = crumImg && crumImg.ready && Math.abs(crumImg.k / V.k - 1) < .02 && Math.abs(crumImg.R[0] - x0) < 2 / V.k && Math.abs(crumImg.R[1] - y0) < 2 / V.k ? crumImg : null;
+  if (!img) return;
   const nx = Math.max(8, Math.round((x1 - x0) * V.k / 74)), ny = Math.max(6, Math.round((y1 - y0) * V.k / 58));
   let sd = 11; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647;
   const G = []; for (let j = 0; j <= ny; j++) { G.push([]); for (let i = 0; i <= nx; i++) G[j].push([x0 + (i + (i % nx ? (rn() - .5) * .7 : 0)) / nx * (x1 - x0), y0 + (j + (j % ny ? (rn() - .5) * .7 : 0)) / ny * (y1 - y0)]); }
@@ -347,41 +359,75 @@ function crumble() {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const P = [G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]], cx = (P[0][0] + P[1][0] + P[2][0] + P[3][0]) / 4, cy = (P[0][1] + P[1][1] + P[2][1] + P[3][1]) / 4;
     if (P.every(v => inP(OUTS, v[0], v[1]))) continue;                          // wholly under the town
-    if (![[cx, cy]].concat(P).some(v => IS.inLand(v[0], v[1] / K))) continue;   // only the sea: it fades with the rest at the end
-    cells.push({P, d: (inP(OUTS, cx, cy) ? 0 : edgeD(cx, cy)) + rn() * 40});
+    if (![[cx, cy]].concat(P).some(v => IS.inLand(v[0], v[1] / K))) continue;   // only sea: the sea fades as one sheet
+    cells.push({P, cy, d: (inP(OUTS, cx, cy) ? 0 : edgeD(cx, cy)) + rn() * 40});
   }
   cells.sort((a, b) => a.d - b.d);
-  const NS = 'http://www.w3.org/2000/svg', fx = document.createElementNS(NS, 'svg'), w = x1 - x0, h = y1 - y0, D = 26;
-  fx.setAttribute('class', 'crumfx'); fx.setAttribute('viewBox', `${f(x0)} ${f(y0)} ${f(w)} ${f(h)}`); fx.setAttribute('width', f(w)); fx.setAttribute('height', f(h));
-  fx.style.left = f(x0) + 'px'; fx.style.top = f(y0) + 'px'; fx.setAttribute('aria-hidden', 'true');
-  const pts = P => P.map(v => f(v[0]) + ' ' + f(v[1])).join(' ');
-  const img = crumImg && crumImg.ready && Math.abs(crumImg.k / V.k - 1) < .02 && Math.abs(crumImg.R[0] - x0) < 2 / V.k && Math.abs(crumImg.R[1] - y0) < 2 / V.k ? crumImg : null;
-  let cracks = '', html = '';
-  cells.forEach((c, j) => {
-    cracks += 'M' + c.P.map(v => f(v[0]) + ' ' + f(v[1])).join('L') + 'Z';
-    let s = '';
-    for (let k = 0; k < 4; k++) { const A = c.P[k], B = c.P[(k + 1) % 4]; if (B[0] < A[0]) { const S4 = [A, B, [B[0], B[1] + D], [A[0], A[1] + D]]; s += `<polygon points="${pts(S4)}" fill="#b4a39c"/><polygon points="${pts(S4)}" fill="url(#pt4)" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`; } }
-    const top = img ? `<clipPath id="crp${j}"><polygon points="${pts(c.P)}"/></clipPath><image href="${img.url}" x="${f(img.R[0])}" y="${f(img.R[1])}" width="${f(img.R[2] - img.R[0])}" height="${f(img.R[3] - img.R[1])}" preserveAspectRatio="none" clip-path="url(#crp${j})"/><polygon points="${pts(c.P)}" fill="none" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`
-      : `<polygon points="${pts(c.P)}" fill="#c6e0a2" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`;
-    html += `<g class="cp" clip-path="url(#isLand)"><g>${s}${top}</g></g>`;
-  });
-  fx.innerHTML = `<path class="ck" d="${cracks}" fill="none" stroke="#231f20" stroke-width="${f(1.4 / V.k + .4)}" stroke-linejoin="round"/>` + html;
-  isl.insertAdjacentElement('afterend', fx);
+  const C0 = 320, SPAN = Math.min(1200, 70 * cells.length), FALL = 950, D = 26, INKC = '#231f20', lw = 1.4 / V.k + .4, drop = 280 / V.k;
+  const land = new Path2D(IS.landD), ks = img.cv.width / (img.R[2] - img.R[0]), px = Math.min(ks, V.k * Math.min(2, window.devicePixelRatio || 1));
+  const fx = document.createElement('div'); fx.className = 'crumfx'; fx.setAttribute('aria-hidden', 'true');
+  fx.style.cssText = `left:${f(x0)}px;top:${f(y0)}px;width:${f(x1 - x0)}px;height:${f(y1 - y0)}px`;
+  // a canvas for part of the picture, in camera units, painted at screen resolution
+  const sheet = (bx0, by0, bx1, by1, paint) => { const cv = document.createElement('canvas'), w = bx1 - bx0, h = by1 - by0;
+    cv.width = Math.max(1, Math.ceil(w * px)); cv.height = Math.max(1, Math.ceil(h * px)); cv.style.cssText = `left:${f(bx0 - x0)}px;top:${f(by0 - y0)}px;width:${f(w)}px;height:${f(h)}px`;
+    const g = cv.getContext('2d'); g.scale(cv.width / w, cv.height / h); g.translate(-bx0, -by0); g.lineJoin = 'round'; paint(g); return cv; };
+  const pic = (g, bx0, by0, bx1, by1) => { const sx = Math.max(0, (bx0 - img.R[0]) * ks), sy = Math.max(0, (by0 - img.R[1]) * ks), ex = Math.min(img.cv.width, (bx1 - img.R[0]) * ks), ey = Math.min(img.cv.height, (by1 - img.R[1]) * ks);
+    if (ex > sx && ey > sy) g.drawImage(img.cv, sx, sy, ex - sx, ey - sy, img.R[0] + sx / ks, img.R[1] + sy / ks, (ex - sx) / ks, (ey - sy) / ks); };
+  const poly = (g, P) => { g.beginPath(); g.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) g.lineTo(P[i][0], P[i][1]); g.closePath(); };
+  // the sea (and anything off the land) is one sheet that fades while the land breaks up
+  const sea = sheet(x0, y0, x1, y1, g => { const nl = new Path2D(); nl.rect(x0, y0, x1 - x0, y1 - y0); nl.addPath(land); g.clip(nl, 'evenodd'); pic(g, x0, y0, x1, y1); });
+  fx.appendChild(sea);
+  // each piece of land: its top cut from the picture and, where it faces the viewer, a side of earth below it
+  const pcs = cells.map(c => { const xs = c.P.map(v => v[0]), ys = c.P.map(v => v[1]), bx0 = Math.min(...xs) - lw, by0 = Math.min(...ys) - lw, bx1 = Math.max(...xs) + lw, by1 = Math.max(...ys) + D + lw;
+    return sheet(bx0, by0, bx1, by1, g => { g.clip(land);
+      for (let k = 0; k < 4; k++) { const A = c.P[k], B = c.P[(k + 1) % 4]; if (A[0] - B[0] <= Math.abs(B[1] - A[1])) continue;   // only edges that face the viewer
+        poly(g, [A, B, [B[0], B[1] + D], [A[0], A[1] + D]]); g.fillStyle = '#b4a39c'; g.fill(); g.save(); g.clip();
+        g.strokeStyle = '#8c7b74'; g.lineWidth = lw * .6; g.beginPath(); for (let t = .12; t < 1; t += .22) { const x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t; g.moveTo(x, y + D * .25); g.lineTo(x - D * .3, y + D * .85); } g.stroke(); g.restore();
+        poly(g, [A, B, [B[0], B[1] + D], [A[0], A[1] + D]]); g.strokeStyle = INKC; g.lineWidth = lw; g.stroke(); }
+      g.save(); poly(g, c.P); g.clip(); pic(g, bx0, by0, bx1, by1 - D); g.restore();
+      poly(g, c.P); g.strokeStyle = INKC; g.lineWidth = lw * .55; g.stroke(); }); });
+  // nearer pieces are stacked over farther ones, so a piece's side shows only once the piece in front has gone
+  cells.map((c, i) => i).sort((a, b) => cells[a].cy - cells[b].cy).forEach(i => fx.appendChild(pcs[i]));
+  const NS = 'http://www.w3.org/2000/svg', ck = document.createElementNS(NS, 'svg');
+  ck.setAttribute('viewBox', `${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}`); ck.setAttribute('width', f(x1 - x0)); ck.setAttribute('height', f(y1 - y0)); ck.setAttribute('class', 'ck');
+  ck.innerHTML = `<path d="${cells.map(c => 'M' + c.P.map(v => f(v[0]) + ' ' + f(v[1])).join('L') + 'Z').join('')}" fill="none" stroke="${INKC}" stroke-width="${f(lw)}" stroke-linejoin="round" clip-path="url(#isLand)"/>`;
+  fx.appendChild(ck);
+  isl.insertAdjacentElement('afterend', fx);   // under the town's own drawing, so pieces behind the town fall behind it
   root.classList.add('crum');
-  const C0 = 320, SPAN = Math.min(1200, 70 * cells.length), FALL = 950, anims = [], pcs = fx.querySelectorAll('.cp'), drop = 280 / V.k;
-  anims.push(fx.querySelector('.ck').animate([{opacity: 0}, {opacity: .75, offset: .25}, {opacity: .75, offset: .55}, {opacity: 0}], {duration: C0 + SPAN, fill: 'both'}));
-  cells.forEach((c, k) => { c.t = C0 + SPAN * k / Math.max(1, cells.length - 1); const el = pcs[k]; el.style.opacity = 0;
-    const rot = (rn() - .5) * 16, dx = (rn() - .5) * 30 / V.k;
-    anims.push(el.animate([{opacity: 1, transform: 'translate(0px,0px) rotate(0deg)'}, {opacity: 1, offset: .55}, {opacity: 0, transform: `translate(${f(dx)}px,${f(drop)}px) rotate(${f(rot)}deg)`}],
-      {duration: FALL, delay: c.t, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards'})); });
-  const ox = IS.box[0], oy = IS.box[1], IW = IS.box[2] - IS.box[0], IH = IS.box[3] - IS.box[1], t0 = performance.now();
-  let n = 0;
-  const tick = () => { const e = performance.now() - t0; let m = n; while (m < cells.length && cells[m].t <= e) m++;
-    if (m !== n) { n = m; isl.style.clipPath = `path(evenodd, "M0 0H${f(IW)}V${f(IH)}H0Z${cells.slice(0, n).map(c => 'M' + c.P.map(v => f(v[0] - ox) + ' ' + f(v[1] - oy)).join('L') + 'Z').join('')}")`; }
-    if (crum) crum.raf = requestAnimationFrame(tick); };
-  crum = {fx, anims, raf: requestAnimationFrame(tick), t: 0};
-  // once the last piece has gone, what is left of the island (the sea) fades as usual, and the pieces are cleared away
-  crum.t = setTimeout(() => { root.classList.remove('crum'); crum.t = setTimeout(crumbleStop, 1000); }, C0 + SPAN + FALL);
+  // every animation starts in the same frame and holds until its turn (the wait is part of its keyframes), so the browser
+  // hands them all to the compositor at once rather than restarting work on the page for each piece as it begins to fall
+  const TOT = C0 + SPAN + FALL, o = v => Math.max(0, Math.min(1, v / TOT)), run = {duration: TOT, fill: 'both'};
+  const anims = [ck.animate([{opacity: 0}, {opacity: .6, offset: o((C0 + SPAN) * .25)}, {opacity: .6, offset: o((C0 + SPAN) * .55)}, {opacity: 0, offset: o(C0 + SPAN)}, {opacity: 0}], run),
+    sea.animate([{opacity: 1}, {opacity: 1, offset: o(C0), easing: 'ease-in'}, {opacity: 0, offset: o(C0 + SPAN + FALL * .6)}, {opacity: 0}], run)];
+  cells.forEach((c, k) => { const t = C0 + SPAN * k / Math.max(1, cells.length - 1), rot = (rn() - .5) * 16, dx = (rn() - .5) * 30 / V.k, el = pcs[k];
+    anims.push(el.animate([{transform: 'none'}, {transform: 'none', offset: o(t), easing: 'cubic-bezier(.5,0,.9,.6)'}, {transform: `translate(${f(dx)}px,${f(drop)}px) rotate(${f(rot)}deg)`, offset: o(t + FALL)}, {transform: `translate(${f(dx)}px,${f(drop)}px) rotate(${f(rot)}deg)`}], run),
+      el.animate([{opacity: 1}, {opacity: 1, offset: o(t + FALL * .55)}, {opacity: 0, offset: o(t + FALL)}, {opacity: 0}], run)); });
+  // the town's cut sides fade in as the island goes; a fade on part of the town redraws the whole town drawing every frame,
+  // so here they hold, then switch on in one step as the first pieces drop
+  const cut = ['#twUnder', '#twEdge'].map(q => svg && svg.querySelector(q)).filter(e => e && e.getAnimations).flatMap(e => e.getAnimations()); cut.forEach(a => a.pause());
+  crum = {fx, anims, cut, t: setTimeout(crumbleStop, C0 + SPAN + FALL + 50), tc: setTimeout(() => cut.forEach(a => a.finish()), C0 + 130)};
+  return C0 + SPAN * .7;   // the town comes to life as the last pieces go
+}
+// the town's small moving things inside clipped or crowded parts of the drawing: litter sinking and fish in the sea's cut face,
+// smoke from the fires, boats bobbing, the compactor on the landfill. As CSS animations they made the browser repaint far more of
+// the town than they cover, every frame, so they are moved here, about 30 times a second, which repaints only them (18 Dec 2026)
+function deco() {
+  if (reduced || !svg) return;
+  const ago = e => -(parseFloat(e.style.animationDelay) || 0), D = [], ease = v => (1 - Math.cos(Math.PI * v)) / 2, back = (t, T) => { const v = (t / T) % 2; return ease(v > 1 ? 2 - v : v); };
+  svg.querySelectorAll('.sink').forEach(e => D.push({e, a: ago(e), sea: 1, f: (e, t) => { const u = (t % 9) / 9; e.setAttribute('transform', `translate(0 ${(-3 + 8 * u).toFixed(2)})`); e.setAttribute('opacity', (u < .15 ? u / .15 : u > .85 ? (1 - u) / .15 : 1).toFixed(2)); }}));
+  svg.querySelectorAll('.fish').forEach(e => D.push({e, a: ago(e), sea: 1, f: (e, t) => e.setAttribute('transform', `translate(${(-5 + 10 * back(t, 7)).toFixed(2)} 0)`)}));
+  svg.querySelectorAll('.bob').forEach(e => D.push({e, a: ago(e), f: (e, t) => e.setAttribute('transform', `translate(0 ${(-.5 + 1.2 * back(t, 3.6)).toFixed(2)})`)}));
+  svg.querySelectorAll('.lfcomp').forEach(e => { const dx = parseFloat(e.style.getPropertyValue('--dx')) || 0, dy = parseFloat(e.style.getPropertyValue('--dy')) || 0;
+    D.push({e, a: 0, f: (e, t) => { const v = back(t, 8); e.setAttribute('transform', `translate(${(dx * v).toFixed(2)} ${(dy * v).toFixed(2)})`); }}); });
+  svg.querySelectorAll('.puff').forEach(e => { const x = +e.getAttribute('cx'), y = +e.getAttribute('cy'), r = +e.getAttribute('r');
+    D.push({e, a: ago(e), f: (e, t) => { const u = (t % 6) / 6; e.setAttribute('cx', (x - 11 * u).toFixed(2)); e.setAttribute('cy', (y - 27 * u).toFixed(2)); e.setAttribute('r', (r * (.5 + 1.8 * u)).toFixed(2)); e.setAttribute('opacity', (.9 * (1 - u)).toFixed(2)); }}); });
+  if (!D.length) return;
+  D.forEach(d => d.f(d.e, d.a));
+  let last = 0;
+  const run = now => { requestAnimationFrame(run); if (now - last < 32) return; last = now;
+    const cl = root.classList; if (cl.contains('far')) return; const sea = !cl.contains('island'), t = now / 1000;
+    for (const d of D) if (sea || !d.sea) d.f(d.e, t + d.a); };
+  requestAnimationFrame(run);
 }
 // far out: the town's hotspots and its moving people would be specks, so they rest
 function far() {
@@ -396,14 +442,17 @@ function camera(now) {
   V = fit(target());
   const ms = wasK && Math.abs(Math.log(V.k / wasK)) > .8 ? 2000 : 1250;          // the long pull back to the island takes longer
   // going into the town, the island stays round it until the camera arrives, then fades and leaves the town's cut sides
-  clearTimeout(isT); if (need || now || !isOn) island(need && !!IS); else root.classList.add('ilo'), crumPrep(), isT = setTimeout(() => { if (!user && !needIsland()) { island(false); crumble(); far(); } }, ms);
+  // (on the way in, the town's people and vehicles wait until the camera arrives: moving them on every frame while the whole island
+  // is on screen made the browser re-sort the entire drawing each frame)
+  const goingIn = !(need || now || !isOn);
+  clearTimeout(isT); if (!goingIn) island(need && !!IS); else root.classList.add('ilo'), crumPrep(), isT = setTimeout(() => { if (!user && !needIsland()) { island(false); const d = crumble(); if (d) isT = setTimeout(() => { if (!user) far(); }, d); else far(); } }, ms);
   cam.style.setProperty('--ms', ms + 'ms');
   cam.classList.toggle('now', !!now); if (now) void cam.getBoundingClientRect();
   apply();
   if (life && cur !== 5) { const r = seen(); clearTimeout(lv);
     life.view(was && !now ? [Math.min(was[0], r[0]), Math.min(was[1], r[1]), Math.max(was[2], r[2]), Math.max(was[3], r[3])] : r);
     if (was && !now) lv = setTimeout(() => life.view(seen()), 1300); }
-  placeHot(); zoomBtns(); far();
+  placeHot(); zoomBtns(); if (!goingIn) far();
 }
 const scr = (p, q, z) => { const s = W.S(p, q, z || 0); return [s[0] * V.k + V.tx, s[1] * V.k + V.ty]; };
 function placePin(d, P) {
@@ -797,6 +846,7 @@ fetch(BASE + 'sprites.json').then(r => r.json()).then(sp => {
   svg.classList.add('tw'); svg.setAttribute('width', W.box[2] - W.box[0]); svg.setAttribute('height', W.box[3] - W.box[1]); svg.style.left = W.box[0] + 'px'; svg.style.top = W.box[1] + 'px'; svg.setAttribute('aria-hidden', 'true');
   fx(); $('.agg').innerHTML = aggHTML(); $('.aggx').onclick = () => root.classList.remove('real'); hot(); explore();
   if (window.startLife) life = window.startLife(svg, W, {still: reduced});
+  deco();
   const s = /^#step-([0-5])$/.exec(location.hash); go(s ? +s[1] : 0);
   root.dataset.ready = 1;
   // the island is drawn once the town is up, in a quiet moment (or at once if step 5 or a zoom out asks for it first)
