@@ -886,8 +886,15 @@ class HomeTests(unittest.TestCase):
         for hook in ('const setK = () =>', 'function deco(', 'const goingIn = ', "className = 'crumfx'", 'const TOT = C0 + SPAN + FALL'):
             self.assertIn(hook, steps)
         self.assertNotRegex(steps, r"cam\.style\.setProperty\('--k'")
-        for name in ('mfsink', 'mffish', 'mfpuff', 'mfbob', 'mflfc'):
+        for name in ('mfsink', 'mffish', 'mfpuff', 'mfbob', 'mflfc', 'mfspin', 'mfflick', 'mfgull', 'mfflow', 'mfglow'):
             self.assertNotRegex(mfcss, r'animation:[^;}]*' + name)
+        self.assertNotIn('.burnl path:first-child{animation', mfcss)
+        # Ed, 18 Dec 2026 evening ("still lagging"): life.js writes an attribute only when it changes, and the town's people,
+        # vehicles and small moving things all step on the same frames, 30 times a second
+        self.assertIn('const setA = (el, k, v) =>', life)
+        self.assertEqual(life.count('.setAttribute('), 1)
+        for src in (life, steps):
+            self.assertIn('const SLOT = 1000 / 30', src)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):

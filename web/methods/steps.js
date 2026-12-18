@@ -411,6 +411,9 @@ function crumble() {
 // the town's small moving things inside clipped or crowded parts of the drawing: litter sinking and fish in the sea's cut face,
 // smoke from the fires, boats bobbing, the compactor on the landfill. As CSS animations they made the browser repaint far more of
 // the town than they cover, every frame, so they are moved here, about 30 times a second, which repaints only them (18 Dec 2026)
+// the town's moving things (here and in life.js) step together on the same frames, 30 times a second: on a busy machine a
+// frame that changes nothing costs almost nothing, so the browser keeps up instead of redrawing the whole town every frame
+const SLOT = 1000 / 30;
 function deco() {
   if (reduced || !svg) return;
   const ago = e => -(parseFloat(e.style.animationDelay) || 0), D = [], ease = v => (1 - Math.cos(Math.PI * v)) / 2, back = (t, T) => { const v = (t / T) % 2; return ease(v > 1 ? 2 - v : v); };
@@ -421,12 +424,27 @@ function deco() {
     D.push({e, a: 0, f: (e, t) => { const v = back(t, 8); e.setAttribute('transform', `translate(${(dx * v).toFixed(2)} ${(dy * v).toFixed(2)})`); }}); });
   svg.querySelectorAll('.puff').forEach(e => { const x = +e.getAttribute('cx'), y = +e.getAttribute('cy'), r = +e.getAttribute('r');
     D.push({e, a: ago(e), f: (e, t) => { const u = (t % 6) / 6; e.setAttribute('cx', (x - 11 * u).toFixed(2)); e.setAttribute('cy', (y - 27 * u).toFixed(2)); e.setAttribute('r', (r * (.5 + 1.8 * u)).toFixed(2)); e.setAttribute('opacity', (.9 * (1 - u)).toFixed(2)); }}); });
+  // wind turbines, the fire's flicker, gulls, the burning lines' dots, and (steps 3 and 4) the flow dots and the fires' glow:
+  // CSS animations would repaint the town on every frame in between the town's own steps, so they step with it
+  const cl = root.classList, go34 = () => cl.contains('go3') || cl.contains('go4'), go4 = () => cl.contains('go4');
+  svg.querySelectorAll('.turb .rotor').forEach(e => { const T = e.parentNode.matches('.turb:nth-of-type(2)') ? 6.4 : 5.5;
+    D.push({e, a: ago(e), f: (e, t) => { e.style.transform = `rotate(${((t / T) % 1 * 360).toFixed(1)}deg)`; }}); });
+  svg.querySelectorAll('.flick').forEach(e => D.push({e, a: ago(e), f: (e, t) => { const v = back(t, .7); e.style.transform = `scale(${(.92 + .14 * v).toFixed(3)},${(.86 + .3 * v).toFixed(3)})`; }}));
+  svg.querySelectorAll('.gull').forEach(e => D.push({e, a: ago(e), f: (e, t) => { let v = (t / 8) % 2; v = v > 1 ? 2 - v : v;
+    const A = v < .5 ? [-7, 2, 3, -3] : [3, -3, 9, 1], u = ease(v < .5 ? v / .5 : (v - .5) / .5);
+    e.style.transform = `translate(${(A[0] + (A[2] - A[0]) * u).toFixed(2)}px,${(A[1] + (A[3] - A[1]) * u).toFixed(2)}px)`; }}));
+  svg.querySelectorAll('.burnl path:first-child').forEach(e => { const dp = parseFloat(e.style.getPropertyValue('--dp')) || 6;
+    D.push({e, a: ago(e), f: (e, t) => { e.style.strokeDashoffset = (dp * (1 - (t / 1.1) % 1)).toFixed(2) + 'px'; }}); });
+  svg.querySelectorAll('.flow').forEach(e => D.push({e, a: 0, w: go34, f: (e, t) => { e.style.strokeDashoffset = (-14 * ((t / 1) % 1)).toFixed(2); }}));
+  svg.querySelectorAll('.glow').forEach(e => D.push({e, a: 0, w: go4, f: (e, t) => { const v = back(t, 1.6); e.style.opacity = (.35 + .55 * v).toFixed(3); e.style.transform = `scale(${(.8 + .35 * v).toFixed(3)})`; },
+    off: e => { e.style.opacity = ''; e.style.transform = ''; }}));
   if (!D.length) return;
-  D.forEach(d => d.f(d.e, d.a));
-  let last = 0;
-  const run = now => { requestAnimationFrame(run); if (now - last < 32) return; last = now;
-    const cl = root.classList; if (cl.contains('far')) return; const sea = !cl.contains('island'), t = now / 1000;
-    for (const d of D) if (sea || !d.sea) d.f(d.e, t + d.a); };
+  D.forEach(d => { if (!d.w) d.f(d.e, d.a); });
+  let slot = -1;
+  const run = now => { requestAnimationFrame(run); const sl = Math.floor(now / SLOT); if (sl === slot) return; slot = sl;
+    if (cl.contains('far')) return; const sea = !cl.contains('island'), t = now / 1000;
+    for (const d of D) { if (d.w) { const on = d.w(); if (!on) { if (d.on) { d.on = false; if (d.off) d.off(d.e); } continue; } d.on = true; }
+      if (sea || !d.sea) d.f(d.e, t + d.a); } };
   requestAnimationFrame(run);
 }
 // far out: the town's hotspots and its moving people would be specks, so they rest
