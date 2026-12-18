@@ -65,7 +65,7 @@ window.buildWorld = function (SP, opt) {
     const [x, y] = S(p, q, z || 0), k = F * (s || 1);
     return `<g transform="translate(${f(x)} ${f(y)}) scale(${f(mirror ? -k : k)} ${f(k)}) translate(${-sp.ax} ${-sp.ay})">${sp.svg}</g>`;
   }
-  const put = (id, p, q, s, z, key, mir) => { if (LIVE && /man$|sweeper/.test(id)) s = (s || 1) * 2.1; AUD.push([id, p, q, s || 1, z || 0]); item(key != null ? key : S(p, q)[1], sprite(id, p, q, s, z, mir)); };
+  const put = (id, p, q, s, z, key, mir) => { if (LIVE && /man$|sweeper/.test(id)) s = (s || 1) * 1.05; AUD.push([id, p, q, s || 1, z || 0]); item(key != null ? key : S(p, q)[1], sprite(id, p, q, s, z, mir)); };
 
   // ---------- coast, the block's sides, the land
   const COAST = [[P, 380], [975, 412], [955, 450], [930, 486], [905, 528], [880, 560], [860, 600], [835, 640], [812, 680], [790, 720], [768, 760]];

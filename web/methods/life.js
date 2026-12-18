@@ -331,7 +331,7 @@ window.startLife = function (svg, Wd, opt) {
 
   // =====================================================================================================================
   // ---------- the town: layers, plateau to world, bridges, routes
-  const N = Wd.net, C = Math.SQRT1_2, SPV = opt.people || .72, SVV = opt.vehicles || .72;
+  const N = Wd.net, C = Math.SQRT1_2, SPV = opt.people || .36, SVV = opt.vehicles || .72;
   const PQ = (p, q, z) => [30 + (p + q) * C, 901 + (q - p) * C, z || 0];
   const SPQ = (p, q, z) => S(PQ(p, q, z));
   const BANDS = [...svg.querySelectorAll('g[data-b]')], NB = BANDS.length;
@@ -655,26 +655,43 @@ window.startLife = function (svg, Wd, opt) {
   function Cow(pts, o) {
     o = o || {};
     const id = 'cowc' + (cowN++), body = o.body || '#f4f1ea', patch = o.patch || null, face = o.face || body, zebu = !!o.zebu;
-    const H = holder(SPV), g = H.w, leg = shade(body, .82), legFar = shade(body, .7);
-    const defs = mk('defs', {}, g), cp = mk('clipPath', {id}, defs), cpPath = mk('path', {}, cp);
-    const LEGS = [[11, 3.6], [11, -3.6], [-11.5, 3.6], [-11.5, -3.6]];
-    const legEl = LEGS.map(() => { const e = mk('g', {}, g); return {g: e, p: [mk('path', {fill: 'none', stroke: INK, 'stroke-width': 3.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e), mk('path', {fill: 'none', stroke: leg, 'stroke-width': 2.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, e)], hoof: mk('circle', {r: 1.5, fill: INK}, e)}; });
-    const tail = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1, 'stroke-linecap': 'round'}, g), tuft = mk('ellipse', {rx: 1.3, ry: 2, fill: '#3b3a3c', stroke: INK, 'stroke-width': .4}, g);
-    const bodyEl = mk('path', {fill: body, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
+    const H = holder(SPV), g = H.w, legNear = shade(body, .96), legFar = shade(body, .8), HOOF = '#3b3a3c', PINK = '#d9a7a0';
+    const earCol = o.ear || patch || face, tuftCol = o.tuft || patch || '#4a3526', udder = o.udder !== false;
+    const defs = mk('defs', {}, g), cp = mk('clipPath', {id}, defs);
+    // legs: elbow or stifle, then the knee (front, bends forwards) or the hock (back, bends backwards), then fetlock and hoof.
+    // A cow walks in four beats: left hind, left fore, right hind, right fore.
+    const LEGS = [[10, 3.3, 14.8, 10.6, 7.8, 5.2, 1, .25, 3.4, [3.1, 2.1, 1.45]], [10, -3.3, 14.8, 10.6, 7.8, 5.2, 1, .75, 3.4, [3.1, 2.1, 1.45]],
+      [-10.8, 3.7, 15.2, -12.6, 7.6, 6.4, -1, 0, 2.8, [3.9, 2.0, 1.45]], [-10.8, -3.7, 15.2, -12.6, 7.6, 6.4, -1, .5, 2.8, [3.9, 2.0, 1.45]]]
+      .map(([x, y, z, hx, a, b, pole, off, lift, w]) => ({x, y, z, hx, a, b, pole, off, lift, w}));
+    const legEl = LEGS.map(() => { const e = mk('g', {}, g); return {g: e, leg: mk('path', {stroke: INK, 'stroke-width': .6, 'stroke-linejoin': 'round'}, e), hoof: mk('path', {fill: HOOF, stroke: INK, 'stroke-width': .45, 'stroke-linejoin': 'round'}, e)}; });
+    const udG = udder ? mk('g', {}, g) : null, teatO = udder && mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-linecap': 'round'}, udG),
+      teat = udder && mk('path', {fill: 'none', stroke: PINK, 'stroke-width': .75, 'stroke-linecap': 'round'}, udG), udEl = udder && mk('path', {fill: PINK, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, udG);
+    const tg = mk('g', {}, g), tail = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 1.05, 'stroke-linecap': 'round'}, tg), tuft = mk('ellipse', {rx: 1.15, ry: 2.1, fill: tuftCol, stroke: INK, 'stroke-width': .4}, tg);
+    // the body is a few rounded pieces (barrel, hindquarters, neck, the zebu's hump) drawn as one: every outline first, then every fill
+    const uO = mk('g', {}, g), uF = mk('g', {}, g);
+    const pcs = [0, 1, 2].concat(zebu ? [3] : []).map(() => ({o: mk('path', {fill: body, stroke: INK, 'stroke-width': 1.5, 'stroke-linejoin': 'round'}, uO), f: mk('path', {fill: body}, uF), c: mk('path', {}, cp)}));
     const patches = mk('g', {'clip-path': `url(#${id})`}, g), patchEls = patch ? [0, 1, 2].map(() => mk('path', {fill: patch}, patches)) : [];
-    const earB = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
-    const head = mk('path', {fill: face, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, g);
-    const muzzle = mk('path', {fill: '#d9a7a0', stroke: INK, 'stroke-width': .5}, g);
-    const earF = mk('path', {fill: face, stroke: INK, 'stroke-width': .55, 'stroke-linejoin': 'round'}, g);
-    const horns = mk('path', {fill: 'none', stroke: '#e6dcc4', 'stroke-width': 1.3, 'stroke-linecap': 'round'}, g), hornsI = mk('path', {fill: 'none', stroke: INK, 'stroke-width': .3, 'stroke-linecap': 'round'}, g);
-    const eye = mk('circle', {r: .75, fill: INK}, g);
+    const lines = mk('path', {fill: 'none', stroke: INK, 'stroke-width': .45, 'stroke-linecap': 'round', opacity: .55}, g);
+    const hg = mk('g', {}, g);
+    const earB = mk('path', {fill: earCol, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg);
+    const head = mk('path', {fill: face, stroke: INK, 'stroke-width': .75, 'stroke-linejoin': 'round'}, hg);
+    const muzzle = mk('path', {fill: PINK, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg), nose = mk('path', {fill: INK}, hg), eyes = mk('path', {fill: INK}, hg);
+    const earF = mk('path', {fill: earCol, stroke: INK, 'stroke-width': .5, 'stroke-linejoin': 'round'}, hg), earFi = mk('path', {fill: PINK}, hg);
+    const hornO = mk('path', {fill: 'none', stroke: INK, 'stroke-width': 2.1, 'stroke-linecap': 'round'}, hg), horn = mk('path', {fill: 'none', stroke: '#e6dcc4', 'stroke-width': 1.2, 'stroke-linecap': 'round'}, hg);
     const chew = flyer(o.eats != null ? o.eats : 1, 4.2);
-    // the body's side outline (x along, z up), a hump for the zebu, and patches on its sides
-    const SIDE = [[-15, 26], [-16.5, 24], [-17, 19.5], [-14.5, 15], [-6, 13.6], [5, 14], [13.5, 15.5], [16.5, 20], [15, 25.5], [11, 27.6], [-4, 26.4]].concat(zebu ? [[9, 31.5], [12.5, 29.6]] : []);
-    const PATCH = [[[-12, 25], [-5, 25.8], [-3, 21], [-8, 18], [-13, 20]], [[2, 26], [9, 26.8], [10, 21], [5, 17.5], [1, 21]], [[-14, 17], [-9, 16], [-10, 14], [-15, 15]]];
-    // the head and neck, turned about the shoulder: (u forward, v up)
-    const HEAD = [[-1, 6.5], [0, -5], [8, -4.6], [14, -4.4], [19, -2.6], [19.6, 0], [17, 2.6], [12, 4.4], [8, 5]];
-    const PIV = [12, 20];
+    // side profiles (x along, z up, half-width): a deep barrel with a straight back, then hip bones, a sloping rump and the thighs
+    const BARREL = [[11.5, 27.6, 4.4], [4, 27.3, 4.8], [-4, 27.2, 5.2], [-8.5, 27.6, 5.6], [-3, 20, 6.6], [6, 20, 6.3], [-9.6, 17.5, 6.2], [-7, 13.8, 5.4],
+      [-1, 12.6, 5.6], [5, 12.8, 5.4], [10, 13.4, 4.8], [13.6, 15.4, 4.4], [15.2, 19.2, 4.4], [14.8, 23.4, 4.2], [13.2, 26.4, 4.2]];
+    const HIND = [[-7, 28.3, 5.4], [-8.6, 28.7, 6.0], [-11.5, 28.1, 5.0], [-15.2, 27.9, 3.4], [-16.9, 26.4, 3.4], [-17.5, 22.5, 4.6], [-16.8, 17.5, 4.6],
+      [-15.4, 13.8, 3.8], [-12.6, 12.8, 4.2], [-10.4, 13.6, 4.8], [-8.6, 17, 6.0], [-7.6, 22, 6.4]];
+    const HUMP = [[6.5, 27, 3], [8, 31.6, 2.6], [10.5, 32.4, 2.6], [12.6, 30.6, 2.8], [13.4, 27, 3.2]];
+    const UDDER = [[-10, 14.2, 2.2], [-9.8, 12, 2.6], [-8.6, 10.6, 2.6], [-5.6, 10.6, 2.6], [-4.4, 12, 2.4], [-4.6, 14.2, 2]];
+    const PATCH = [[[2, 28], [9, 28], [10.4, 21.5], [5, 17.4], [0.6, 20.6]], [[-14.4, 28.4], [-6.4, 28.8], [-5.2, 22.4], [-9.2, 18.6], [-15.4, 20.4]], [[-4.4, 15.2], [1.4, 14.2], [0.4, 11.8], [-5.2, 12.2]]];
+    // the head (a along it from the poll, b towards the face, half-width), turned on the neck
+    const HEADP = [[-.6, .6, 2.0], [0, 1.4, 2.2], [2.6, 1.7, 3.2], [6.4, 1.3, 2.4], [9.6, 1.2, 2.5], [10.9, .9, 2.7], [11.5, -.5, 2.7], [11.1, -1.9, 2.4],
+      [8.6, -2.4, 2.2], [5.2, -3.3, 2.4], [2.8, -4.4, 2.8], [.6, -3.7, 2.4]];
+    const MUZ = [[9.3, 1.25], [10.95, .95], [11.55, -.5], [11.15, -2.0], [9.3, -2.2]];
+    const NB = [11.5, 21], LN = 9.5, HSC = 1.15, STR = 15, BETA = .66;     // neck base, neck length, stride and the share of it a hoof is on the ground
     // the route: graze at each point, turn, walk on
     const V = o.v || 3.2, seq = []; let T = 0;
     const W2 = pts.map(v => PQ(v[0], v[1]));
@@ -686,6 +703,17 @@ window.startLife = function (svg, Wd, opt) {
       seq.push({k: 'walk', t0: T, dur: dist / V * 1000, a, b, h}); T += dist / V * 1000;
     }
     seq.forEach((s, i) => { if (s.k === 'turn') { let j = i; do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); s.h0 = seq[j].h; } });
+    const nrm = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; };
+    function ribbon(P, w) {          // a leg seen from anywhere: tapering from the body down to the fetlock, with a knobbly joint
+      const n1 = nrm(P[0], P[1]), n2 = nrm(P[1], P[2]); let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const lj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / lj, nj[1] / lj];
+      const mj = 1 / Math.max(.6, n1[0] * nj[0] + n1[1] * nj[1]), L = [[P[0], n1, w[0]], [P[1], nj, w[1] * mj], [P[2], n2, w[2]]];
+      const side = s => L.map(([p, n, ww]) => [p[0] + s * n[0] * ww / 2, p[1] + s * n[1] * ww / 2]);
+      return 'M' + side(1).concat(side(-1).reverse()).map(P2).join('L') + 'Z';
+    }
+    function quad(a, b, wa, wb) {     // a hoof: narrow at the pastern, wide where it meets the ground
+      const n = nrm(a, b); return 'M' + [[a[0] + n[0] * wa, a[1] + n[1] * wa], [b[0] + n[0] * wb, b[1] + n[1] * wb], [b[0] - n[0] * wb, b[1] - n[1] * wb], [a[0] - n[0] * wa, a[1] - n[1] * wa]].map(P2).join('L') + 'Z';
+    }
+    const dot = (p, r) => `M${f2(p[0] - r)} ${f2(p[1])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
     const M = {fp: [[W2[0][0], W2[0][1], 6]], update(ms) {
       const u = (((ms + (o.off || 0)) % T) + T) % T;
       let s = seq[0]; for (const x of seq) if (x.t0 <= u) s = x;
@@ -698,49 +726,84 @@ window.startLife = function (svg, Wd, opt) {
       const Ps = S(m);
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); chew.setAttribute('opacity', 0); return; }
       H.hide(false);
-      const F = frame([0, 0, 0], h), c = Math.cos(h), near = c >= 0 ? 1 : -1;      // the side towards us
-      // head: up a little while walking, down to the rubbish while grazing, chewing, now and then looking up
-      const look = s.k === 'graze' && s.dur > 8000 ? Math.max(0, Math.sin(Math.PI * (k - s.dur * .45) / 2200)) * (k > s.dur * .45 && k < s.dur * .45 + 2200 ? 1 : 0) : 0;
-      const ang = lerp(-.25 + .06 * Math.sin(dist * .8), 1.12 + .04 * Math.sin(ms / 260), gz * (1 - look * .8));
-      const ca = Math.cos(ang), sa = Math.sin(ang), hp = (uu, vv, y) => [PIV[0] + uu * ca + vv * sa, y || 0, PIV[1] - uu * sa + vv * ca];
-      // body silhouette from both sides
-      const B = []; SIDE.forEach(([x, z]) => { const bob = walking * .5 * Math.sin(dist * .9); B.push(F.toS([x, 6, z + bob])); B.push(F.toS([x, -6, z + bob])); });
-      const bd = smoothClosed(hull2(B)); bodyEl.setAttribute('d', bd); cpPath.setAttribute('d', bd);
-      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(F.toS([x, near * 6.1, z]))).join('L') + 'Z'));
-      // head from both sides of the face
-      const Hd = []; HEAD.forEach(([uu, vv]) => { const w = uu < 4 ? 3.6 : 2.6; Hd.push(F.toS(hp(uu, vv, w))); Hd.push(F.toS(hp(uu, vv, -w))); });
+      const F = frame([0, 0, 0], h), near = Math.cos(h) >= 0 ? 1 : -1;      // the side towards us
+      const cyc = dist / STR, bob = walking * .3 * Math.sin(4 * Math.PI * cyc);
+      const B3 = (x, y, z) => F.toS([x, y, z + bob]);
+      // head: carried low while walking, nodding with each front step; down in the rubbish to graze, chewing; now and then it looks up at us
+      const look = s.k === 'graze' && s.dur > 8000 && k > s.dur * .45 && k < s.dur * .45 + 2200 ? Math.sin(Math.PI * (k - s.dur * .45) / 2200) : 0;
+      const gk = gz * (1 - look * .85);
+      const th = lerp(.28 + walking * .06 * Math.sin(4 * Math.PI * cyc + .6), -.95, gk), ph = lerp(-.8, -1.45 + .04 * Math.sin(ms / 260), gk);
+      const psi = gz * .14 * Math.sin(ms / 2300 + (o.off || 0)) + look * .5 * near, cy = Math.cos(psi), sy = Math.sin(psi);
+      const poll = [NB[0] + LN * Math.cos(th), NB[1] + LN * Math.sin(th)], ah = [Math.cos(ph), Math.sin(ph)], bh = [-ah[1], ah[0]];
+      const hq = (a, b, y) => { a *= HSC; b *= HSC; y *= HSC; const x = poll[0] + a * ah[0] + b * bh[0] - NB[0], z = poll[1] + a * ah[1] + b * bh[1] + bob; return [NB[0] + x * cy - y * sy, x * sy + y * cy, z]; };
+      const hS = (a, b, y) => F.toS(hq(a, b, y));
+      // body pieces
+      const piece = (L, e) => { const Q = []; L.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); const d = smoothClosed(hull2(Q)); e.o.setAttribute('d', d); e.f.setAttribute('d', d); e.c.setAttribute('d', d); };
+      piece(BARREL, pcs[0]); piece(HIND, pcs[1]); if (zebu) piece(HUMP, pcs[3]);
+      const Nk = []; [[9.2, 26.6, 3.8], [14.6, 15.6, 3.6], [12.6, 22, 4.4]].forEach(([x, z, w]) => { Nk.push(B3(x, w, z)); Nk.push(B3(x, -w, z)); });
+      [[0, 1.3], [.6, -3.6], [1.6, 1.5], [1.8, -3.9]].forEach(([a, b]) => { Nk.push(hS(a, b, 2.3)); Nk.push(hS(a, b, -2.3)); });
+      const thr = hq(.6, -3.7, 0), dw = zebu ? 3.4 : 1.5;     // the dewlap hangs under the neck
+      [[.5, 1.2], [.25, 1]].forEach(([t, k_]) => { const x = lerp(14.6, thr[0], t), z = lerp(15.6, thr[2] - bob, t) - dw * k_, y = lerp(0, thr[1], t); Nk.push(B3(x, y + 1.4, z)); Nk.push(B3(x, y - 1.4, z)); });
+      const nd = smoothClosed(hull2(Nk)); pcs[2].o.setAttribute('d', nd); pcs[2].f.setAttribute('d', nd); pcs[2].c.setAttribute('d', nd);
+      patchEls.forEach((e, j) => e.setAttribute('d', 'M' + PATCH[j].map(([x, z]) => P2(B3(x, near * 6.5, z))).join('L') + 'Z'));
+      const sd = near * 6.3;
+      lines.setAttribute('d', `M${P2(B3(-7.8, sd, 24.6))}Q${P2(B3(-6, sd + near * .4, 19.6))} ${P2(B3(-9.4, sd, 15))}`);     // the front of the thigh
+      if (udder) {
+        const Q = []; UDDER.forEach(([x, z, w]) => { Q.push(B3(x, w, z)); Q.push(B3(x, -w, z)); }); udEl.setAttribute('d', smoothClosed(hull2(Q)));
+        const td = [-8.4, -5.8].map(x => [1.3, -1.3].map(y => `M${P2(B3(x, y, 11))}L${P2(B3(x + .2, y, 9.4))}`).join('')).join('');
+        teatO.setAttribute('d', td); teat.setAttribute('d', td);
+      }
+      // the head and its bits
+      const Hd = []; HEADP.forEach(([a, b, w]) => { Hd.push(hS(a, b, w)); Hd.push(hS(a, b, -w)); });
       head.setAttribute('d', smoothClosed(hull2(Hd)));
-      muzzle.setAttribute('d', smoothClosed(hull2([].concat(...[2.2, -2.2].map(y => [[17.4, -3.2], [19.9, -.2], [19.6, 1.2], [17.6, -.4]].map(([uu, vv]) => F.toS(hp(uu, vv, y))))))));
-      const ear = sd => { const r = F.toS(hp(10.5, 3.4, sd * 2.6)), tp = F.toS(hp(9, 4.2, sd * 7.2)), lo = F.toS(hp(11.8, 1.6, sd * 6.4)); return `M${P2(r)}Q${P2(tp)} ${P2(lo)}Z`; };
-      earB.setAttribute('d', ear(-near)); earF.setAttribute('d', ear(near));
-      if (o.horns !== false) { const hd = sd => `M${P2(F.toS(hp(11.4, 4.2, sd * 2)))}Q${P2(F.toS(hp(10, 8.2, sd * 4.6)))} ${P2(F.toS(hp(12.6, 8.4, sd * 5)))}`; horns.setAttribute('d', hd(1) + hd(-1)); hornsI.setAttribute('d', hd(1) + hd(-1)); }
-      const ey = F.toS(hp(14.2, 1.6, near * 2.7)); eye.setAttribute('cx', f2(ey[0])); eye.setAttribute('cy', f2(ey[1]));
-      // legs: diagonal pairs swing together while walking
-      LEGS.forEach(([x, y], j) => {
-        const ph = dist * .55 + ((j === 0 || j === 3) ? 0 : Math.PI), sw = walking * 3.6 * Math.sin(ph), lift = walking * Math.max(0, Math.cos(ph)) * 2.2;
-        const top = [x, y, 17], knee = [x + sw * .45 + (x > 0 ? .8 : -.8), y, 8.5 + lift * .6], hoof = [x + sw, y, lift];
-        const e = legEl[j], d = 'M' + [top, knee, hoof].map(v => P2(F.toS(v))).join('L');
-        e.p[0].setAttribute('d', d); e.p[1].setAttribute('d', d); e.p[1].setAttribute('stroke', y * near > 0 ? leg : legFar);
-        const hs = F.toS(hoof); e.hoof.setAttribute('cx', f2(hs[0])); e.hoof.setAttribute('cy', f2(hs[1] - .6));
-        e.dep = F.dep(top);
+      const Mz = []; MUZ.forEach(([a, b]) => { Mz.push(hS(a, b, 2.75)); Mz.push(hS(a, b, -2.75)); }); muzzle.setAttribute('d', smoothClosed(hull2(Mz)));
+      const fwd = hq(12, -.5, 0), bk = hq(10, -.5, 0), front = F.dep([fwd[0] - bk[0], fwd[1] - bk[1], 0]) > .3 && gk < .5;
+      nose.setAttribute('d', front ? [1, -1].map(y => dot(hS(11.5, -.3, y * 1.05), .38)).join('') : '');
+      const vis = y => F.dep([-y * sy, y * cy, 0]) > .12;     // is that side of the face towards us?
+      eyes.setAttribute('d', [1, -1].filter(vis).map(y => dot(hS(3.1, .3, y * 3.05), .68)).join(''));
+      const flick = Math.pow(Math.max(0, Math.sin(ms / 900 + (o.off || 0) * .7)), 12) * 1.6;
+      const ear = (y, inner) => {
+        const q = inner ? .62 : 1, Z = zebu ? [[.2, .3], [-.2, -2.2, 4.8], [3.4, -5.6 + flick, 4.4], [3.8, -3.6, 3.0], [1.9, -1.5]] : [[.4, .2], [.2, -.4, 5.0], [3.4, -2.2 + flick, 6.0], [3.4, -2.8, 4.2], [1.9, -1.5]];
+        const at = (p, w) => hS(lerp(1.15, p[0], q), lerp(-.6, p[1], q), y * (inner ? lerp(2.1, w, .92) + .05 : w));
+        return `M${P2(at(Z[0], 2.1))}Q${P2(at(Z[1], Z[1][2]))} ${P2(at(Z[2], Z[2][2]))}Q${P2(at(Z[3], Z[3][2]))} ${P2(at(Z[4], 2.1))}Z`;
+      };
+      const ny = vis(1) ? 1 : -1;
+      earB.setAttribute('d', ear(-ny)); earF.setAttribute('d', ear(ny)); earFi.setAttribute('d', ear(ny, true));
+      if (o.horns !== false) {
+        const hd = y => zebu ? `M${P2(hS(.2, 1.2, y * 1.4))}Q${P2(hS(-.2, 3.4, y * 2.4))} ${P2(hS(.6, 5.0, y * 2.0))}` : `M${P2(hS(.3, 1.0, y * 1.7))}Q${P2(hS(-.6, 2.4, y * 4.4))} ${P2(hS(.4, 4.2, y * 4.9))}`;
+        const d = hd(1) + hd(-1); hornO.setAttribute('d', d); horn.setAttribute('d', d);
+      }
+      // legs
+      LEGS.forEach((L, j) => {
+        const phs = ((cyc + L.off) % 1 + 1) % 1, A = BETA * STR / 2 * walking;
+        let hx, hz;
+        if (phs < BETA) { hx = A * (1 - 2 * phs / BETA); hz = 0; }
+        else { const t = (phs - BETA) / (1 - BETA); hx = -A + 2 * A * smooth(t); hz = L.lift * walking * Math.sin(Math.PI * t); }
+        const top = [L.x, L.y, L.z + bob], fet = [L.hx + hx, L.y, 1.9 + hz];
+        const [jt, fe] = ik3(top, fet, L.a, L.b, [L.pole, 0, .05]);
+        const ex = fe[0] - jt[0], ez = fe[2] - jt[2], el = Math.hypot(ex, ez) || 1, hb = [fe[0] + ex / el * 1.9 + .3, L.y, Math.max(0, fe[2] + ez / el * 1.9)];
+        const e = legEl[j], Sx = [F.toS(top), F.toS(jt), F.toS(fe)], ht = F.toS([lerp(fe[0], hb[0], .3), L.y, lerp(fe[2], hb[2], .3)]);
+        e.leg.setAttribute('d', ribbon(Sx, L.w)); e.leg.setAttribute('fill', L.y * near > 0 ? legNear : legFar);
+        e.hoof.setAttribute('d', quad(ht, F.toS(hb), .8, 1.15));
+        e.dep = F.dep([L.x, L.y, 0]);
       });
       // tail swishing
-      const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = F.toS([-16.6, 0, 24.5]), t1 = F.toS([-18.6, sw * .6, 16]), t2 = F.toS([-18, sw, 9.5]);
-      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.2));
-      // order: far legs, tail if it is on the far side, body, patches, near legs, then the head and neck on whichever side
-      const headNear = F.dep([20, 0, 0]) > 0, tailNear = F.dep([-17, 0, 0]) > 0, order = [];
-      legEl.filter(e => e.dep < 0).forEach(e => order.push(e.g));
-      if (!headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
-      if (!tailNear) order.push(tail, tuft);
-      order.push(bodyEl, patches);
-      legEl.filter(e => e.dep >= 0).forEach(e => order.push(e.g));
-      if (tailNear) order.push(tail, tuft);
-      if (headNear) order.push(earB, head, muzzle, earF, horns, hornsI, eye);
-      const key = order.map(e => e === head ? 'h' : e === tail ? 't' : e === bodyEl ? 'b' : legEl.findIndex(l => l.g === e)).join();
+      const sw = 2.6 * Math.sin(ms / 620 + (o.off || 0)), t0 = B3(-15.9, 0, 27.4), t1 = B3(-18.4, sw * .5, 21), t2 = F.toS([-17.8, sw, 11.4]);
+      tail.setAttribute('d', `M${P2(t0)}Q${P2(t1)} ${P2(t2)}`); tuft.setAttribute('cx', f2(t2[0])); tuft.setAttribute('cy', f2(t2[1] + 1.4));
+      // order: everything under or behind the body by depth, then the body, then the tail and head if they are on our side
+      const headNear = F.dep([20, 0, 0]) > -12, tailNear = F.dep([-17, 0, 0]) > 0, pre = legEl.map(e => [e.dep, e.g]);
+      if (udder) pre.push([F.dep([-7.2, 0, 0]), udG]);
+      if (!headNear) pre.push([F.dep(hq(4, 0, 0)), hg]);
+      if (!tailNear) pre.push([F.dep([-17, 0, 0]), tg]);
+      pre.sort((a, b) => a[0] - b[0]);
+      const order = pre.map(v => v[1]).concat([uO, uF, lines, patches]);
+      if (tailNear) order.push(tg);
+      if (headNear) order.push(hg);
+      const key = order.map(e => e === hg ? 'h' : e === tg ? 't' : e === udG ? 'u' : e === uO ? 'b' : legEl.findIndex(l => l.g === e)).join();
       if (key !== M.key) { M.key = key; order.forEach(e => g.appendChild(e)); }
       H.at(m);
       // a bit of plastic at its mouth while it grazes, gone when it lifts its head
-      if (gz > .6 && look < .2) { const mp = F.toS(hp(19.4, -2, 0)); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
+      if (gz > .6 && look < .2) { const mp = hS(11.2, -2, 0); flyTo(chew, [Ps[0] + mp[0] * SPV, Ps[1] + mp[1] * SPV + .4 * Math.sin(ms / 260)], [0, 0], 0, 0, 20 * Math.sin(ms / 300), SPV * .9); }
       else chew.setAttribute('opacity', 0);
     }};
     actors.push(M); return M;
@@ -950,11 +1013,11 @@ window.startLife = function (svg, Wd, opt) {
     }};
     actors.push(M); return M;
   }
-  // a waste picker on a bicycle, sacks of recyclables tied on the rack behind
+  // a waste picker on a bicycle, panniers of recyclables either side of the back wheel
   function Cyclist(acts, o) {
     o = o || {};
     const R = round(acts, {turn: 1.4});
-    const H = holder(SPV), FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
+    const H = holder(SPV); H.w.setAttribute('data-a', 'bike'); const FR = '#de4e2b', wh = c => ({type: 'wheel', c, r: 5.6, rh: 1.2, w: .9, fill: '#e6e7e8', sw: .7, hubFill: INK});
     const bike = Model(H.w, [
       wh([-9, 0, 5.6]),
       {type: 'rod', a: [-9, 0, 5.6], b: [-1, 0, 6.4], w: 1.1, fill: FR}, {type: 'rod', a: [-9, 0, 5.6], b: [-3.6, 0, 15], w: 1.1, fill: FR},
@@ -962,11 +1025,17 @@ window.startLife = function (svg, Wd, opt) {
       {type: 'rod', a: [-1, 0, 6.4], b: [6.4, 0, 15.6], w: 1.2, fill: FR}, {type: 'rod', a: [6.4, 0, 15.6], b: [9.6, 0, 5.6], w: 1.1, fill: FR},
       {type: 'rod', a: [6.4, 0, 15.6], b: [7, 0, 19], w: 1, fill: '#58595b'}, {type: 'rod', a: [7, -3.4, 19], b: [7, 3.4, 19], w: 1.1, fill: '#58595b'},
       {type: 'rod', a: [-5.6, 0, 16.2], b: [-2.2, 0, 16.2], w: 1.6, fill: INK},
-      {type: 'box', lo: [-14, -3.6, 11.6], hi: [-5, 3.6, 12.8], fill: '#58595b', sw: .5},
-      {type: 'heap', lo: [-15.5, -5.6], hi: [-4.2, 5.6], u0: 12.8, H: 11, fill: '#ece5d3', sw: .7, bias: 1.5, items: [{kind: 0, size: 4.6, X: -.2, Y: 0, th: .4, rot: 15}, {kind: 2, size: 4.2, X: .3, Y: .3, th: .6, rot: -20}]},
+      {type: 'box', lo: [-13.6, -2.4, 12.2], hi: [-5.4, 2.4, 13], fill: '#58595b', sw: .5},
+      {type: 'rod', a: [-12.8, 2.2, 12.4], b: [-9, .8, 5.6], w: .7, fill: '#58595b'}, {type: 'rod', a: [-12.8, -2.2, 12.4], b: [-9, -.8, 5.6], w: .7, fill: '#58595b'},
+      // a pannier hung either side of the back wheel, the waste she has picked showing at the top
+      ...[1, -1].map(sd => ({type: 'box', lo: [-14.4, sd > 0 ? 2.6 : -6, 4.2], hi: [-6.2, sd > 0 ? 6 : -2.6, 13.4], fill: '#c49a6c', sw: .55,
+        decals: [{face: sd > 0 ? '+s' : '-s', fill: '#a97c50', pts: [[-14.4, sd * 6, 13.4], [-6.2, sd * 6, 13.4], [-6.2, sd * 6, 10.2], [-14.4, sd * 6, 10.2]]},
+          {face: sd > 0 ? '+s' : '-s', fill: '#58595b', w: .35, pts: [[-10.9, sd * 6, 10.2], [-9.7, sd * 6, 10.2], [-9.7, sd * 6, 7.2], [-10.9, sd * 6, 7.2]]}]})),
+      ...[1, -1].map(sd => ({type: 'heap', lo: [-14, sd > 0 ? 2.9 : -5.7], hi: [-6.6, sd > 0 ? 5.7 : -2.9], u0: 13.4, H: 6.5, fill: '#ece5d3', sw: .6, bias: .6,
+        items: [{kind: sd > 0 ? 0 : 7, size: 4.2, X: -.3, Y: 0, th: .35, rot: 15 * sd}, {kind: sd > 0 ? 2 : 4, size: 3.8, X: .4, Y: .2, th: .6, rot: -20 * sd}]})),
       wh([9.6, 0, 5.6]),
     ]);
-    const heap = bike.parts.find(p => p.type === 'heap'), P = Puppet(H.w), bits = Array.from({length: 4}, (_, i) => flyer([0, 2, 4, 7][i], 4.8));
+    const heaps = bike.parts.filter(p => p.type === 'heap'), P = Puppet(H.w), bits = Array.from({length: 4}, (_, i) => flyer([0, 2, 4, 7][i], 4.8));
     let lv = 0; const start = []; for (let k = 0; k < 2; k++) R.acts.forEach((a, i) => { start[i] = lv; if (a.k === 'collect') lv = 1; if (a.k === 'unload') lv = 0; });
     const M = {R, isV: true, bike: true, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, Ps = S(st.p);
@@ -974,8 +1043,8 @@ window.startLife = function (svg, Wd, opt) {
       bits.forEach(e => e.setAttribute('opacity', 0));
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); return; }
       H.hide(false);
-      heap.k = a.k === 'collect' ? lerp(start[q.i], 1, c01(q.ms / (a.dur - 600))) : a.k === 'unload' ? (1 - smooth(c01((q.ms - 300) / (a.dur - 900)))) * start[q.i] : start[q.i];
-      heap.k = Math.max(.25, heap.k);
+      const hk = Math.max(.25, a.k === 'collect' ? lerp(start[q.i], 1, c01(q.ms / (a.dur - 600))) : a.k === 'unload' ? (1 - smooth(c01((q.ms - 300) / (a.dur - 900)))) * start[q.i] : start[q.i]);
+      heaps.forEach(h_ => { h_.k = hk; });
       bike.update([0, 0, 0], st.h);
       const ph = st.dist / SPV / 9, riding = !!a.path && st.k > 0;
       const pose = {hipY: 17.2, hipX: -3.4, lean: .42, feet: [0, 1].map(k => { const t = ph + k * Math.PI; return [-1 + 3.3 * Math.cos(t), -(6.4 + 3.3 * Math.sin(t))]; }), arms: [{to: [7 - .4, 3, 19.2]}, {to: [7 - .4, -3, 19.2]}]};
