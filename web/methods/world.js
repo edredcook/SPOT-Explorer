@@ -833,7 +833,7 @@ window.buildWorld = function (SP, opt) {
     let s = ''; [[808, 402, 0], [814, 402, 0], [820, 402, 0], [808, 407, 0], [814, 407, 0], [811, 404.5, 4], [817, 404.5, 4]].forEach((v, i) => { const c = BC[i % BC.length]; s += prism(v[0], v[1], v[0] + 5.4, v[1] + 4.6, v[2], v[2] + 4, c, shade(c, .84), shade(c, 1.12)) + `<path d="M${pts(P3([[v[0] + 1.8, v[1] + 4.6, v[2]], [v[0] + 1.8, v[1] + 4.6, v[2] + 4]]))}M${pts(P3([[v[0] + 3.6, v[1] + 4.6, v[2]], [v[0] + 3.6, v[1] + 4.6, v[2] + 4]]))}" stroke="${INK}" stroke-width=".35"/>`; });
     item(S(808, 411.6)[1], `<g>${s}</g>`); }
   put('recycle', 818, 420, .42);
-  put('pileB', 800, 432, .6); put('pileA', 808, 422, .48);
+  put('pileB', 800, 432, .6, 0, LIVE ? S(830, 448)[1] - .6 : null); put('pileA', 808, 422, .48);   // the rejects heap, like its fire, behind the plant's far end
   spots.rec = [776, 420, 16];
   spots.rejects = [804, 426, 6];
   // composting and the anaerobic digester, tucked between the hills on the far side of the open dump
