@@ -596,6 +596,7 @@ window.startLife = function (svg, Wd, opt) {
     ], {turn: 1.3});
     const iPick = R.find('pick'), iDrop = R.find('drop');
     const H = holder(SPV), P = Puppet(H.w), sack = sackOn(P, o.sack), bits = Array.from({length: 5}, (_, i) => flyer((o.bits || [2, 5, 3, 1, 0])[i], 4.6));
+    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
     const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
       const st = M.at(ms), q = st.q, a = q.a, i = q.i, Ps = S(st.p);
       M.fp = [[st.p[0], st.p[1], 3]];
@@ -758,6 +759,7 @@ window.startLife = function (svg, Wd, opt) {
       if (s.k === 'walk') { const t = k / s.dur; m = [lerp(s.a[0], s.b[0], t), lerp(s.a[1], s.b[1], t), 0]; h = s.h; walking = Math.min(1, k / 600, (s.dur - k) / 600); dist = k / 1000 * V / SPV; }
       else if (s.k === 'turn') { m = s.at; h = s.h0 + angTo(s.h0, s.h) * smooth(k / s.dur); walking = .45 * Math.sin(Math.PI * k / s.dur); dist = k / 1000 * 1.4 / SPV; }
       else { m = s.at; let j = seq.indexOf(s); do { j = (j + seq.length - 1) % seq.length; } while (seq[j].k !== 'walk'); h = seq[j].h; gz = Math.min(1, k / 900, (s.dur - k) / 900); }
+      if (o.climb) { const sx = (m[0] - 30) / C, dy = (m[1] - 901) / C; m = [m[0], m[1], zAt((sx - dy) / 2, (sx + dy) / 2)]; }   // up the dump's mound
       M.fp[0] = [m[0], m[1], 6];
       const Ps = S(m);
       if (!inView(Ps[0], Ps[1], 50)) { H.hide(true); chew.setAttribute('opacity', 0); return; }
@@ -1125,6 +1127,44 @@ window.startLife = function (svg, Wd, opt) {
     }};
     actors.push(M); return M;
   }
+  // a sweeper who works along a path: brushes as he shuffles along, stops to sweep up where the litter lies, then works back
+  // (Ed, 18 Dec 2026: the park sweeper should move about, not stand behind a tree)
+  function SweeperOn(nodes, o) {
+    o = o || {};
+    const legs = [], stops = o.stops || [];
+    let k0 = 0;
+    stops.concat([nodes.length - 1]).forEach((k, j) => { legs.push(walk(nodes.slice(k0, k + 1), {v: 5, ln: 0, tag: j ? undefined : 'out'})); legs.push({k: 'sweep', dur: o.sweep || 4200}); k0 = k; });
+    const back = nodes.slice().reverse(), rs = stops.map(k => nodes.length - 1 - k).reverse(); k0 = 0;
+    rs.concat([nodes.length - 1]).forEach(k => { legs.push(walk(back.slice(k0, k + 1), {v: 5, ln: 0})); legs.push({k: 'sweep', dur: o.sweep || 4200}); k0 = k; });
+    const R = round(legs, {turn: 1.6});
+    const H = holder(SPV), P = Puppet(H.w);
+    if (o.vest) P.parts.torso.p[1].setAttribute('stroke', VEST);
+    const pole = {name: 'pole', g: mk('g', {}, P.g), depth: 0};
+    const lines = [0, 1].map(k => mk('path', {fill: 'none', stroke: k ? '#fff' : INK, 'stroke-width': k ? 1.1 : 2.24, 'stroke-linecap': 'round'}, pole.g));
+    const head = mk('path', {fill: '#c49a6c', stroke: INK, 'stroke-width': .6, 'stroke-linejoin': 'round'}, pole.g); P.extra.push(pole);
+    const SD = -1.4;
+    const M = {H, R, lag: 0, hold: 0, off: o.off || 0, at(ms) { return where(R, ms + M.off - M.lag); }, update(ms) {
+      const st = M.at(ms), Ps = S(st.p);
+      M.fp = [[st.p[0], st.p[1], 3]];
+      if (!inView(Ps[0], Ps[1], 40)) { H.hide(true); return; }
+      H.hide(false);
+      const th = 2 * Math.PI * ms / (st.k > .1 ? 1500 : 1150), s_ = Math.sin(th);
+      const T = [10.6 + 1.4 * s_, SD, 37.6 - .4 * Math.cos(th)];
+      let B = [16 + 4.2 * s_, SD, 8.4 - .5 * Math.max(0, Math.cos(th))];
+      const v = [B[0] - T[0], B[2] - T[2]], vl = Math.hypot(v[0], v[1]); B = [T[0] + v[0] / vl * 29.4, SD, T[2] + v[1] / vl * 29.4];
+      const pose = walkPose(st.dist / SPV, Math.max(st.k, .25), 2.6); pose.lean = .1 + .05 * s_; pose.hipY = 18.1;
+      const on = u => [lerp(T[0], B[0], u), SD, lerp(T[2], B[2], u)];
+      pose.arms[0] = {to: on(.27)}; pose.arms[1] = {to: on(.5)};
+      pole.depth = frame([0, 0, 0], st.h).dep(on(.5)) + .5;
+      draw3(P, [0, 0, 0], st.h, pose);
+      const Ts = P.F.toS(T), Bs = P.F.toS(B), d = 'M' + P2(Ts) + 'L' + P2(Bs);
+      lines.forEach(p => p.setAttribute('d', d));
+      const cs = Math.cos(st.h + Math.PI / 2), sn = Math.sin(st.h + Math.PI / 2), hb = (k, z) => P2([Bs[0] + 4 * k * cs, Bs[1] + K * 4 * k * sn - z]);
+      head.setAttribute('d', `M${hb(-1, 0)}L${hb(1, 0)}L${hb(1, 1.6)}L${hb(-1, 1.6)}Z`);
+      H.at(st.p);
+    }};
+    actors.push(M); return M;
+  }
   // someone dropping litter: flicks a piece into the drain by their feet every few seconds; it runs off down the drain
   function Litterer(at_, hd, drainPath, o) {
     const H = holder(SPV), P = Puppet(H.w), G0 = PQ(at_[0], at_[1]), TP = 4200, FLOW = 9000, NFL = 4;
@@ -1156,10 +1196,13 @@ window.startLife = function (svg, Wd, opt) {
   const hdTo = (a, b) => { const A = PQ(a[0], a[1]), B = PQ(b[0], b[1]); return Math.atan2(B[1] - A[1], B[0] - A[0]); };
   const BJ = [882.5, 466.5], BN = [962, 336], FBW1 = N.FB1.W, FBE1 = N.FB1.E, FBW2 = N.FB2.W, FBE2 = N.FB2.E, Q4 = Math.PI / 2;
 
-  // dust cart 1: houses off the main road and the town street, to the landfill at the bottom left
+  // dust cart 1: houses off the main road and the town street, to the landfill at the bottom left. It goes in by the site
+  // entrance, stops on the weighbridge to be weighed, then takes the site road behind the landfill round to the tipping area
   Lorry('rcv', [
     {k: 'load', dur: 4200, from: [[244, 490], [262, 492]], share: .45},
-    drive([[250, 466.5], [138, 466.5], [138, 704]], {fout: true}),
+    drive([[250, 466.5], [-48, 466.5], [-48, 516]]),
+    {k: 'weigh', dur: 3000},
+    drive([[-48, 516], [-48, 548], [-42, 568], [-32, 584], [-22, 597], [138, 597], [138, 704]], {fout: true}),
     backUp(revArc(138, 704, Q4, 0, 20)),
     {k: 'tip', dur: 5200, to: [74, 684, -9]},
     drive([[118, 684], [138, 684], [138, 339], [220, 339]], {fin: true}),
@@ -1250,6 +1293,10 @@ window.startLife = function (svg, Wd, opt) {
   Cow([[772, 140], [786, 133], [795, 121], [783, 127]], {body: '#a97c50', face: '#8a6240', off: 7000, v: 4.4, graze: [2800, 3600, 2600, 3400], eats: 6});
   Cow([[650, 149], [662, 152], [674, 151], [660, 147]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, v: 4.2, graze: [3600, 2600, 3000, 2400], eats: 2});   // a red cow with a white face
   Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
+  // two more (Ed, 18 Dec 2026): a black and white cow that walks down from the meadow to pick over the dump's far edge and back,
+  // and a brown one that climbs the side of the mound to eat what has been tipped up there
+  Cow([[822, 64], [814, 80], [806, 94], [796, 106], [806, 94], [814, 80]], {body: '#f4f1ea', patch: '#3b3a3c', off: 9000, v: 4.4, graze: [9000, 1500, 1500, 8000, 1500, 1500], eats: 0});
+  Cow([[652, 106], [666, 104], [678, 102], [688, 100], [678, 102], [666, 104]], {body: '#8a5a3a', face: '#8a5a3a', off: 2000, v: 3.6, graze: [6000, 1000, 1000, 9000, 1000, 1000], eats: 4, climb: 1});
   // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
   // on the sand for the tide to take
   { const BA = (t, d) => [lerp(962, 806, t) + .854 * d, lerp(336, 592, t) + .521 * d], SEA = (t, d) => PQ(...BA(t, d));
@@ -1292,8 +1339,8 @@ window.startLife = function (svg, Wd, opt) {
   // the village with no collection: residents carry their bags to the pit and to the heap
   Dumper([368, -32], [404, -27], [412, -24], {door: PQ(362, -40), off: 2000, rest: 6000});
   Dumper([484, -44], [496, -49], [500, -52], {door: PQ(486, -34), off: 8000, rest: 9000});
-  // the park after the festival: a street sweeper at work
-  Sweeper([-46, 106], hdTo([0, 0], [1, 0]));
+  // the park after the festival: a sweeper works along the path, sweeping up as he goes
+  SweeperOn([[-36, 116], [-50, 109], [-62.5, 96.8], [-70, 80], [-72.9, 61.8], [-71.5, 45]], {stops: [1, 3], vest: 1, off: 3000});
   // the beach clean: volunteers fill sacks along the tide line and carry them up to the pile
   Picker(null, [1110, 256], [[1102, 248], [1094, 254], [1090, 258]], null, [1088, 260], {off: 1000, pick: 6000, ln: 0, sack: '#f4f1ea'});
   Picker(null, [1040, 340], [[1034, 332], [1044, 316], [1054, 300]], null, [1057, 296], {off: 4000, pick: 7000, ln: 0, sack: '#f4f1ea'});
@@ -1304,13 +1351,17 @@ window.startLife = function (svg, Wd, opt) {
   Picker(null, [730, 98], [[726, 104], [712, 118], [694, 130], [672, 140], [650, 142], [634, 139]], null, [632, 132], {off: 5200, pick: 8000, ln: 0, sack: '#f4f1ea', bits: [2, 2, 7, 2, 2]});
   Picker(null, [756, 98], [[752, 104], [748, 118], [730, 132], [704, 142], [672, 146], [652, 140], [640, 130]], null, [638, 121], {off: 9800, pick: 7500, ln: 0, sack: '#e6e1d3', bits: [3, 1, 6, 1, 3]});
   Picker(null, [712, 118], [[708, 124], [692, 134], [668, 144], [646, 144], [626, 140]], null, [620, 132], {off: 14000, pick: 6000, ln: 0, sack: '#f4f1ea', bits: [5, 0, 0, 4, 0]});
+  // and two more clearing the park after the festival: they pick up the litter into bin bags and empty them into the bins
+  Picker(null, [-28, 82], [[-36, 78], [-46, 75], [-56, 73]], null, [-62, 70], {off: 1500, pick: 7000, ln: 0, sack: '#3b3a3c', vest: 1, bits: [0, 2, 5, 1, 3]});
+  Picker(null, [-48, 98], [[-42, 102], [-33, 107], [-25, 112]], null, [-20, 116], {off: 6500, pick: 6000, ln: 0, sack: '#3b3a3c', vest: 1, bits: [3, 0, 2, 5, 0]});
 
-  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (open dump, red)', 'cow (hotel dump)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2', 'fisher (tide line)', 'dump picker 1', 'dump picker 2', 'dump picker 3', 'dump picker 4'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
+  ['dust cart to landfill', 'dust cart to incinerator', 'recycling lorry', 'flatbed', 'tipper', 'handcart picker', 'farmer', 'cyclist', 'picker on foot', 'resident (settlement)', 'resident (houses)', 'hotel worker', 'litterer', 'sweeper', 'cow (open dump)', 'cow (open dump, brown)', 'cow (open dump, red)', 'cow (hotel dump)', 'cow (meadow to dump)', 'cow (on the mound)', 'swimmer 1', 'swimmer 2', 'floater', 'beach walker', 'sitter', 'sorter 1', 'sorter 2', 'recorder', 'dust cart to transfer station', 'handcart picker (junk shop)', 'resident (village)', 'resident (village, heap)', 'sweeper (park)', 'volunteer 1', 'volunteer 2', 'fisher (tide line)', 'dump picker 1', 'dump picker 2', 'dump picker 3', 'dump picker 4', 'park cleaner 1', 'park cleaner 2'].forEach((n, i) => { if (actors[i]) actors[i].name = n; });
 
   // ---------- smoke: puffs rising from every fire and drifting left with the wind
   const FIRES = (Wd.spots.fires || []).map(([p, q, s, z], j) => ({at: SPQ(p, q, 2 + (z || 0)), s, el: Array.from({length: 7}, () => mk('circle', {r: 1, fill: '#8a8c8f', stroke: '#58595b', 'stroke-width': .5, opacity: 0}, smokeL)), ph: j * 610}));
-  // bits blowing off the dumps and the landfill face, hopping left
-  const BLOW = [[758, 106, 3], [724, 102, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [74, 660, 2], [70, 700, 1]].map(([p, q, n], j) =>
+  // bits blowing off the dumps, the fishing beach and the lay-by, hopping left: debris shown on the move, not with arrows. None from the
+  // sanitary landfill: its face is covered each day and fenced (Ed, 18 Dec 2026)
+  const BLOW = [[758, 106, 3], [724, 102, 2], [664, 730, 2], [600, 506, 1], [866, 372, 1], [716, 818, 2], [1068, 290, 2], [800, 140, 2], [1064, 60, 1]].map(([p, q, n], j) =>
     ({a: SPQ(p, q, 3 + zAt(p, q)), el: Array.from({length: n}, (_, i) => sprite(fxL, [6, 1, 3, 5, 2][(i + j) % 5], 5)), ph: j * 830}));
   // litter washing down the river and out to sea
   const iTop = nearI(RIV, 830, 132), RL = line(RIV.slice(iTop).map(v => PQ(v[0], v[1], 0)).concat([PQ(905, 760, 0), PQ(940, 790, 0)]));

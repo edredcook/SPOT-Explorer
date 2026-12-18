@@ -33,13 +33,17 @@
 .mf .gcell.hov{fill:rgba(255,255,255,.3)}
 .mf .gcell.sel{fill:rgba(246,165,66,.34);stroke:#f6a542}
 .mf .gcell.here{stroke:none}
-.mf .isb .gtown{fill:none;stroke:#16273a;stroke-width:calc(3.6px/var(--k));stroke-linejoin:round}
+/* the town's own edge in orange on a dark casing; the province borders a bright pink on white (Ed, 18 Dec 2026: clearer at the country scale) */
+.mf .isb .gtown,.mf .isb .gtownc{fill:none;stroke-linejoin:round}
+.mf .isb .gtownc{stroke:#16273a;stroke-width:calc(7.8px/var(--k))}
+.mf .isb .gtown{stroke:#ff9a1f;stroke-width:calc(4.6px/var(--k))}
 .mf .isb .pvc,.mf .isb .pv{fill:none;stroke-linejoin:round;stroke-linecap:round;transition:opacity .4s}
-.mf .isb .pvc{stroke:#fff;stroke-opacity:.8;stroke-width:calc(5.6px/var(--k))}
-.mf .isb .pv{stroke:#3b4757;stroke-width:calc(2.4px/var(--k))}
-.mf .isb .te.pvc{stroke-width:calc(11.2px/var(--k))}.mf .isb .te.pv{stroke-width:calc(4.8px/var(--k))}
+.mf .isb .pvc{stroke:#fff;stroke-opacity:.92;stroke-width:calc(7.6px/var(--k))}
+.mf .isb .pv{stroke:#e0307a;stroke-width:calc(3.6px/var(--k))}
+.mf .isb .te.pvc{stroke-width:calc(12.8px/var(--k))}.mf .isb .te.pv{stroke-width:calc(6px/var(--k))}
+.mf.far .isb .te,.mf[data-in="0"] .isb .te,.mf[data-in="1"] .isb .te{display:none}
 .mf:not(.island) #twWash{display:none}
-.mf:not(.far) .gcell.here,.mf:not(.far) .isb .gtown,.mf:not(.far) .ov .cell.here,.mf:not(.far) .ov .col.here{display:none}
+.mf:not(.far) .gcell.here,.mf:not(.far) .isb .gtown,.mf:not(.far) .isb .gtownc,.mf:not(.far) .ov .cell.here,.mf:not(.far) .ov .col.here{display:none}
 .mf.go5 .gcell{animation:mfcell 1.1s var(--d) both}
 @keyframes mfcell{0%{fill:rgba(255,255,255,0)}25%{fill:rgba(255,255,255,.6)}100%{fill:rgba(255,255,255,0)}}
 .mf .ov .col{transform:scale(calc(1/var(--k)));pointer-events:all;cursor:pointer}
@@ -370,8 +374,21 @@
 .mf[data-in="1"] .gcell.mine.rg2:not(.sel){fill:#dcc4f2;fill-opacity:.5}.mf[data-in="1"] .gcell.mine.rg3:not(.sel){fill:#f7c1b3;fill-opacity:.45}
 .mf[data-in="1"] .gcell:not(.mine):not(.sel){fill:#fff;fill-opacity:.45}
 .mf[data-in="1"] .ov .col:not(.mine) .nm,.mf[data-in="1"] .ov .col.here{display:none}
-.mf[data-in="0"] .gcell.here,.mf[data-in="1"] .gcell.here,.mf[data-in="0"] .isb .gtown,.mf[data-in="1"] .isb .gtown{display:block}
+.mf[data-in="0"] .gcell.here,.mf[data-in="1"] .gcell.here,.mf[data-in="0"] .isb .gtown,.mf[data-in="1"] .isb .gtown,.mf[data-in="0"] .isb .gtownc,.mf[data-in="1"] .isb .gtownc{display:block}
 .mf[data-in="0"] .hint,.mf[data-in="1"] .hint{opacity:0}
 /* going into the town: the names and borders go first, the island fades once the camera has arrived */
 .mf.island.ilo .ov,.mf.island.ilo .isl .isb{opacity:0;transition:opacity .45s}
 @media (max-width:640px){.mf[data-in="1"] .ov .col.mine.rural .nm{display:block}}
+/* open burning: a dotted line rising from each fire, its dots running upwards (Ed, 18 Dec 2026: instead of her arrow) */
+.mf .tw .burnl path:first-child{animation:mfburn 1.1s linear infinite}
+@keyframes mfburn{from{stroke-dashoffset:var(--dp,6px)}to{stroke-dashoffset:0}}
+.mf .ki path[stroke-dasharray]{animation:mfburn 1.1s linear infinite;--dp:4.6px}
+.mf.far .tw .burnl path:first-child{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.mf .tw .burnl path,.mf .ki path{animation:none}}
+.mf .tw .lfcomp{animation:mflfc 8s ease-in-out infinite alternate}
+@keyframes mflfc{from{transform:translate(0,0)}to{transform:translate(var(--dx),var(--dy))}}
+.mf.far .tw .lfcomp{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.mf .tw .lfcomp{animation:none}}
+.mf .crumfx{position:absolute;pointer-events:none;overflow:visible}
+.mf .crumfx .cp{transform-box:fill-box;transform-origin:50% 50%}
+.mf.crum .isl{opacity:1;visibility:visible;transition:none}.mf.crum .isl .isb{opacity:0;transition:none}

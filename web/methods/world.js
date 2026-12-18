@@ -433,15 +433,17 @@ window.buildWorld = function (SP, opt) {
     else s += win(p0 + w * .22, q1, h * .35, w * .2, h * .32, 'q') + win(p0 + w * .62, q1, h * .35, w * .2, h * .32, 'q');
     if (face === 'W') s += win(p0, q0 + d * .55, 0, d * .14, h * .62, 'p', door) + win(p0, q0 + d * .15, h * .35, d * .22, h * .32, 'p') + win(p0, q0 + d * .8, h * .35, d * .1, h * .32, 'p');
     else s += win(p0, q0 + d * .35, h * .35, d * .3, h * .3, 'p');
+    if (ghostH) { OCC.push([p0, q0, p1, q1]); return; }     // drawn nowhere, but its draws and its ground are kept so nothing else moves
     item(S(p0, q1)[1], `<g>${s}</g>`);
     claim(p0, q0, p1, q1);
   }
+  let ghostH = false;
   // rows: along p facing S or N, along q facing W or E
   function rowP(p0, p1, qa, d, face, treeChance) {
     let p = p0 + R(1, 3);
     while (p < p1 - 12) {
       const w = Math.min(R(14, 20), p1 - p); if (w < 12) break;
-      if (rnd() < (treeChance || .08)) { tree(p + w / 2, qa + d / 2, R(.7, .85)); p += w * .7; continue; }
+      if (rnd() < (treeChance || .08)) { tree(p + w / 2, qa + d / 2, R(.7, .85), null, ghostH); p += w * .7; continue; }
       if (free(p, qa, p + w, qa + d, 1)) house(p, qa, w, d, face);
       p += w + R(3, 6);
     }
@@ -464,7 +466,7 @@ window.buildWorld = function (SP, opt) {
     if (o.S) rowP(a, b, q1 - 1.5 - D, D, 'S');
     gardens(a + 4, q0 + D + 6, b - 4, q1 - D - 6, Math.round((b - a) * (q1 - q0) / 2200));
   }
-  function gardens(p0, q0, p1, q1, n) { for (let i = 0; i < n; i++) tree(R(p0, p1), R(q0, q1), R(.65, .85)); }
+  function gardens(p0, q0, p1, q1, n) { for (let i = 0; i < n; i++) tree(R(p0, p1), R(q0, q1), R(.65, .85), null, ghostH); }
   const SHOPC = ['#f6a542', '#8fad84', '#de4e2b', '#6eaada', '#e2d792', '#b797b5'];
   let shopI = 0;
   function shop(p0, q0, w, d, h) {
@@ -714,11 +716,12 @@ window.buildWorld = function (SP, opt) {
   claim(488, 360, 568, 412);
   item(ys([[540, 448]]), `<g>${box(486, 426, 540, 448, 11, '#f4efe4', '#ddd3bf', '#a87540')}${win(492, 448, 4, 6, 4, 'q')}${win(504, 448, 4, 6, 4, 'q')}${win(516, 448, 4, 6, 4, 'q')}${win(528, 448, 0, 5, 7, 'q', '#783416')}</g>`); claim(486, 426, 540, 448);
   // south of the main road: backs to the road, doors on the lane
-  block(2, 129, 485, 570, {E: 1, N: 1}); block(147, 299, 485, 589, {W: 1, E: 1, N: 1, S: 1}); block(319, 455, 485, 589, {W: 1, E: 1, N: 1, S: 1}); block(472, 560, 485, 589, {W: 1, N: 1, S: 1});
+  // (the houses behind the landfill went in Ed's notes of 18 Dec 2026: the landfill's own yard is there now, drawn in the round 7 block)
+  ghostH = true; block(2, 129, 485, 570, {E: 1, N: 1}); ghostH = false; block(147, 299, 485, 589, {W: 1, E: 1, N: 1, S: 1}); block(319, 455, 485, 589, {W: 1, E: 1, N: 1, S: 1}); block(472, 560, 485, 589, {W: 1, N: 1, S: 1});
   out.ground.push(poly([[200, 606], [244, 606], [244, 628], [200, 628]], `fill="#d1d3d4" stroke="#939598" stroke-width=".8"`)); put('skip', 220, 626, .62); spots.skip = [220, 618, 6];
   // the houses spread on toward the front edge and the settlement by the river
   block(178, 299, 605, 682, {E: 1, N: 1, S: 1}); block(178, 299, 698, 758, {E: 1, N: 1});
-  for (let p = 6; p < 124; p += R(9, 12)) tree(p, R(578, 586), R(.8, 1));     // a belt of trees along the lane opposite the landfill
+  for (let p = 6; p < 124; p += R(9, 12)) tree(p, R(578, 586), R(.8, 1), null, p > 40);     // a belt of trees along the lane opposite the landfill (in front of its yard since 18 Dec 2026, none)
   for (let q = 612; q < 754; q += R(9, 12)) { const p = R(152, 170); tree(p, q, R(.8, 1), null, q > 726); }    // and along the street beside it (none where the study team works)
   block(318, 402, 605, 682, {W: 1, N: 1, S: 1}); block(318, 402, 698, 758, {W: 1, N: 1});
 
@@ -954,10 +957,17 @@ window.buildWorld = function (SP, opt) {
   // ---------- people (her figures, smaller still)
   if (!LIVE) [[270, 342, 'swman'], [698, 730, 'pdman'], [514, 647, 'pdman'], [314, 640, 'pkman'], [170, 342, 'pkman'], [536, 622, 'plman']].forEach(v => put(v[2], v[0], v[1], .7));
 
-  // ---------- emissions: fires with open burning arrows and smoke, debris arrows, litter on the move
+  // ---------- emissions: fires with their smoke and a dotted line for open burning; debris shown moving (litter on the move)
   spots.fires = [];
-  function fire(p, q, s, z) {
-    z = z || 0; put('fire1', p, q, s, z, z ? S(p, q)[1] : null); put('emit1', p + 3, q - 9, s * .8, z, S(p, q)[1] + .1); spots.fires.push([p, q, s, z]);
+  // open burning shown as a moving dotted line rising out of the flames (Ed, 18 Dec 2026: not her arrow, something more modern),
+  // ending in a small chevron; the dots run upwards (.burnl in mf.css)
+  function burnLine(p, q, s, z, key) {
+    const [x, y] = S(p, q, z), u = F * s, x0 = x + 3 * u, y0 = y - 24 * u, w = Math.max(.9, 3 * u);
+    const d = `M${f(x0)} ${f(y0)}c${f(3 * u)} ${f(-9 * u)} ${f(11 * u)} ${f(-13 * u)} ${f(10 * u)} ${f(-30 * u)}`, ex = x0 + 10 * u, ey = y0 - 30 * u;
+    item(key, `<g class="burnl"><path d="${d}" fill="none" stroke="#de4e2b" stroke-width="${f(w)}" stroke-linecap="round" stroke-dasharray="0 ${f(w * 2.3)}" style="--dp:${f(w * 2.3)}px"/><path d="M${f(ex - 4 * u)} ${f(ey + 4.4 * u)}L${f(ex)} ${f(ey - .4 * u)}L${f(ex + 4.4 * u)} ${f(ey + 3.6 * u)}" fill="none" stroke="#de4e2b" stroke-width="${f(w)}" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+  }
+  function fire(p, q, s, z, key) {
+    z = z || 0; const k = key != null ? key : z ? S(p, q)[1] : null; put('fire1', p, q, s, z, k); burnLine(p, q, s, z, (k != null ? k : S(p, q)[1]) + .1); spots.fires.push([p, q, s, z]);
     if (LIVE) return;
     const [x, y] = S(p, q, z); let sm = '';
     for (let i = 0; i < 6; i++) sm += `<circle cx="${f(x - 2 - i * 3)}" cy="${f(y - 16 * s - i * 6.5)}" r="${f(2.2 + i * 1.2)}" fill="#d9dadb" stroke="#939598" stroke-width=".45" opacity="${f(.92 - i * .13)}"/>`;
@@ -966,8 +976,7 @@ window.buildWorld = function (SP, opt) {
   fire(500, 690, .6); put('pileA', 492, 688, .45); spots.home = [500, 690, 8];     // backyard burning (uncollected waste)
   fire(562, 726, .5); put('pileA', 556, 724, .4);
   fire(682, 706, .55);                                     // informal dumping by the mouth, burning
-  put('deb5', 800, 140, .5);                                // and litter blowing off it toward the river
-  fire(805, 427, .55);                                     // rejects burned at the sorting yard
+  fire(805, 427, .55, 0, LIVE ? S(830, 448)[1] - .5 : S(800, 440)[1] - .5);   // rejects burned at the sorting yard, behind the plant's far end
   fire(484, 250, .45); put('pileA', 476, 250, .45);         // burning in a field (beside the farm road, not on it)
   // litter carried down the drain, the river and into the sea and onto the beach
   for (let i = 60; i < RIV.length - 12; i += 17) put('litterbits', RIV[i][0] + R(-3, 3), RIV[i][1] + R(-3, 3), .3 + i / RIV.length * .15);
@@ -1058,12 +1067,27 @@ window.buildWorld = function (SP, opt) {
       put('recycle', -15, 200, .4); put('bins', -14, 262, .55);
       man('pdman', -30, 212, .46); man('plman', -31, 250, .46, true); man('pkman', -12, 232, .46);
       claim(-58, 188, -8, 318); spots.hwrc = [-36, 250, 5]; }
-    // --- the dust cart depot
+    // --- the dust cart depot (tidied, Ed 18 Dec 2026): three bays with roller doors, painted lines, one cart backed in
+    // (the others are out on their rounds), the spare bins in a row by the fence
     site(-126, 354, -80, 452, '#d1d3d4');
-    bld(-124, 358, 40, 20, 10, '#e6e1d3', '#a7a9ac', {ridge: 'p', q: [[3, 0, 9, 7.4, '#3f4a52'], [15.500, 0, 9, 7.4, '#3f4a52'], [28, 0, 9, 7.4, '#3f4a52']]});
-    if (LIVE) { big(-114, 410, () => dustcart(-114, 410)); big(-96, 420, () => dustcart(-96, 420)); } else { dustcart(-118, 412); dustcart(-104, 414); dustcart(-90, 416); }
-    g1(S(-122, 446)[1], cyl(-118, 440, 3.4, 6, '#f4f1ea') + cube(-112, 438, 3, 3, 0, 5, '#de4e2b'));
-    man('swman', -94, 436, .46); claim(-126, 354, -80, 452); spots.depot = [-102, 404, 4];
+    { const roller = o => { let t = ''; for (let z = 1.6; z < 13; z += 1.6) t += line([[-124 + o, 378, z], [-124 + o + 11, 378, z]], `stroke="#58595b" stroke-width=".35"`); return t; };
+      bld(-124, 358, 40, 20, 15, '#e6e1d3', '#a7a9ac', {ridge: 'p', q: [[1.5, 0, 11, 13, '#6d7880'], [14.5, 0, 11, 13, '#2a2f33'], [27.5, 0, 11, 13, '#6d7880']], more: roller(1.5) + roller(27.5)});
+      for (const p of [-123.6, -110.5, -97.5, -84.4]) out.ground.push(line([[p, 379], [p, 421]], `stroke="#ffffff" stroke-width=".7"`));
+      out.ground.push(line([[-123.6, 421], [-84.4, 421]], `stroke="#edc721" stroke-width=".7" stroke-dasharray="1.6 1"`));
+      // a dust cart as the moving ones are drawn (body, compactor at the back, cab), backed into its bay, cab facing out
+      const rcvPark = (p, q) => { const DK = '#3b3a3c', B = '#7a6557'; let t = prism(p + 1.2, q + 1.4, p + 9.6, q + 34.6, 1.7, 3.6, DK, shade(DK, .86));
+        t += prism(p + .3, q, p + 10.5, q + 5, 3, 15.5, '#939598', shade('#939598', .86), shade('#939598', 1.12));
+        t += prism(p, q + 5, p + 10.8, q + 26.6, 3.3, 16.6, B, shade(B, .86), shade(B, 1.12));
+        t += prism(p + .3, q + 26.6, p + 10.5, q + 36, 3.3, 14.8, B, shade(B, .86), shade(B, 1.12));
+        t += poly([[p + 1.4, q + 36, 9], [p + 9.4, q + 36, 9], [p + 9.4, q + 36, 13.4], [p + 1.4, q + 36, 13.4]], `fill="#95d7df" stroke="${INK}" stroke-width=".35"`);
+        t += poly([[p + .3, q + 28.4, 9], [p + .3, q + 33.4, 9], [p + .3, q + 33.4, 13.4], [p + .3, q + 28.4, 13.4]], `fill="#95d7df" stroke="${INK}" stroke-width=".35"`);
+        t += line([[p, q + 6.5, 14.5], [p, q + 25, 14.5]], `stroke="#f4f1ea" stroke-width=".7"`);
+        for (const u of [9.4, 29.2]) { const a = [], b = []; for (let k = 0; k < 14; k++) { const th = k / 14 * Math.PI * 2; a.push([p - .1, q + u + Math.cos(th) * 2.95, 2.95 + Math.sin(th) * 2.95]); b.push([p - .2, q + u + Math.cos(th) * 1.2, 2.95 + Math.sin(th) * 1.2]); }
+          t += poly(a, `fill="${INK}"`) + poly(b, `fill="#a7a9ac"`); }
+        item(S(p, q + 36)[1], `<g>${t}</g>`); claim(p, q, p + 10.8, q + 36); };
+      rcvPark(-122.4, 380);
+      put('bins', -92, 438, .5); put('bins', -92, 448, .5);
+      man('swman', -104, 430, .46); claim(-126, 354, -80, 452); spots.depot = [-102, 404, 4]; }
     // --- supermarket: packaging in, a bottle bank and a deposit machine by the door
     pad(-60, 354, -6, 452, '#d1d3d4', '#939598');
     bld(-58, 356, 50, 30, 9.5, '#f4efe4', '#bcbec0', {q: [[3, 0, 30, 6, '#95d7df'], [36, 0, 8, 7, '#bfe3ea'], [2, 7.200, 46, 1.600, '#de4e2b']], p: [[4, 3, 22, 3.4, '#95d7df']]});
@@ -1072,16 +1096,12 @@ window.buildWorld = function (SP, opt) {
     g1(S(-16, 398)[1], dome(-14, 394, 3.4, '#5d9844') + dome(-14, 402, 3.4, '#a97c50') + dome(-14, 410, 3.4, '#f4f1ea'));
     g1(S(-6, 390)[1], cube(-8.500, 387, 2.600, 3, 0, 6, '#4a78b0') + `<circle cx="${f(S(-8.5, 390, 4)[0] + 1)}" cy="${f(S(-8.5, 390, 4)[1])}" r=".8" fill="${INK}"/>`);
     man('pdman', -20, 404, .46); put('cart', -22, 424, .4); put('bins', -56, 406, .5); claim(-60, 354, -6, 452); spots.shop = [-30, 392, 6];
-    // --- by the landfill: the weighbridge and its gatehouse, the gas flare and engine, the leachate pond
+    // --- by the landfill: the weighbridge and its gatehouse at the site entrance, the leachate pond (the gas plant moved beside the solar farm)
         out.ground.push(poly(rect(-55, 494, -41, 536), `fill="#a7a9ac" stroke="${INK}" stroke-width=".5"`) + line([[-55, 494], [-55, 536]], `stroke="#edc721" stroke-width=".8"`) + line([[-41, 494], [-41, 536]], `stroke="#edc721" stroke-width=".8"`));
-    big(-48, 524, () => dustcart(-48, 524));
     bld(-34, 506, 10, 10, 6.5, '#f4efe4', '#8fa3b5', {q: [[1.6, 2.4, 3.2, 2.6], [6.4, 0, 2.6, 4.6, '#783416']], p: [[2, 2.4, 6, 2.6]]});
-    g1(S(-36, 502)[1], line([[-37, 500, 0], [-37, 500, 4]], `stroke="${INK}" stroke-width=".7"`) + line([[-37, 500, 4], [-50, 500, 4.6]], `stroke="#de4e2b" stroke-width="1"`) + line([[-37, 500, 4], [-50, 500, 4.6]], `stroke="#fff" stroke-width="1" stroke-dasharray="2 2"`));
+    g1(S(-36, 502)[1], line([[-37, 500, 0], [-37, 500, 4]], `stroke="${INK}" stroke-width=".7"`) + line([[-37, 500, 4], [-38.5, 500, 16.5]], `stroke="#de4e2b" stroke-width="1"`) + line([[-37, 500, 4], [-38.5, 500, 16.5]], `stroke="#fff" stroke-width="1" stroke-dasharray="2 2"`));   // the barrier up: lorries stop on the weighbridge, not at it
     claim(-58, 486, -22, 546); spots.gate = [-46, 516, 4];
-    // landfill gas: wells on a header pipe, an engine in a container making electricity, a flare for the rest
-    { const s = line([[-2, 558, 1.2], [-17, 558, 1.2], [-17, 562, 1.2]], `stroke="#edc721" stroke-width="1.1" stroke-linejoin="round"`) + [[-4, 558], [-10, 558]].map(v => line([[v[0], v[1], 0], [v[0], v[1], 3]], `stroke="#edc721" stroke-width="1.2"`)).join('');
-      g1(S(-17, 578)[1], s + cube(-24, 562, 14, 8, 0, 6.5, '#5d9844') + line([[-22, 566, 6.5], [-22, 566, 10]], `stroke="#808285" stroke-width="1.2"`) + cyl(-5, 574, 1.5, 17, '#a7a9ac') + `<path class="flick" d="M${at(-5, 574, 17)}q-2.600-3.600 0-7.400q.6 2.200 1.700 1.700q1.900 2.900-1.700 5.700Z" fill="#f6a542" stroke="#de4e2b" stroke-width=".5"/>`);
-      claim(-26, 554, 0, 582); spots.gas = [-12, 568, 8]; }
+    claim(-26, 554, 0, 582);   // (the gas plant stood here until 18 Dec 2026)
     // leachate: what drains from the landfill is collected in a lined pond and treated
     { fence(-118, 488, -84, 526); out.ground.push(poly(rect(-118, 488, -84, 526), `fill="#cdb98f" stroke="#8a7a5c" stroke-width=".7"`) + poly(rect(-114, 492, -88, 522), `fill="#5f5142" stroke="${INK}" stroke-width=".5"`) + poly(rect(-112, 494, -90, 520), `fill="#7a6a4f"`));
       g1(S(-114, 540)[1], cyl(-106, 536, 5, 7, '#4a78b0') + cyl(-94, 538, 3.2, 5, '#8fa3b5')); claim(-120, 486, -82, 546); spots.leachate = [-101, 508, 2]; }
@@ -1094,8 +1114,10 @@ window.buildWorld = function (SP, opt) {
       g1(S(-30, 96)[1], cyl(-24, 92, 7, 1.6, '#e6e1d3') + [[-29, 90], [-19, 90], [-24, 96.500], [-24, 87]].map(v => line([[v[0], v[1], 1.6], [v[0], v[1], 9]], `stroke="${INK}" stroke-width=".6"`)).join('') + `<path d="M${at(-33, 92, 9)}L${at(-24, 92, 15)}L${at(-15, 92, 9)}Q${at(-24, 99, 9)} ${at(-33, 92, 9)}Z" fill="#de4e2b" ${ST}/>`); claim(-32, 84, -16, 100);
       put('bins', -62, 70, .6); put('bagbits', -58, 74, .42); put('bins', -20, 116, .55); put('litterbits', -44, 70, .5); put('litterbits', -30, 110, .45); put('litterbits', -66, 96, .42); put('bagbits', -40, 100, .36);
       litter(-44, 74, 26, 16); litter(-28, 104, 14, 10);
-      if (!LIVE) man('swman', -46, 106, .46); put('sweeper', -70, 60, .46);
-      for (let i = 0; i < 26; i++) tree2(R(-124, -12), R(14, 144), R(.75, 1));
+      if (!LIVE) { man('swman', -46, 106, .46); put('sweeper', -70, 60, .46); }   // in the live town the sweeper and two litter pickers move about (life.js)
+      // trees round the edge; none on the festival ground where the cleaners work (each still takes its random draws)
+      for (let i = 0; i < 26; i++) { const p = R(-124, -12), q = R(14, 144), k = R(.75, 1);
+        if (p > -92 && q > 28 && q < 128) { if (okAt(p, q, 4) && !hit(p, q, p, q, 2)) pick(TREES); } else tree2(p, q, k); }
       spots.park = [-44, 78, 4]; }
 
     // ================= the front, beyond the old front-right edge =================
@@ -1142,7 +1164,7 @@ window.buildWorld = function (SP, opt) {
       man('plman', 640, 846, .46); man('pdman', 690, 830, .46, true);
       // the tide line: what the sea brings back
       for (let i = 4; i < COASTX.length - 1; i++) { const a = COASTX[i], b = COASTX[i + 1]; for (let t = 0; t < 1; t += .34) { const p = lerp(a[0], b[0], t) - 9 + R(-2, 2), q = lerp(a[1], b[1], t) - 6 + R(-2, 2); if (p < 760 && inTown(p, q, 3)) litter(p, q, 4, 3); } }
-      put('litterbits', 700, 842, .4); put('bagbits', 676, 874, .38); put('deb2', 716, 818, .34);
+      put('litterbits', 700, 842, .4); put('bagbits', 676, 874, .38);
       spots.fishing = [662, 836, 4]; }
     // mangroves at the end of the beach: their roots hold whatever floats in
     { const mg = (p, q, s) => { const [x, y] = S(p, q); let d = ''; for (const k of [-3, -1.500, 0, 1.500, 3]) d += `M${f(x + k * s)} ${f(y)}Q${f(x + k * .5 * s)} ${f(y - 3 * s)} ${f(x)} ${f(y - 4.6 * s)}`; g1(y, `<path d="${d}" fill="none" stroke="#6b4a2e" stroke-width="${f(.6 * s)}"/><ellipse cx="${f(x)}" cy="${f(y - 7 * s)}" rx="${f(4.6 * s)}" ry="${f(3.4 * s)}" fill="#4f9a63" stroke="#1d6f56" stroke-width=".5"/><ellipse cx="${f(x - 2 * s)}" cy="${f(y - 8.600 * s)}" rx="${f(2.6 * s)}" ry="${f(2 * s)}" fill="#63b077" stroke="#1d6f56" stroke-width=".4"/>`); };
@@ -1177,8 +1199,23 @@ window.buildWorld = function (SP, opt) {
       out.top.unshift(`<g class="turb"><path d="M${f(x - 1.1)} ${f(y)}L${f(hub[0] - .6)} ${f(hub[1])}h1.2L${f(x + 1.1)} ${f(y)}Z" fill="#f4f1ea" stroke="${INK}" stroke-width=".4"/><g class="rotor" style="transform-origin:${f(hub[0])}px ${f(hub[1])}px">${b}</g><circle cx="${f(hub[0])}" cy="${f(hub[1])}" r="1.5" fill="#d1d3d4" stroke="${INK}" stroke-width=".4"/></g>`); });
     for (let i = 0; i < 70; i++) tree2(R(530, 1050), R(-118, -6), R(.75, 1.05));
     // a bear in the woods (for Bear Bones Science)
-    { const [x, y] = S(648, -22); g1(y, `<path d="M${f(x - 3.600)} ${f(y)}v-2.400M${f(x - 1.4)} ${f(y)}v-2.400M${f(x + 1.6)} ${f(y)}v-2.400M${f(x + 3.4)} ${f(y)}v-2.400" stroke="#4a3423" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="${f(x)}" cy="${f(y - 4.200)}" rx="5" ry="2.900" fill="#7a5638" stroke="${INK}" stroke-width=".45"/><circle cx="${f(x + 5)}" cy="${f(y - 5.800)}" r="2.100" fill="#7a5638" stroke="${INK}" stroke-width=".45"/><circle cx="${f(x + 3.9)}" cy="${f(y - 7.700)}" r=".75" fill="#7a5638" stroke="${INK}" stroke-width=".35"/><circle cx="${f(x + 6.1)}" cy="${f(y - 7.700)}" r=".75" fill="#7a5638" stroke="${INK}" stroke-width=".35"/><circle cx="${f(x + 6.7)}" cy="${f(y - 5.400)}" r=".5" fill="${INK}"/>`); claim(640, -28, 658, -16); spots.bear = [648, -22, 4]; }
-    // --- fly-tipping in a lay-by on the coast road
+    // (redrawn 18 Dec 2026, Ed: "a bit more like a bear"): the shoulder hump, a low head with a long snout and a paler muzzle,
+    // round ears, thick legs mid-stride, a stub of a tail
+    { const [x, y] = S(657, -21), B = '#7a5638', D = '#5a3f28', L = '#b58a62', O = `stroke="${INK}" stroke-width=".8" stroke-linejoin="round"`;
+      const leg = (dx, c) => `<path d="M${12.6 + dx} -7L${12.8 + dx} -.3Q${13.2 + dx} .3 ${15.6 + dx} .2Q${16.3 + dx} -.1 ${15.7 + dx} -.9L${15.8 + dx} -6.6Z" fill="${c}" ${O}/>`;
+      const hind = (dx, c) => `<path d="M${.3 + dx} -8.4C${-.3 + dx} -5 ${.5 + dx} -2 ${.9 + dx} -.3Q${1.3 + dx} .3 ${3.8 + dx} .2Q${4.5 + dx} -.1 ${3.9 + dx} -.9L${4.5 + dx} -6.2Z" fill="${c}" ${O}/>`;
+      const g = leg(-2.2, D) + hind(2.4, D)
+        + `<ellipse cx="-1" cy="-9.4" rx=".9" ry=".8" fill="${B}" ${O}/>`
+        + `<path d="M-1 -7.6C-1.6 -11 1 -12.2 4 -12.1C7 -12 9 -12.6 11.6 -14.1C13.6 -14.8 15.6 -13.2 16.6 -11.1C17.6 -9 17.5 -6.4 15.4 -5L2 -4.7C0 -4.7 -.9 -6 -1 -7.6Z" fill="${B}" ${O}/>`
+        + `<path d="M2.4 -11.3C5.4 -11.4 8.6 -11.8 11.4 -13.3" fill="none" stroke="#9a7350" stroke-width=".7" stroke-linecap="round"/>`
+        + leg(0, B) + hind(0, B)
+        + `<circle cx="18.7" cy="-14" r=".95" fill="${D}" ${O}/>`
+        + `<path d="M15.6 -12.4C16.3 -14 19.4 -14.4 20.6 -12.3L23 -10.5C23.9 -9.9 23.5 -8.4 22.4 -8.3L19.4 -8C17.4 -7.8 15.5 -9 15.3 -10.7Z" fill="${B}" ${O}/>`
+        + `<path d="M20.4 -11.7L22.9 -10.2C23.5 -9.7 23.2 -8.6 22.4 -8.5L20.2 -8.3C19.6 -9 19.7 -10.9 20.4 -11.7Z" fill="${L}"/>`
+        + `<circle cx="17.2" cy="-13.7" r="1.05" fill="${B}" ${O}/><circle cx="17.2" cy="-13.7" r=".45" fill="${D}"/>`
+        + `<circle cx="23.2" cy="-9.7" r=".6" fill="${INK}"/><circle cx="19.9" cy="-11.5" r=".36" fill="${INK}"/>`;
+      g1(y, `<g transform="translate(${f(x - 6.2)} ${f(y)}) scale(.56)">${g}</g>`); claim(640, -28, 658, -16); spots.bear = [648, -22, 4]; }
+    // --- waste dumped in a lay-by on the coast road
     pad(1052, 44, 1076, 70, '#cdbf9f', '#a89a78');
     put('pileB', 1064, 58, .5); put('bagbits', 1058, 64, .42); put('bagbits', 1070, 50, .36); put('litterbits', 1066, 66, .4);
     g1(S(1056, 56)[1], cube(1055, 50, 3, 3, 0, 6, '#f4f1ea') + `<ellipse cx="${f(S(1062, 68)[0])}" cy="${f(S(1062, 68)[1] - .8)}" rx="2.4" ry="1" fill="none" stroke="${INK}" stroke-width="1.1"/><ellipse cx="${f(S(1066, 70)[0])}" cy="${f(S(1066, 70)[1] - .8)}" rx="2.4" ry="1" fill="none" stroke="${INK}" stroke-width="1.1"/>`);
@@ -1193,7 +1230,7 @@ window.buildWorld = function (SP, opt) {
       spots.lighthouse = [1100, 208, 14]; }
     // --- a beach clean: volunteers bagging what has washed up along the tide line
     { for (let t = .05; t < 1; t += .09) { const p = lerp(1128, 1036, t) - 8, q = lerp(242, 340, t) - 5; litter(p + R(-2, 2), q + R(-2, 2), 5, 3.4); }
-      put('litterbits', 1096, 262, .4); put('deb3', 1068, 290, .34); put('bagbits', 1112, 246, .34);
+      put('litterbits', 1096, 262, .4); put('bagbits', 1112, 246, .34);
       sacks(1086, 258, 5, '#f4f1ea'); sacks(1056, 294, 3, '#f4f1ea');
       if (!LIVE) { man('pkman', 1104, 244, .46); man('pdman', 1074, 280, .46, true); man('plman', 1044, 316, .46); }
       for (const v of [[1112, 224], [1096, 236], [1060, 278]]) palm(v[0], v[1], R(.85, 1));
@@ -1232,7 +1269,7 @@ window.buildWorld = function (SP, opt) {
       out.top.push(n); spots.net = [p - 8, q + 8, 4]; }
     // --- a drift of floating debris, gathered by wind and current
     { let s = ''; for (let i = 0; i < 46; i++) { const t = R(0, 6.283), d = Math.sqrt(rnd()), [x, y] = S(1062 + Math.cos(t) * d * 30, 668 + Math.sin(t) * d * 16); s += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.9, 2))}" height="${f(R(.6, 1.2))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#edc721', '#6eaada', '#f4f1ea'])}" stroke="${INK}" stroke-width=".15"/>`; }
-      out.top.push(s); put('litterbits', 1058, 664, .42); put('deb4', 1076, 674, .32); put('bagbits', 1046, 672, .3);
+      out.top.push(s); put('litterbits', 1058, 664, .42); put('bagbits', 1046, 672, .3);
       // gulls over it
       let gl = ''; [[1050, 656, 16], [1072, 660, 22], [1064, 676, 12]].forEach(v => { const [x, y] = S(v[0], v[1], v[2]); gl += `<path class="gull" style="animation-delay:-${f(v[2] * .4)}s" d="M${f(x - 3)} ${f(y - 1)}q1.600-1.600 3 0q1.400-1.600 3 0" fill="none" stroke="${INK}" stroke-width=".7" stroke-linecap="round"/>`; });
       out.top.push(gl); spots.drift = [1062, 668, 0]; }
@@ -1242,18 +1279,75 @@ window.buildWorld = function (SP, opt) {
     { let gl = ''; [[36, 672, 26], [60, 690, 34], [74, 664, 22], [48, 700, 30], [744, 120, 30], [766, 132, 38], [730, 140, 26]].forEach((v, i) => { const [x, y] = S(v[0], v[1], v[2]); gl += `<path class="gull" style="animation-delay:-${f(i * .9)}s" d="M${f(x - 3)} ${f(y - 1)}q1.600-1.600 3 0q1.400-1.600 3 0" fill="none" stroke="${INK}" stroke-width=".7" stroke-linecap="round"/>`; }); out.top.push(gl); }
     // ================= signs, small enough to need zooming in =================
     // a board painted on a wall that faces us (the +q face, from p0 to p1, between heights z0 and z1)
-    const wallSign = (p0, p1, q, z0, z1, txt, bg, fg) => { const [x, y] = S(p0, q, z1), a = Math.SQRT1_2, b = -K * Math.SQRT1_2, L = p1 - p0, H = z1 - z0, fs = H * .62;
-      g1(S(p0 - .5, q + .5)[1], `<g class="sgn" transform="matrix(${f(a)} ${f(b)} 0 1 ${f(x)} ${f(y)})"><rect width="${f(L)}" height="${f(H)}" fill="${bg}" stroke="${INK}" stroke-width=".3"/><text x="${f(L / 2)}" y="${f(H * .5 + fs * .36)}" font-size="${f(fs)}" font-weight="700" text-anchor="middle" textLength="${f(L - 1)}" lengthAdjust="spacingAndGlyphs" fill="${fg || INK}" font-family="Poppins,system-ui,sans-serif">${txt}</text></g>`); };
+    const wallSign = (p0, p1, q, z0, z1, txt, bg, fg, key) => { const [x, y] = S(p0, q, z1), a = Math.SQRT1_2, b = -K * Math.SQRT1_2, L = p1 - p0, H = z1 - z0, fs = H * .62;
+      g1(key != null ? key : S(p0 - .5, q + .5)[1], `<g class="sgn" transform="matrix(${f(a)} ${f(b)} 0 1 ${f(x)} ${f(y)})"><rect width="${f(L)}" height="${f(H)}" fill="${bg}" stroke="${INK}" stroke-width=".3"/><text x="${f(L / 2)}" y="${f(H * .5 + fs * .36)}" font-size="${f(fs)}" font-weight="700" text-anchor="middle" textLength="${f(L - 1)}" lengthAdjust="spacingAndGlyphs" fill="${fg || INK}" font-family="Poppins,system-ui,sans-serif">${txt}</text></g>`); };
     sign(-80, 323, ['TRANSFER STATION', 'Dust carts only'], {bg: '#2f6f9f', fg: '#ffffff'});
     sign(-10, 323, ['RECYCLING CENTRE', 'Household waste · free'], {bg: '#2f9e53', fg: '#ffffff'});
     wallSign(152.6, 166.4, 835, 5.2, 6.8, 'JUNK SHOP · WE BUY PLASTIC', '#f6c344');
     sign(-36, 490, ['WEIGHBRIDGE', 'All vehicles stop'], {bg: '#ffffff'});
-    sign(-14, 585, ['DANGER', 'Landfill gas · no smoking'], {bg: '#edc721'});
     sign(-80, 528, ['LEACHATE', 'Keep out'], {bg: '#ffffff'});
     sign(58, 815, ['CLOSED LANDFILL', 'Solar farm · keep off'], {bg: '#ffffff'});
     sign(321, 852, ['PLASTIC RECYCLING', 'Bales in, pellets out'], {bg: '#4a78b0', fg: '#ffffff'});
-    sign(1078, 74, ['NO FLY-TIPPING', 'Offenders will be fined'], {bg: '#de4e2b', fg: '#ffffff'});
+    sign(1078, 74, ['NO DUMPING', 'Offenders will be fined'], {bg: '#de4e2b', fg: '#ffffff'});
     sign(596, 852, ['FRESH FISH'], {bg: '#6eaada', fg: '#ffffff'});
+
+    // ================= the sanitary landfill as a working site (Ed, 18 Dec 2026) =================
+    // Every load is weighed in at the gate, then goes along the site road behind the landfill to the tipping area. The houses that
+    // stood behind it are gone: the landfill's own yard is there, with its office, the machines that spread and compact the waste
+    // and the soil that covers it each evening, screened from the main road by a hedge. The gas engine and flare stand by the solar
+    // farm on the finished, capped part. (No random draws here, so nothing drawn after this moves.)
+    const treeAt = (p, q, k, id) => item(S(p, q)[1], sprite(id || ['tree0', 'tree2', 'tree4', 'tree1'][Math.abs(Math.round(p * 7 + q * 3)) % 4], p, q, k), [p - 1, q - 1, p + 1, q + 1], sprBB(id || 'tree0', p, q, k));
+    // the yard: gravel, fenced, its gate on the site road; a belt of woodland between it and the town to the west
+    { const Y = [44, 490, 128, 574];
+      out.ground.push(poly(rect(Y[0], Y[1], Y[2], Y[3]), `fill="#dcd6c6" stroke="#b4a39c" stroke-width=".8"`));
+      out.ground.push(line([[86, Y[3] + 1.5], [Y[0] - 1.5, Y[3] + 1.5], [Y[0] - 1.5, Y[1] - 1.5], [Y[2] + 1.5, Y[1] - 1.5], [Y[2] + 1.5, Y[3] + 1.5], [100, Y[3] + 1.5]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
+      // a low clipped hedge along the main road screens the yard (low, and in short lengths each sorted by its own front corner, so
+      // it never stands in front of a lorry on the road); a small wood fills the corner by the gate road
+      { const HS = 'stroke="#6f9a4a" stroke-width=".35" stroke-linejoin="round"', b0 = 484, b1 = 485.8, z = 1.8;
+        for (let a0 = 6; a0 < 130; a0 += 5) { const a1 = a0 + 5;
+          item(S(a0, b1)[1] - .05, `<g>${poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, z], [a0, b1, z]], `fill="#8cbf5f" ${HS}`)}${poly([[a0, b0, 0], [a0, b1, 0], [a0, b1, z], [a0, b0, z]], `fill="#7fb355" ${HS}`)}${poly([[a0, b0, z], [a1, b0, z], [a1, b1, z], [a0, b1, z]], `fill="#a3d073" ${HS}`)}</g>`, [a0, b0, a1, b1]); } }
+      [10, 21, 32].forEach((p, i) => [496, 508, 520, 532, 544, 556, 568].forEach((q, j) => treeAt(p + ((i + j) % 2) * 4, q + (i % 2) * 3, .78 + ((i * 7 + j * 3) % 5) * .05)));
+      // the site office: two cabins stacked, stairs up the end, the landfill's name on the front
+      bld(47, 560, 26, 10, 5, '#f4efe4', '#8fa3b5', {q: [[2, 0, 3, 4, '#5f7f99'], [8, 1.6, 5, 2.4], [16, 1.6, 5, 2.4]], p: [[3, 1.6, 4, 2.4]]});
+      g1(S(47, 570)[1] + .2, prism(48, 560.5, 72, 569.5, 5, 10, '#f4efe4', shade('#f4efe4', .86), '#d1d3d4') + [[50, 2], [56, 2], [62, 2], [68, 1.6]].map(v => poly([[v[0], 569.5, 6.4], [v[0] + 3.4, 569.5, 6.4], [v[0] + 3.4, 569.5, 8.6], [v[0], 569.5, 8.6]], `fill="#95d7df" stroke="${INK}" stroke-width=".35"`)).join('')
+        + line([[73, 570, 0], [73, 564, 5]], `stroke="${INK}" stroke-width=".9"`) + line([[73, 570, 0], [73, 564, 5]], `stroke="#a7a9ac" stroke-width=".45" stroke-dasharray=".6 .6"`));
+      wallSign(51, 69, 569.5, 10.3, 11.9, 'SANITARY LANDFILL', '#2f6f9f', '#ffffff');
+      // staff cars
+      big(80, 560, () => car(80, 560, 'q', '#de4e2b')); big(92, 560, () => car(92, 560, 'q', '#6eaada'));
+      // the soil kept to cover the waste at the end of each day
+      mound(104, 510, 20, 12, 7, '#b08a5c', 4, 0);
+      // a bulldozer, parked (the compactor is out on the working face, below)
+      { const p = 80, q = 532, Y_ = '#edc721'; let t = cube(p, q, 11, 1.6, 0, 2.6, '#3b3a3c') + cube(p, q + 4.6, 11, 1.6, 0, 2.6, '#3b3a3c') + cube(p + 1, q + 1, 9, 4.6, 1.4, 3.4, Y_) + cube(p + 1.4, q + 1.2, 4.4, 4, 4.8, 4.2, '#f6d75a');
+        t += poly([[p + 1.4, q + 5.2, 5.6], [p + 5.8, q + 5.2, 5.6], [p + 5.8, q + 5.2, 8.4], [p + 1.4, q + 5.2, 8.4]], `fill="#95d7df" stroke="${INK}" stroke-width=".35"`);
+        t += poly([[p + 12.6, q - 1, 0], [p + 12.6, q + 7.2, 0], [p + 13.2, q + 7.2, 3.8], [p + 13.2, q - 1, 3.8]], `fill="#d1b62d" stroke="${INK}" stroke-width=".5"`);
+        g1(S(p, q + 7.2)[1], t); }
+      claim(Y[0], Y[1], Y[2], Y[3]); spots.lfyard = [80, 536, 6]; }
+    // the gas plant by the solar farm: the vents on the cap feed a header pipe to the engine, which makes electricity; a flare burns the rest
+    { const pipe = line([[108, 796, 1.2], [124, 796, 1.2], [124, 790, 1.2], [128, 790, 1.2]], `stroke="#edc721" stroke-width="1.2" stroke-linejoin="round"`) + line([[124, 796, 1.2], [124, 804, 1.2], [134, 804, 1.2]], `stroke="#edc721" stroke-width="1.2" stroke-linejoin="round"`);
+      out.ground.push(poly(rect(126, 782, 148, 812), `fill="#d1d3d4" stroke="#939598" stroke-width=".7"`)); fence(126, 782, 148, 812);
+      g1(S(128, 794)[1], pipe + cube(128, 784, 14, 8, 0, 6.5, '#5d9844') + line([[131, 788, 6.5], [131, 788, 10.5]], `stroke="#808285" stroke-width="1.2"`) + line([[140, 790, 6.5], [146, 790, 6.5], [146, 790, 0]], `stroke="#3b3a3c" stroke-width=".7"`));
+      g1(S(138, 806)[1], cyl(138, 805, 1.5, 17, '#a7a9ac') + `<path class="flick" d="M${at(138, 805, 17)}q-2.600-3.600 0-7.400q.6 2.200 1.700 1.700q1.900 2.900-1.700 5.700Z" fill="#f6a542" stroke="#de4e2b" stroke-width=".5"/>`);
+      claim(124, 780, 150, 814); spots.gas = [136, 796, 8];
+      sign(146, 814, ['DANGER', 'Landfill gas · no smoking'], {bg: '#edc721'}); }
+    // on the working face: a compactor (steel wheels with teeth) drives back and forth over the waste tipped that day, crushing it
+    // down so it takes less room; in the capped cells behind, the gas wells. Drawn into the landfill's own clip, below the rim.
+    { const compactor = (p, q, z) => { const Y_ = '#edc721'; let t = cube(p, q, 13, 6, z + 2.6, 4.4, Y_) + cube(p + 6.5, q + .8, 5, 4.4, z + 7, 4.6, '#f6d75a');
+        t += poly([[p + 7, q + 5.2, z + 7.6], [p + 11, q + 5.2, z + 7.6], [p + 11, q + 5.2, z + 10.8], [p + 7, q + 5.2, z + 10.8]], `fill="#95d7df" stroke="${INK}" stroke-width=".35"`);
+        for (const u of [2.4, 11]) { const [x, y] = S(p + u, q + 6.4, z + 2.8); t += `<ellipse cx="${f(x)}" cy="${f(y)}" rx="3.1" ry="3.1" fill="#58595b" stroke="${INK}" stroke-width=".5"/><ellipse cx="${f(x)}" cy="${f(y)}" rx="1.2" ry="1.2" fill="#a7a9ac" stroke="${INK}" stroke-width=".35"/>`;
+          for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; t += `<path d="M${f(x + Math.cos(a) * 3.1)} ${f(y + Math.sin(a) * 3.1)}l${f(Math.cos(a) * .9)} ${f(Math.sin(a) * .9)}" stroke="${INK}" stroke-width=".7"/>`; } }
+        t += poly([[p + 13, q - .5, z + .3], [p + 15.5, q - .5, z + .3], [p + 15.5, q + 6.5, z + .3], [p + 13, q + 6.5, z + 4]], `fill="#808285" stroke="${INK}" stroke-width=".45"`);
+        return t; };
+      const w_ = -LF.w, well = (p, q) => cyl(p, q, .9, 4.2, '#a7a9ac', w_, '#58595b') + line([[p, q, w_ + 3.4], [p + 2.6, q, w_ + 3.4]], `stroke="#edc721" stroke-width=".7"`);
+      const [dx, dy] = (a => [a[0] - S(0, 0)[0], a[1] - S(0, 0)[1]])(S(16, 0));   // 16 units along the face, on screen
+      out.pit.push(`<g clip-path="url(#lfclip)">${[[16, 626], [38, 640], [60, 624], [80, 642], [26, 648], [90, 626]].map(v => well(v[0], v[1])).join('')}`
+        + `<g class="lfcomp" style="--dx:${f(dx)}px;--dy:${f(dy)}px">${compactor(34, 672, w_)}</g></g>`);
+      spots.lfface = [48, 678, -6]; }
+    wallSign(-110, -86, 378, 13.3, 14.8, 'CLEANSING DEPOT', '#2f6f9f', '#ffffff', S(-124, 378)[1] + .05);   // over the depot's doors
+    // City Hall (Ed, 18 Dec 2026): its name over the portico. The council runs the waste service and keeps its records;
+    // its card says so.
+    { const pm = 189, pa = pm - 11.6, pb = pm + 11.6, qf = 228, hp = 18 * .78;
+      wallSign(pa + 1.5, pb - 1.5, qf, hp + .25, hp + 1.85, 'CITY HALL', '#f4efe4', INK, S(160, 228)[1] + .05);
+      spots.hall = [189, 204, 14]; }
   });
   // <<< round7
   // ---------- the open dump, redone (Ed, 18 Dec 2026): a tall mound of waste with things on it that stand out, one small fire

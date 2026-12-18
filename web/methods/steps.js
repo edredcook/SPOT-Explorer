@@ -40,7 +40,7 @@ const TEXT = [
 const INTRO = ['The country', 'The province', 'The municipality'];
 
 // camera: the part of the town (screen units of the town drawing) to fit in the stage
-const RECT = W => { const B = W.box; return [[B[0], B[1] + 50, B[2], B[3]], [300, 215, 800, 540], [180, 150, 920, 560], [B[0], B[1] + 70, B[2], B[3]], [360, 110, 1300, 560], IS ? IS.view : B]; };
+const RECT = W => { const B = W.box; return [[B[0], B[1] + 50, B[2], B[3]], [262, 205, 800, 540], [180, 150, 920, 560], [B[0], B[1] + 70, B[2], B[3]], [360, 110, 1300, 560], IS ? IS.view : B]; };
 const IBOX = () => IS ? IS.box : [-4259, -1658, 2179, 2207];       // the island drawing (a close guess until it has been drawn)
 
 let isT = 0, SPR, W, svg, cam, IS, ov, V, cur = -1, timers = [], shown = [], life, lv, HOT, card = -1, user = false, dragged = false, isOn = false, lifeOff = false, sumRaf = 0, lvl = 0, per = 0, intro = 0;
@@ -55,7 +55,9 @@ function icon(id, size) {
   const s = SPR.sprites[id], [x0, y0, x1, y1] = s.box, w = x1 - x0, h = y1 - y0, m = Math.max(w, h);
   return `<svg viewBox="${x0 - (m - w) / 2} ${y0 - (m - h) / 2} ${m} ${m}" width="${size}" height="${size}" aria-hidden="true">${s.svg}</svg>`;
 }
-const BURN = () => icon('emit1', 20), DEB = () => icon('deb1', 20);
+// the keys for step 4 match the town: open burning a red dotted line rising to a chevron, debris yellow dots drifting with bits of litter
+const BURN = () => `<svg class="ki burn" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M7 18c1.5-4 6-5 5.4-13" fill="none" stroke="#de4e2b" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0 4.6"/><path d="M9.2 7.4L12.3 3.6L15.2 7.6" fill="none" stroke="#de4e2b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DEB = () => `<svg class="ki deb" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2.5 6.5c5 0 7 7 15 9" fill="none" stroke="#e0b100" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0 4.6"/><rect x="13.6" y="11" width="4.2" height="2.6" rx=".4" transform="rotate(-24 15.7 12.3)" fill="#6eaada" stroke="#231f20" stroke-width=".8"/><path d="M4 10.6l2.6-.9.6 2.2-2.4.6z" fill="#fff" stroke="#231f20" stroke-width=".8" stroke-linejoin="round"/></svg>`;
 const tile = (id, cls) => { const s = SPR.sprites[id], [x0, y0, x1, y1] = s.box; return `<svg class="${cls || 'tile'}" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${s.svg}</svg>`; };
 const lab = (small, span, pre) => `${pre || ''}<div><small>${small}</small><span>${span}</span></div>`;
 
@@ -70,10 +72,12 @@ const SRC = [[[500, 690, 8], [-20, 100], 'Uncollected waste', 'Burned in yards, 
 const PLACES = sp => [
   {at: [200, 400, 10], r: 46, t: 'Homes', x: 'Every household makes waste. How much each person makes a day is one of the first numbers SPOT needs for each municipality.', s: [1, 2]},
   {at: sp.cbd, r: 62, t: 'Offices and hotels', x: 'Businesses in the town centre add their waste to what households put out.', s: [1, 2]},
+  {at: sp.hall, r: 32, t: 'City Hall', x: 'The council runs the waste service: it plans the collection rounds, pays for the landfill and keeps the records, down to every weighbridge ticket. Figures that councils report, gathered into national and global databases, are the measured data SPOT starts from.', s: [1], f: 1},
   {at: sp.market, r: 34, t: 'Market', x: 'Stalls and shops make waste too, much of it food and packaging.', s: [1, 2]},
   {at: sp.study, r: 30, t: 'Waste characterisation study', x: 'A small team sorts a sample of the town\'s waste by material and weighs each tub. Studies like this tell SPOT what the waste is made of, and how much of it is plastic.', s: [1, 2]},
   {at: sp.skip, r: 20, t: 'Collection', x: 'Dust carts and lorries pick up from skips, bins and doorsteps. Some waste spills or is lost on the way.', s: [1, 3, 4]},
-  {at: sp.landfill, r: 58, t: 'Sanitary landfill', x: 'Controlled disposal: waste is buried in lined cells and covered over.', s: [3]},
+  {at: sp.landfill, r: 58, t: 'Sanitary landfill', x: 'Controlled disposal. Every load is weighed in at the gate and tipped on the working face, where a compactor crushes it down. Soil covers it at the end of each day, and a liner underneath catches what drains out.', s: [3]},
+  {at: sp.lfyard, r: 22, t: 'Landfill yard', x: 'The site office keeps the weighbridge records. The soil heap is for covering each day\'s waste, so it does not blow about or draw gulls and rats.', s: [3]},
   {at: sp.inc, r: 38, t: 'Incinerator', x: 'Waste is burned under control, usually to make electricity.', s: [3]},
   {at: sp.rec, r: 30, t: 'Recycling centre', x: 'Sorted plastic, paper, glass and metal are baled and sent to be made into new things.', s: [3]},
   {at: sp.rejects, r: 16, t: 'Sorting yard', x: 'Waste pickers sell what they have gathered. What cannot be sold, the rejects, is dumped or burned here.', s: [3, 4]},
@@ -104,7 +108,7 @@ const PLACES = sp => [
   {at: sp.leachate, r: 18, t: 'Leachate pond', x: 'Liquid that drains through the waste is caught by the liner under the landfill and treated here, so that it does not reach the river.', s: [3]},
   {at: sp.junk, r: 18, t: 'Junk shop', x: 'Waste pickers sell the plastic, metal and card they have collected, by weight. In many towns most recycling starts this way.', s: [3], f: 1},
   {at: sp.mangrove, r: 16, t: 'Mangroves', x: 'Roots at the water\'s edge trap floating plastic, where it breaks into smaller and smaller pieces.', s: [4]},
-  {at: sp.flytip, r: 16, t: 'Fly-tipping', x: 'Waste dumped in a lay-by instead of being taken to a proper site.', s: [4]},
+  {at: sp.flytip, r: 16, t: 'Dumped by the road', x: 'Waste dumped in a lay-by instead of being taken to a proper site. Where collection is missing or costs money, roadsides, gullies and empty plots fill up like this.', s: [4]},
   {at: sp.net, r: 22, t: 'Fishing gear', x: 'Nets and lines lost at sea are plastic too, and they go on catching. Sea-based sources are not counted in SPOT.', s: [], o: 1, f: 1},
   {at: sp.boom, r: 14, t: 'Litter boom', x: 'A floating boom holds back some of the plastic drifting downstream. It only stops what floats, and someone has to empty it.', s: [4], f: 1},
   {at: sp.drain, r: 12, t: 'Storm drain', x: 'Litter swept off the streets ends up in the drains, and the drains empty into the river.', s: [4]},
@@ -116,10 +120,11 @@ function PINS() {
   const sh = AGG.world.shares, sp = W.spots;
   return [
     [],
-    [{at: [200, 400, 10], d: [-60, -78], h: lab('Waste generated', 'kg per person a day')},
+    [{at: [200, 400, 10], d: [36, -84], h: lab('Waste generated', 'kg per person a day')},
      {at: sp.study, d: [44, 54], h: lab('What it is made of', 'share that is plastic')},
      {at: [220, 618, 8], d: [74, 18], h: lab('Collected', 'share picked up')},
-     {at: [50, 680, 0], d: [-56, 46], h: lab('Where it goes', 'landfill, recycling, burning')}],
+     {at: [50, 680, 0], d: [-56, 46], h: lab('Where it goes', 'landfill, recycling, burning')},
+     {at: sp.hall, d: [-10, -80], h: lab('City Hall', 'runs the service, keeps the records')}],
     [{at: [200, 400, 10], d: [-56, -74], h: lab('Waste generated', 'Predicted' + range(22, 64, 41))},
      {at: sp.study, d: [44, 50], h: lab('What it is made of', 'Predicted' + range(30, 58, 45))},
      {at: [220, 618, 8], d: [70, 18], h: lab('Collected', 'Predicted' + range(40, 86, 66))},
@@ -303,7 +308,80 @@ function seen() { const st = $('.stage'); return [-V.tx / V.k, -V.ty / V.k, (st.
 const K0 = () => fit(RECT(W)[0]).k, KI = () => fit(IBOX()).k;
 const apply = () => { cam.style.transform = `translate(${V.tx}px,${V.ty}px) scale(${V.k})`; cam.style.setProperty('--k', V.k); };
 // the island shows (and the town loses its cut sides) at step 5 and whenever the viewer zooms out past the town
-function island(on) { if (on && !ensureIsland()) on = false; isOn = on; root.classList.toggle('island', on); root.classList.remove('ilo'); }
+function island(on) { if (on && !ensureIsland()) on = false; if (on) crumbleStop(); isOn = on; root.classList.toggle('island', on); root.classList.remove('ilo'); }
+// going into the town, the land round it cracks and falls away, from the town's edge outwards, leaving the town on its own
+// piece (Ed, 18 Dec 2026). The island is cut away a piece at a time, and each piece of land drops as a block of earth.
+let crum = null, crumImg = null;
+function crumbleStop() {
+  if (!crum) return; cancelAnimationFrame(crum.raf); clearTimeout(crum.t); crum.anims.forEach(a => a.cancel()); crum.fx.remove();
+  const s = cam.querySelector('.isl'); if (s) s.style.clipPath = ''; root.classList.remove('crum'); crum = null;
+}
+// a picture of the island where the camera is going, made while it moves, so that each falling piece carries its own bit of land
+function crumPrep() {
+  if (crumImg) { URL.revokeObjectURL(crumImg.url); crumImg = null; }
+  const isl = cam.querySelector('.isl'); if (reduced || !isl || !IS || !window.XMLSerializer) return;
+  const r = seen(), mg = 30 / V.k, R = [r[0] - mg, r[1] - mg, r[2] + mg, r[3] + mg], k = V.k * Math.min(2, window.devicePixelRatio || 1), f = v => Math.round(v * 10) / 10;
+  const job = {R, k: V.k, ready: false, url: ''}; crumImg = job;
+  setTimeout(() => { if (crumImg !== job) return;
+    const c = isl.cloneNode(true), b = c.querySelector('.isb'); if (b) b.remove();
+    const st = ['it', 'il', 'itk', 'iw', 'ir0', 'ir1'].map(n => { const e = isl.querySelector('.' + n); return e ? `.${n}{stroke-width:${getComputedStyle(e).strokeWidth}}` : ''; }).join('');
+    c.insertAdjacentHTML('afterbegin', `<style>${st}</style>`); c.removeAttribute('style'); c.removeAttribute('class');
+    c.setAttribute('viewBox', `${f(R[0])} ${f(R[1])} ${f(R[2] - R[0])} ${f(R[3] - R[1])}`); c.setAttribute('width', Math.round((R[2] - R[0]) * k)); c.setAttribute('height', Math.round((R[3] - R[1]) * k));
+    job.url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(c)], {type: 'image/svg+xml'}));
+    const im = new Image(); im.src = job.url; (im.decode ? im.decode() : Promise.resolve()).then(() => { job.ready = true; }, () => {});
+  }, 60);
+}
+function crumble() {
+  crumbleStop();
+  const isl = cam.querySelector('.isl');
+  if (reduced || !isl || !IS || !isl.animate) return;
+  const K = IS.S(0, 1)[1], r = seen(), mg = 30 / V.k, x0 = r[0] - mg, y0 = r[1] - mg, x1 = r[2] + mg, y1 = r[3] + mg, f = v => Math.round(v * 10) / 10;
+  const nx = Math.max(8, Math.round((x1 - x0) * V.k / 74)), ny = Math.max(6, Math.round((y1 - y0) * V.k / 58));
+  let sd = 11; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  const G = []; for (let j = 0; j <= ny; j++) { G.push([]); for (let i = 0; i <= nx; i++) G[j].push([x0 + (i + (i % nx ? (rn() - .5) * .7 : 0)) / nx * (x1 - x0), y0 + (j + (j % ny ? (rn() - .5) * .7 : 0)) / ny * (y1 - y0)]); }
+  const OUTS = W.net.OUT.map(v => W.S(v[0], v[1]));
+  const inP = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const p = P[i], q = P[j]; if ((p[1] > y) !== (q[1] > y) && x < (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) + p[0]) c = !c; } return c; };
+  const edgeD = (x, y) => { let b = 1e9; for (let i = 0; i < OUTS.length; i++) { const A = OUTS[i], B = OUTS[(i + 1) % OUTS.length], dx = B[0] - A[0], dy = B[1] - A[1], u = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1))); b = Math.min(b, Math.hypot(x - A[0] - u * dx, y - A[1] - u * dy)); } return b; };
+  const cells = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const P = [G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]], cx = (P[0][0] + P[1][0] + P[2][0] + P[3][0]) / 4, cy = (P[0][1] + P[1][1] + P[2][1] + P[3][1]) / 4;
+    if (P.every(v => inP(OUTS, v[0], v[1]))) continue;                          // wholly under the town
+    if (![[cx, cy]].concat(P).some(v => IS.inLand(v[0], v[1] / K))) continue;   // only the sea: it fades with the rest at the end
+    cells.push({P, d: (inP(OUTS, cx, cy) ? 0 : edgeD(cx, cy)) + rn() * 40});
+  }
+  cells.sort((a, b) => a.d - b.d);
+  const NS = 'http://www.w3.org/2000/svg', fx = document.createElementNS(NS, 'svg'), w = x1 - x0, h = y1 - y0, D = 26;
+  fx.setAttribute('class', 'crumfx'); fx.setAttribute('viewBox', `${f(x0)} ${f(y0)} ${f(w)} ${f(h)}`); fx.setAttribute('width', f(w)); fx.setAttribute('height', f(h));
+  fx.style.left = f(x0) + 'px'; fx.style.top = f(y0) + 'px'; fx.setAttribute('aria-hidden', 'true');
+  const pts = P => P.map(v => f(v[0]) + ' ' + f(v[1])).join(' ');
+  const img = crumImg && crumImg.ready && Math.abs(crumImg.k / V.k - 1) < .02 && Math.abs(crumImg.R[0] - x0) < 2 / V.k && Math.abs(crumImg.R[1] - y0) < 2 / V.k ? crumImg : null;
+  let cracks = '', html = '';
+  cells.forEach((c, j) => {
+    cracks += 'M' + c.P.map(v => f(v[0]) + ' ' + f(v[1])).join('L') + 'Z';
+    let s = '';
+    for (let k = 0; k < 4; k++) { const A = c.P[k], B = c.P[(k + 1) % 4]; if (B[0] < A[0]) { const S4 = [A, B, [B[0], B[1] + D], [A[0], A[1] + D]]; s += `<polygon points="${pts(S4)}" fill="#b4a39c"/><polygon points="${pts(S4)}" fill="url(#pt4)" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`; } }
+    const top = img ? `<clipPath id="crp${j}"><polygon points="${pts(c.P)}"/></clipPath><image href="${img.url}" x="${f(img.R[0])}" y="${f(img.R[1])}" width="${f(img.R[2] - img.R[0])}" height="${f(img.R[3] - img.R[1])}" preserveAspectRatio="none" clip-path="url(#crp${j})"/><polygon points="${pts(c.P)}" fill="none" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`
+      : `<polygon points="${pts(c.P)}" fill="#c6e0a2" stroke="#231f20" stroke-width="1" stroke-linejoin="round"/>`;
+    html += `<g class="cp" clip-path="url(#isLand)"><g>${s}${top}</g></g>`;
+  });
+  fx.innerHTML = `<path class="ck" d="${cracks}" fill="none" stroke="#231f20" stroke-width="${f(1.4 / V.k + .4)}" stroke-linejoin="round"/>` + html;
+  isl.insertAdjacentElement('afterend', fx);
+  root.classList.add('crum');
+  const C0 = 320, SPAN = Math.min(1200, 70 * cells.length), FALL = 950, anims = [], pcs = fx.querySelectorAll('.cp'), drop = 280 / V.k;
+  anims.push(fx.querySelector('.ck').animate([{opacity: 0}, {opacity: .75, offset: .25}, {opacity: .75, offset: .55}, {opacity: 0}], {duration: C0 + SPAN, fill: 'both'}));
+  cells.forEach((c, k) => { c.t = C0 + SPAN * k / Math.max(1, cells.length - 1); const el = pcs[k]; el.style.opacity = 0;
+    const rot = (rn() - .5) * 16, dx = (rn() - .5) * 30 / V.k;
+    anims.push(el.animate([{opacity: 1, transform: 'translate(0px,0px) rotate(0deg)'}, {opacity: 1, offset: .55}, {opacity: 0, transform: `translate(${f(dx)}px,${f(drop)}px) rotate(${f(rot)}deg)`}],
+      {duration: FALL, delay: c.t, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards'})); });
+  const ox = IS.box[0], oy = IS.box[1], IW = IS.box[2] - IS.box[0], IH = IS.box[3] - IS.box[1], t0 = performance.now();
+  let n = 0;
+  const tick = () => { const e = performance.now() - t0; let m = n; while (m < cells.length && cells[m].t <= e) m++;
+    if (m !== n) { n = m; isl.style.clipPath = `path(evenodd, "M0 0H${f(IW)}V${f(IH)}H0Z${cells.slice(0, n).map(c => 'M' + c.P.map(v => f(v[0] - ox) + ' ' + f(v[1] - oy)).join('L') + 'Z').join('')}")`; }
+    if (crum) crum.raf = requestAnimationFrame(tick); };
+  crum = {fx, anims, raf: requestAnimationFrame(tick), t: 0};
+  // once the last piece has gone, what is left of the island (the sea) fades as usual, and the pieces are cleared away
+  crum.t = setTimeout(() => { root.classList.remove('crum'); crum.t = setTimeout(crumbleStop, 1000); }, C0 + SPAN + FALL);
+}
 // far out: the town's hotspots and its moving people would be specks, so they rest
 function far() {
   const f = V.k < K0() * .55; root.classList.toggle('far', f);
@@ -317,7 +395,7 @@ function camera(now) {
   V = fit(target());
   const ms = wasK && Math.abs(Math.log(V.k / wasK)) > .8 ? 2000 : 1250;          // the long pull back to the island takes longer
   // going into the town, the island stays round it until the camera arrives, then fades and leaves the town's cut sides
-  clearTimeout(isT); if (need || now || !isOn) island(need && !!IS); else root.classList.add('ilo'), isT = setTimeout(() => { if (!user && !needIsland()) { island(false); far(); } }, ms);
+  clearTimeout(isT); if (need || now || !isOn) island(need && !!IS); else root.classList.add('ilo'), crumPrep(), isT = setTimeout(() => { if (!user && !needIsland()) { island(false); crumble(); far(); } }, ms);
   cam.style.setProperty('--ms', ms + 'ms');
   cam.classList.toggle('now', !!now); if (now) void cam.getBoundingClientRect();
   apply();
@@ -481,7 +559,8 @@ function overlay() {
   let cells = '', hits = '';
   for (const m of M) if (!m.here) { const d = IS.cell(m); cells += `<path class="gcell rg${m.reg}${m.reg === T.reg ? ' mine' : ''}" data-g="${m.id}" d="${d}" style="--d:${m.d}ms"/>`; hits += `<path class="cell" data-m="${m.id}" d="${d}"/>`; }
   cam.querySelector('.isl .isb').innerHTML = `<clipPath id="isOut"><path clip-rule="evenodd" d="M${B[0]} ${B[1]}H${B[2]}V${B[3]}H${B[0]}Z${townD}"/></clipPath>
-    <g clip-path="url(#isLand)"><g clip-path="url(#isOut)">${cells}<path class="pvc" d="${pv.a}"/><path class="pv" d="${pv.a}"/></g><path class="gtown" d="${townD}"/><path class="pvc te" d="${pv.t}"/><path class="pv te" d="${pv.t}"/></g>`;
+    <clipPath id="isMain"><path d="${IS.cell({poly: IS.land})}"/></clipPath>
+    <g clip-path="url(#isLand)"><g clip-path="url(#isOut)">${cells}<g clip-path="url(#isMain)"><path class="pvc" d="${pv.a}"/><path class="pv" d="${pv.a}"/></g></g><path class="gtownc" d="${townD}"/><path class="gtown" d="${townD}"/><path class="pvc te" d="${pv.t}"/><path class="pv te" d="${pv.t}"/></g>`;
   const tg = svg.querySelector('#twWash'); if (tg) tg.setAttribute('clip-path', 'url(#isLand)'), tg.innerHTML = `<path class="gcell here mine rg${T.reg}" data-g="${T.id}" d="${townD}" style="--d:${T.d}ms"/>`;
   const ts = IS.S(T.c[0], T.c[1]);
   cam.insertAdjacentHTML('beforeend', `<svg class="ov" xmlns="http://www.w3.org/2000/svg" viewBox="${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}" width="${B[2] - B[0]}" height="${B[3] - B[1]}" style="left:${B[0]}px;top:${B[1]}px" aria-hidden="true">

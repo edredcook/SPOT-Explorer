@@ -861,6 +861,19 @@ class HomeTests(unittest.TestCase):
             self.assertIn(hook, world)
         self.assertIn("t: \"Pickers' store\"", steps)
         self.assertIn("'dump picker 4'", life)
+        # Ed's notes of 18 Dec 2026 afternoon: open burning as a moving dotted line, not her arrow, and no debris arrows;
+        # "No dumping" (not the global-north "fly-tipping"); the landfill as a working site that every load weighs in at;
+        # a tidy depot; people cleaning the park; City Hall with its card; borders clearer at the country scale; the land
+        # round the town falling away as the camera goes in
+        for hook in ('function burnLine(', "'NO DUMPING'", 'spots.lfyard = [', 'spots.hall = [', "'CITY HALL'", "'CLEANSING DEPOT'", 'class="lfcomp"'):
+            self.assertIn(hook, world)
+        self.assertNotIn('FLY-TIPPING', world)
+        self.assertNotRegex(world, r"put\('(?:emit|deb)\d'")
+        for hook in ("{k: 'weigh', dur:", 'function SweeperOn(', "'park cleaner 2'", "'cow (on the mound)'", 'climb: 1'):
+            self.assertIn(hook, life)
+        for hook in ("t: 'City Hall'", "t: 'Landfill yard'", 'function crumble(', 'function crumPrep(', 'class="gtownc"', 'clip-path="url(#isMain)"'):
+            self.assertIn(hook, steps)
+        self.assertNotIn('ly-tipping', steps)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):
