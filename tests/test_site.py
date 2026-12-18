@@ -840,6 +840,12 @@ class HomeTests(unittest.TestCase):
         for spot in ('transfer', 'hwrc', 'gas', 'leachate', 'capped', 'junk', 'reproc', 'hamlet', 'boom', 'seabed', 'ship', 'net'):
             self.assertIn('spots.%s = [' % spot, world)
         self.assertIn("'dust cart to transfer station'", life)
+        # step 5 adds up by municipality, region or the whole island, in total or per person, and a municipality's card
+        # has a what-if for its collection and disposal that re-adds the island
+        for hook in ('function setView(', 'function hud(', 'Per person', 'Municipalities', 'Regions', 'What if?'):
+            self.assertIn(hook, steps)
+        for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
+            self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):
             nav = client.get(page_url).get_data(as_text=True)
             nav = nav[nav.index('<nav'):nav.index('</nav>')]

@@ -290,7 +290,10 @@ window.buildIsland = function (W, opt) {
   // ---------- the numbers each municipality carries (invented, but worked out the way SPOT does: generation, collection,
   // disposal, then what escapes): tonnes of plastic a year
   const all = muns.concat([TOWN]);
-  all.forEach(m => {
+  // the four regions the municipalities are grouped into, by where the seat is
+  const REG = ['Northern', 'Western', 'Southern', 'Eastern'], regOf = c => c[1] < -1000 ? 0 : c[1] >= 2700 ? 2 : c[0] > -1100 ? 3 : 1;
+  all.forEach(m => { m.reg = regOf(m.c); m.cov0 = m.cov; m.ctrl0 = m.ctrl; });
+  const calc = m => {
     const gen = m.kind === 'city' ? .68 : m.kind === 'town' ? .52 : .34, plastic = m.pop * gen * 365 / 1000 * .12;     // t of plastic waste a year (12% of the waste)
     const unc = plastic * (1 - m.cov), col = plastic * m.cov, rec = col * (m.kind === 'rural' ? .05 : .12), disp = col - rec, ctl = disp * m.ctrl, dump = disp - ctl;
     const burnU = unc * (m.kind === 'rural' ? .5 : .58), debU = unc * (m.kind === 'rural' ? .4 : .36), burnD = dump * .3, debD = dump * .006, lit = plastic * .012 * (m.kind === 'city' ? .5 : 1), coll = col * .004, rej = rec * .08;
@@ -300,10 +303,24 @@ window.buildIsland = function (W, opt) {
     m.src = {unc: burnU + debU, dump: burnD + debD, lit, coll, rej};
     const u = m.kind === 'city' ? .34 : m.kind === 'town' ? .46 : .62; m.lo = m.em * (1 - u * .82); m.hi = m.em * (1 + u * 1.25);
     m.pc = m.em * 1000 / m.pop;                                                                                         // kg per person a year
-  });
-  const nat = {n: all.length, pop: 0, wg: 0, plastic: 0, em: 0, burn: 0, deb: 0, v: 0, src: {unc: 0, dump: 0, lit: 0, coll: 0, rej: 0}, fate: {rec: 0, ctl: 0, dump: 0, unc: 0}};
-  all.forEach(m => { for (const k of ['pop', 'wg', 'plastic', 'em', 'burn', 'deb']) nat[k] += m[k]; for (const k in nat.src) nat.src[k] += m.src[k]; for (const k in nat.fate) nat.fate[k] += m.fate[k]; nat.v += ((m.hi - m.lo) / 3.29) ** 2; });
-  { const sdv = Math.sqrt(nat.v) * 1.6; nat.lo = nat.em - 1.645 * sdv; nat.hi = nat.em + 1.645 * sdv * 1.2; nat.pc = nat.em * 1000 / nat.pop; }
+    if (m.em0 == null) m.em0 = m.em;
+    return m;
+  };
+  all.forEach(calc);
+  // adding up: the means add; the ranges combine, so a sum's range is narrower (for its size) than its parts'
+  const addUp = (L, o) => {
+    Object.assign(o, {n: L.length, pop: 0, wg: 0, plastic: 0, em: 0, burn: 0, deb: 0, v: 0, src: {unc: 0, dump: 0, lit: 0, coll: 0, rej: 0}, fate: {rec: 0, ctl: 0, dump: 0, unc: 0}});
+    L.forEach(m => { for (const k of ['pop', 'wg', 'plastic', 'em', 'burn', 'deb']) o[k] += m[k]; for (const k in o.src) o.src[k] += m.src[k]; for (const k in o.fate) o.fate[k] += m.fate[k]; o.v += ((m.hi - m.lo) / 3.29) ** 2; });
+    const sdv = Math.sqrt(o.v) * 1.6; o.lo = Math.max(0, o.em - 1.645 * sdv); o.hi = o.em + 1.645 * sdv * 1.2; o.pc = o.em * 1000 / o.pop;
+    if (o.em0 == null) o.em0 = o.em;
+    return o;
+  };
+  const nat = {name: 'The island', kind: 'island'}, regs = REG.map((name, id) => ({id, name, kind: 'region', muns: all.filter(m => m.reg === id)}));
+  // a region's column stands on the seat nearest the middle of its seats; the island's on the seat nearest the middle of all
+  const mid = (L, wt) => { const n = L.reduce((t, m) => t + (wt ? m.pop : 1), 0), a = L.reduce((t, m) => t + m.c[0] * (wt ? m.pop : 1), 0) / n, b = L.reduce((t, m) => t + m.c[1] * (wt ? m.pop : 1), 0) / n; return L.filter(m => !m.here).reduce((u, m) => Math.hypot(m.c[0] - a, m.c[1] - b) < Math.hypot(u.c[0] - a, u.c[1] - b) ? m : u).c; };
+  regs.forEach(r => { r.c = mid(r.muns, 1); }); nat.c = mid(all);
+  const sum = () => { addUp(all, nat); regs.forEach(r => addUp(r.muns, r)); };
+  sum();
 
   // ---------- frame
   g.items.sort((u, v) => u.key - v.key);
@@ -311,5 +328,5 @@ window.buildIsland = function (W, opt) {
   const landD = pathOf(LAND) + ISLETS.map(P => pathOf(P)).join('');
   const lsx = LAND.map(v => S(v[0], v[1])), view = [Math.min(...lsx.map(v => v[0])) - 170, Math.min(...lsx.map(v => v[1])) - 330, Math.max(...lsx.map(v => v[0])) + 170, Math.max(...lsx.map(v => v[1])) + 110];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="isl" viewBox="${X0} ${Y0} ${X1 - X0} ${Y1 - Y0}" width="${X1 - X0}" height="${Y1 - Y0}" aria-hidden="true"><defs><clipPath id="isLand"><path d="${landD}"/></clipPath><linearGradient id="isDeep" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8cc4e8"/><stop offset="1" stop-color="#5d9fd0"/></linearGradient></defs>${g.sea}${g.ground}${g.items.map(i => i.svg).join('')}${g.top}</svg>`;
-  return {svg, box: [X0, Y0, X1, Y1], view, S, toPQ, muns: all, nat, landD, fires: FIRES, rivers: RIVERS, slab: SLAB, land: LAND, inLand, town: TOWN, cell: m => pathOf(m.poly || [])};
+  return {svg, box: [X0, Y0, X1, Y1], view, S, toPQ, muns: all, nat, regs, calc, sum, landD, fires: FIRES, rivers: RIVERS, slab: SLAB, land: LAND, inLand, town: TOWN, cell: m => pathOf(m.poly || [])};
 };

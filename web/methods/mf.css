@@ -285,3 +285,40 @@
 @keyframes mfgull{from{transform:translate(-7px,2px)}50%{transform:translate(3px,-3px)}to{transform:translate(9px,1px)}}
 @media (prefers-reduced-motion:reduce){.mf .tw .puff,.mf .tw .flick,.mf .tw .bob,.mf .tw .gull{animation:none}.mf .tw .puff{opacity:.6}}
 .mf.far .tw .puff,.mf.far .tw .flick,.mf.far .tw .bob,.mf.far .tw .gull{animation-play-state:paused}
+/* step 5: add up by municipality, region or the whole island; in total or per person */
+.mf .lvs{display:flex;flex-wrap:wrap;gap:6px 8px;transition:opacity .4s}
+.mf .lvs.st{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 24px);justify-content:center;opacity:0;visibility:hidden;cursor:auto}
+.mf.sum[data-s="5"]:not(.real) .lvs.st{opacity:1;visibility:visible}
+.mf .lvs.st .sg{box-shadow:0 1px 7px rgba(22,39,58,.2),0 0 0 1px rgba(22,39,58,.14)}
+.mf .lvs.pn{display:none}
+.mf:not(.sum) .lvs.pn{opacity:.4;pointer-events:none}
+@media (max-width:640px){.mf .lvs.st{display:none}.mf .lvs.pn{display:flex}}
+.mf .sg{display:inline-flex;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);background:#fff;padding:2px}
+.mf .sg button{border:0;background:none;border-radius:999px;font-weight:600;font-size:12px;line-height:1.3;padding:4px 10px 5px;color:var(--mut)}
+.mf .sg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.mf .sg button:hover:not([aria-pressed=true]){color:var(--ink);background:var(--soft)}
+.mf[data-lv="1"] .ov .cell{animation:none;stroke-opacity:.55}
+.mf[data-lv="1"] .ov .cell.rg0:not(.sel){fill:#a9d8f5;fill-opacity:.55}.mf[data-lv="1"] .ov .cell.rg1:not(.sel){fill:#ffd98f;fill-opacity:.55}
+.mf[data-lv="1"] .ov .cell.rg2:not(.sel){fill:#dcc4f2;fill-opacity:.6}.mf[data-lv="1"] .ov .cell.rg3:not(.sel){fill:#f7c1b3;fill-opacity:.55}
+.mf[data-lv="1"] .ov .cell:hover:not(.sel){fill-opacity:.75}
+.mf[data-lv="2"] .ov .cell{animation:none;stroke-opacity:.3}.mf[data-lv="2"] .ov .cell:not(.sel){fill:#fff;fill-opacity:.28}
+.mf[data-lv="1"]:not(.far) .ov .cell.here,.mf[data-lv="2"]:not(.far) .ov .cell.here{display:block;pointer-events:none}
+.mf .ov .vl{font:700 12px Poppins,system-ui,sans-serif;fill:#16273a;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+.mf .ov .col.region .nm,.mf .ov .col.island .nm{font-size:12.5px;font-weight:700}
+.mf .ov .cols.re .bar{animation:mfgrow .5s var(--d) both cubic-bezier(.3,1.35,.5,1)}
+@keyframes mfgrow{from{transform:scaleY(0)}}
+/* a municipality's card: what if more of its waste were collected, or better disposed of */
+.mf .card .wi{border-top:1px solid var(--line);margin:9px 0 0;padding:7px 0 0}
+.mf .card .wk{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;font-size:12.5px}
+.mf .card .wi label{display:block;font-size:12px;color:var(--mut);margin-top:4px}
+.mf .card .wi label span{display:flex;justify-content:space-between;gap:8px}
+.mf .card .wi label b{color:var(--ink);font-variant-numeric:tabular-nums}
+.mf .card .wi input{display:block;width:100%;margin:1px 0 0;accent-color:#e08a1a;touch-action:pan-y}
+.mf .card .rs,.mf .isum .was button{border:0;background:none;color:var(--orink);font-weight:600;font-size:12px;padding:0 2px;text-decoration:underline;text-underline-offset:2px}
+.mf .card .em s{color:var(--mut);font-size:12.5px;margin-left:3px}
+.mf .isum .was{color:var(--mut);margin-top:3px}
+.mf .isum .was[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.mf .ov .cols.re .bar{animation:none}}
+/* a tall card (a municipality with its what-if sliders) scrolls inside the picture rather than running off it */
+.mf .card{max-height:calc(100% - 20px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:640px){.mf .card{max-height:calc(100% - 16px)}}
