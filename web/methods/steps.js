@@ -214,9 +214,9 @@ const wireSG = el => el.querySelectorAll('.sg button').forEach(b => b.onclick = 
 // step 0's three views: what each one says, and the button that moves on
 function introHTML() {
   const pr = provName(), n = IS ? IS.regs[IS.town.reg].muns.length : 10, all = IS ? IS.muns.length : 31;
-  if (intro === 0) return `<h3>Start with a whole country</h3><p>This is Calvessa, an invented island country with four provinces or states and ${all} municipalities. A country's plastic pollution is often given as one national figure. SPOT builds it from the bottom up instead, municipality by municipality, for all 50,702 in the world.</p><p class="mfn">The marked town is the one we will follow. Its province first.</p><button class="start" type="button">Zoom into ${esc(pr)} province ›</button>`;
-  if (intro === 1) return `<h3>Then one province</h3><p>${esc(pr)} province is one of Calvessa's four. It has ${n} municipalities, from busy towns to farming villages, and each one collects and gets rid of its waste in its own way.</p><p class="mfn">The town on the coast is the one we follow through the five steps.</p><button class="start" type="button">Zoom into the town ›</button>`;
-  return `<h3>${TITLE[0]}</h3><p>This town is one of ${esc(pr)} province's ${n} municipalities, and it stands in for any of the 50,702 in the world. Click through the five steps to see how each part is worked out, or look around and click a place. At step 5 the town is added back into its province and the whole country.</p>`;
+  if (intro === 0) return `<h3>Start with a whole country</h3><p>This is Calvessa, an invented island country with four provinces or states and ${all} municipalities. A country's plastic pollution is often given as one national figure. SPOT builds it from the bottom up instead, municipality by municipality, for all 50,702 in the world.</p><p class="mfn">The marked town, ${esc(townName())}, is the one we will follow. Its province first.</p><button class="start" type="button">Zoom into ${esc(pr)} province ›</button>`;
+  if (intro === 1) return `<h3>Then one province</h3><p>${esc(pr)} province is one of Calvessa's four. It has ${n} municipalities, from busy towns to farming villages, and each one collects and gets rid of its waste in its own way.</p><p class="mfn">${esc(townName())}, on the coast, is the town we follow through the five steps.</p><button class="start" type="button">Zoom into ${esc(townName())} ›</button>`;
+  return `<h3>${TITLE[0]}</h3><p>${esc(townName())} is one of ${esc(pr)} province's ${n} municipalities, and it stands in for any of the 50,702 in the world. Click through the five steps to see how each part is worked out, or look around and click a place. At step 5 the town is added back into its province and the whole country.</p>`;
 }
 function panel(i) {
   const p = $('.panel'), sh = AGG.world.shares;
@@ -258,6 +258,7 @@ const fit = r => IS && r === IS.view && (cur === 5 || cur === 0) ? fitI(r) : r =
 // where the camera goes: step 0 has its three views (country, province, town); the other steps their own part of the town
 const needIsland = () => cur === 5 || (cur === 0 && intro < 2);
 const provName = () => IS ? IS.regs[IS.town.reg].name : 'Eastern';
+const townName = () => IS ? IS.town.name : 'Selvara';                       // the town the steps follow (an invented name, like the island's)
 let PROV = null;
 function provRect() {
   if (PROV || !IS) return PROV || RECT(W)[0];
@@ -565,7 +566,7 @@ function overlay() {
   const ts = IS.S(T.c[0], T.c[1]);
   cam.insertAdjacentHTML('beforeend', `<svg class="ov" xmlns="http://www.w3.org/2000/svg" viewBox="${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}" width="${B[2] - B[0]}" height="${B[3] - B[1]}" style="left:${B[0]}px;top:${B[1]}px" aria-hidden="true">
     <defs><clipPath id="ovLand"><path d="${IS.landD}"/></clipPath><clipPath id="ovOut"><path clip-rule="evenodd" d="M${B[0]} ${B[1]}H${B[2]}V${B[3]}H${B[0]}Z${townD}"/></clipPath></defs>
-    <g clip-path="url(#ovLand)"><g clip-path="url(#ovOut)">${hits}</g><path class="cell here" data-m="${T.id}" d="${townD}"/></g><g class="cols">${colsHTML()}</g><g transform="translate(${f(ts[0])} ${f(ts[1])})"><g class="tlab"><circle r="5.5"/><text y="-11" text-anchor="middle">This town</text></g></g></svg>`);
+    <g clip-path="url(#ovLand)"><g clip-path="url(#ovOut)">${hits}</g><path class="cell here" data-m="${T.id}" d="${townD}"/></g><g class="cols">${colsHTML()}</g><g transform="translate(${f(ts[0])} ${f(ts[1])})"><g class="tlab"><circle r="5.5"/><text y="-11" text-anchor="middle">${esc(T.name)}</text></g></g></svg>`);
   ov = cam.querySelector('.ov');
   ov.addEventListener('click', e => { const c = e.target.closest('[data-m]'); if (c && !dragged) openMun(+c.dataset.m); });
   const hov = id => cam.querySelectorAll('.gcell').forEach(g => g.classList.toggle('hov', +g.dataset.g === id));
@@ -736,7 +737,7 @@ function crumb() {
   const c = $('.crumb'); if (!c) return;
   if (!IS) { c.hidden = true; return; }
   const at = cur === 0 ? intro : 2, pr = provName();
-  if (!c.firstChild) { c.innerHTML = [['Calvessa', ''], [pr, ' province'], ['This town', '']].map(([a, b], j) => `${j ? '<i aria-hidden="true">›</i>' : ''}<button type="button" data-c="${j}">${esc(a)}<span class="lg">${b}</span></button>`).join('');
+  if (!c.firstChild) { c.innerHTML = [['Calvessa', ''], [pr, ' province'], [townName(), '']].map(([a, b], j) => `${j ? '<i aria-hidden="true">›</i>' : ''}<button type="button" data-c="${j}">${esc(a)}<span class="lg">${b}</span></button>`).join('');
     c.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); const j = +b.dataset.c;
       if (cur === 0) { setIntro(j); return; }
       if (j === 2) { closeCard(); resetView(); return; }

@@ -874,6 +874,10 @@ class HomeTests(unittest.TestCase):
         for hook in ("t: 'City Hall'", "t: 'Landfill yard'", 'function crumble(', 'function crumPrep(', 'class="gtownc"', 'clip-path="url(#isMain)"'):
             self.assertIn(hook, steps)
         self.assertNotIn('ly-tipping', steps)
+        # the town has its own invented name, used on the marker, the breadcrumb and the step 0 text
+        self.assertIn("name: 'Selvara'", island)
+        self.assertIn('const townName = ', steps)
+        self.assertNotIn('This town', steps)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):

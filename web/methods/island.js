@@ -98,7 +98,7 @@ window.buildIsland = function (W, opt) {
   // nor over a river once it has left its source, nor over the lake
   { const WET = []; RIVERS.forEach(L => L.forEach((v, i) => { if (i > L.length * .3) WET.push(v); })); LAKE.forEach(v => WET.push(v));
     for (let i = MTN.length - 1; i >= 0; i--) { const M = MTN[i]; let dm = 9; for (const v of WET) { const d = Math.hypot((v[0] - M.a) / (M.ra + 50), (v[1] - M.b) / (M.rb + 50)); if (d < dm) dm = d; } if (dm < 1) { const k = Math.max(0, dm * .96); M.ra *= k; M.rb *= k; M.h *= Math.max(.5, k); } if (M.ra < 130) MTN.splice(i, 1); } }
-  const TOWN = {id: muns.length, name: 'This town', c: [TC[0], TC[1]], kind: 'town', pop: 196000, cov: .78, ctrl: .55, here: true};
+  const TOWN = {id: muns.length, name: 'Selvara', c: [TC[0], TC[1]], kind: 'town', pop: 196000, cov: .78, ctrl: .55, here: true};
   // whose land is it? (the town piece lies on top of its neighbours)
   const owner = (a, b) => { let best = 0, bd = 1e18; for (const m of muns) { const d = (m.c[0] - a) ** 2 + (m.c[1] - b) ** 2; if (d < bd) { bd = d; best = m.id; } } return best; };
   // each cell: the box cut by the line half way to every other seat, then its edges bent with the same noise on both sides
