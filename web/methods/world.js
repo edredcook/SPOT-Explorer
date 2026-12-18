@@ -984,6 +984,11 @@ window.buildWorld = function (SP, opt) {
     const fence = (p0, q0, p1, q1) => out.ground.push(line([[p0 - 2, q1 + 2], [p0 - 2, q0 - 2], [p1 + 2, q0 - 2], [p1 + 2, q1 + 2], [p0 - 2, q1 + 2]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
     const site = (p0, q0, p1, q1, fill) => { pad(p0, q0, p1, q1, fill || '#dcdad3'); fence(p0, q0, p1, q1); };
     const g1 = (key, s) => item(key, `<g>${s}</g>`);
+    // a small sign on a post, facing us: readable only when zoomed right in
+    const sign = (p, q, lines, o) => { o = o || {}; const h = o.h || 8, fs = o.fs || 1.9, [x, y] = S(p, q, 0), yt = S(p, q, h)[1];
+      const w = Math.max(...lines.map((l, i) => l.length * (i ? fs * .82 * .66 : fs * .76))) + 2.8, bh = lines.length * fs * 1.22 + 1.3, bx = x - w / 2, by = yt - bh;
+      g1(y, `<g class="sgn"><path d="M${f(x)} ${f(y)}V${f(yt)}" stroke="${INK}" stroke-width=".7"/><path d="M${f(x)} ${f(y)}V${f(yt)}" stroke="#a7a9ac" stroke-width=".35"/><rect x="${f(bx)}" y="${f(by)}" width="${f(w)}" height="${f(bh)}" rx=".5" fill="${o.bg || '#ffffff'}" stroke="${INK}" stroke-width=".35"/>` +
+        lines.map((l, i) => `<text x="${f(x)}" y="${f(by + .55 + fs * (i + 1) * 1.16 - fs * .16)}" font-size="${f(i ? fs * .82 : fs)}" font-weight="${i ? 500 : 700}" text-anchor="middle" fill="${o.fg || INK}" font-family="Poppins,system-ui,sans-serif">${l.replace(/&/g, '&amp;')}</text>`).join('') + '</g>'); };
     // parked vehicles: the live town's moving lorries are drawn large, so its parked ones are enlarged about (p, q) to match
     const VK = LIVE ? 1.5 : 1;
     const big = (p, q, fn) => { const n = out.items.length; fn(); if (!LIVE) return; const [x, y] = S(p, q); for (let i = n; i < out.items.length; i++) out.items[i].svg = `<g transform="translate(${f(x)} ${f(y)}) scale(${VK}) translate(${f(-x)} ${f(-y)})">${out.items[i].svg}</g>`; };
@@ -1225,6 +1230,20 @@ window.buildWorld = function (SP, opt) {
       out.top.push(gl); spots.drift = [1062, 668, 0]; }
     // a buoy marking the channel
     { const [x, y] = S(1010, 760); out.top.push(`<g class="bob" style="animation-delay:-.8s"><path d="M${f(x - 2)} ${f(y)}l.8-5h2.400l.8 5Z" fill="#de4e2b" stroke="${INK}" stroke-width=".4"/><path d="M${f(x)} ${f(y - 5)}v-3" stroke="${INK}" stroke-width=".5"/></g><path d="M${f(x - 4)} ${f(y + .6)}q2-1.200 4 0t4 0" fill="none" stroke="#fff" stroke-width=".6"/>`); }
+    // ================= signs, small enough to need zooming in =================
+    // a board painted on a wall that faces us (the +q face, from p0 to p1, between heights z0 and z1)
+    const wallSign = (p0, p1, q, z0, z1, txt, bg, fg) => { const [x, y] = S(p0, q, z1), a = Math.SQRT1_2, b = -K * Math.SQRT1_2, L = p1 - p0, H = z1 - z0, fs = H * .62;
+      g1(S(p0 - .5, q + .5)[1], `<g class="sgn" transform="matrix(${f(a)} ${f(b)} 0 1 ${f(x)} ${f(y)})"><rect width="${f(L)}" height="${f(H)}" fill="${bg}" stroke="${INK}" stroke-width=".3"/><text x="${f(L / 2)}" y="${f(H * .5 + fs * .36)}" font-size="${f(fs)}" font-weight="700" text-anchor="middle" textLength="${f(L - 1)}" lengthAdjust="spacingAndGlyphs" fill="${fg || INK}" font-family="Poppins,system-ui,sans-serif">${txt}</text></g>`); };
+    sign(-80, 323, ['TRANSFER STATION', 'Dust carts only'], {bg: '#2f6f9f', fg: '#ffffff'});
+    sign(-10, 323, ['RECYCLING CENTRE', 'Household waste · free'], {bg: '#2f9e53', fg: '#ffffff'});
+    wallSign(152.6, 166.4, 835, 5.2, 6.8, 'JUNK SHOP · WE BUY PLASTIC', '#f6c344');
+    sign(-36, 490, ['WEIGHBRIDGE', 'All vehicles stop'], {bg: '#ffffff'});
+    sign(-14, 585, ['DANGER', 'Landfill gas · no smoking'], {bg: '#edc721'});
+    sign(-80, 528, ['LEACHATE', 'Keep out'], {bg: '#ffffff'});
+    sign(58, 815, ['CLOSED LANDFILL', 'Solar farm · keep off'], {bg: '#ffffff'});
+    sign(321, 852, ['PLASTIC RECYCLING', 'Bales in, pellets out'], {bg: '#4a78b0', fg: '#ffffff'});
+    sign(1078, 74, ['NO FLY-TIPPING', 'Offenders will be fined'], {bg: '#de4e2b', fg: '#ffffff'});
+    sign(596, 852, ['FRESH FISH'], {bg: '#6eaada', fg: '#ffffff'});
   });
   // <<< round7
   HILLS.sort((a, b) => a.key - b.key).forEach(H => out.hills.push(H.svg));
