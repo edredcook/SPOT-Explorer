@@ -841,10 +841,15 @@ class HomeTests(unittest.TestCase):
             self.assertIn('spots.%s = [' % spot, world)
         self.assertIn("'dust cart to transfer station'", life)
         self.assertIn("'fisher (tide line)'", life)
-        # step 5 adds up by municipality, region or the whole island, in total or per person, and a municipality's card
-        # has a what-if for its collection and disposal that re-adds the island
-        for hook in ('function setView(', 'function hud(', 'Per person', 'Municipalities', 'Regions', 'What if?'):
+        # step 5 adds up by municipality, province or the whole island, in total or per person, and a municipality's card
+        # has a what-if for its collection and disposal that re-adds the island. Ed (18 Dec 2026): call the regions
+        # provinces / states, give the island a name, draw the borders on the land (under houses and trees) at every
+        # zoom, and keep the running total off the land.
+        for hook in ('function setView(', 'function hud(', 'Per person', 'Municipalities', 'Provinces', 'What if?',
+                     'Calvessa, an invented island', 'function borders(', 'function fitI('):
             self.assertIn(hook, steps)
+        self.assertIn('<g class="isb"></g>', island)
+        self.assertIn('<g id="twWash"></g>', world)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):
