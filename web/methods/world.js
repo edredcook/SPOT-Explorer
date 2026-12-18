@@ -257,9 +257,9 @@ window.buildWorld = function (SP, opt) {
   ];
   const TRACKS = [
     {a: [309, 165], b: [FB2.W[0] - 4, 165], w: 9, farm: 1},   // farm track to the upper footbridge
-    {a: [463.5, 104], b: [463.5, 339], w: 8, farm: 1},
+    {a: [463.5, 72], b: [463.5, 339], w: 8, farm: 1},
     {a: [742, 165], b: [744, 146], w: 6},             // into the open dump
-    {a: [604, 165], b: [604, 157], w: 6},             // into the composting site
+    {a: [463.5, 88], b: [458, 88], w: 6},             // into the composting site
     {a: [600, 650], b: [632, 692], w: 6}, {a: [632, 692], b: [650, 718], w: 6} // track to the dump
   ];
   // winding footpaths: settlement to the footbridges, on to the beach road; and through the settlement
@@ -359,9 +359,9 @@ window.buildWorld = function (SP, opt) {
   const claim = (p0, q0, p1, q1) => OCC.push([p0, q0, p1, q1]);
   for (const B of [FB1, FB2]) { const ps = [B.A[0], B.B[0]], qs = [B.A[1], B.B[1]]; claim(Math.min(...ps) - 5, Math.min(...qs) - 5, Math.max(...ps) + 5, Math.max(...qs) + 5); }
   claim(0, LF.a - 4, LF.W + 6, LF.b + 4);     // the landfill
-  const INCY = [850, 160, 902, 232], INCF = [847, 233, 926, 273], RECY = [748, 396, 830, 448], CMPY = [556, 110, 646, 157];   // incinerator, recycling plant, composting + digester
-  for (const Y of [INCY, RECY, CMPY]) claim(Y[0] - 3, Y[1] - 3, Y[2] + 3, Y[3] + 3);
-  const SHZ = [664, 92, 706, 156], SHR = [801, 78, 834, 152], SHF = [690, 171, 764, 198], SHI = OCC.length; for (const Z of [SHZ, SHR, SHF]) claim(Z[0], Z[1], Z[2], Z[3]);   // kept clear of fields for the shacks round the dump
+  const INCY = [850, 160, 902, 232], INCF = [847, 233, 926, 273], RECY = [748, 396, 830, 448], CMPY = [374, 62, 458, 109];   // incinerator, recycling plant, composting + digester
+  for (const Y of [INCY, RECY, CMPY]) claim(Y[0] - 3, Y[1] - 3, Y[2] + 3, Y[3] + 3); claim(CMPY[0], CMPY[3], CMPY[2], CMPY[3] + 9);   // the digester stands out over the front fence
+  const SHZ = [562, 96, 606, 156], SHR = [801, 78, 834, 152], SHF = [690, 171, 764, 198], SHI = OCC.length; for (const Z of [SHZ, SHR, SHF]) claim(Z[0], Z[1], Z[2], Z[3]);   // kept clear of fields for the shacks round the dump
   for (const FB of [FB1, FB2]) for (const e of [FB.A, FB.B]) claim(e[0] - 8, e[1] - 8, e[0] + 8, e[1] + 8);   // nothing built at the foot of a footbridge
   claim(198, 606, 246, 630);                  // the skip, on a paved bay off the lane
   { const i = near(RIV, 630, 466.5), w = RIV[i][2], pm = RIV[i][0]; claim(pm - w * 1.35 - 8, 450, pm + w * 1.35 + 8, 484); }
@@ -727,14 +727,14 @@ window.buildWorld = function (SP, opt) {
   }
   function goat(p, q, col) { const [x, y] = S(p, q); item(y, `<g><path d="M${f(x - 2.2)} ${f(y)}v-2.2M${f(x + 1.8)} ${f(y)}v-2.2" stroke="${INK}" stroke-width=".55"/><ellipse cx="${f(x)}" cy="${f(y - 3)}" rx="3" ry="1.6" fill="${col}" stroke="${INK}" stroke-width=".45"/><circle cx="${f(x + 3)}" cy="${f(y - 4.4)}" r="1.1" fill="${col}" stroke="${INK}" stroke-width=".45"/></g>`); }
   // ---------- open dump upstream, at the foot of the left-hand hills beside the river (Ed's spot A)
-  const DU = {pc: 752, qc: 127, rp: 44, rq: 22};
+  const DU = {pc: 706, qc: 124, rp: 88, rq: 33};   // three times the area it had (Ed, 18 Dec)
   const inDump = (p, q, m) => Math.hypot((p - DU.pc) / (DU.rp + (m || 0)), (q - DU.qc) / (DU.rq + (m || 0))) < 1;
   { const rim = []; for (let j = 0; j < 40; j++) { const t = j / 40 * Math.PI * 2, w = 1 + .08 * Math.sin(3 * t + 1) + .05 * Math.cos(5 * t); rim.push([DU.pc + Math.cos(t) * DU.rp * w, DU.qc + Math.sin(t) * DU.rq * w]); }
     out.fields.push(`<path d="${curve(rim.map(v => S(v[0], v[1])), true)}" fill="#cbbd9c" stroke="#a8977a" stroke-width=".8"/>`);
     let sp = ''; for (let i = 0; i < 70; i++) { const t = R(0, Math.PI * 2), d = Math.sqrt(rnd()) * .95, [x, y] = S(DU.pc + Math.cos(t) * DU.rp * d, DU.qc + Math.sin(t) * DU.rq * d); sp += `<rect x="${f(x)}" y="${f(y)}" width="${f(R(.8, 1.8))}" height="${f(R(.6, 1.2))}" fill="${pick(['#ffffff', '#95d7df', '#f6a542', '#de4e2b', '#58595b', '#edc721', '#2f9e53'])}"/>`; }
     out.fields.push(sp); }
   claim(DU.pc - DU.rp - 4, DU.qc - DU.rq - 4, DU.pc + DU.rp + 4, DU.qc + DU.rq + 4);
-  const HUTS = [[372, 112, 6, 6], [386, 104, 4.5, 5], [362, 126, 4, 4.5], [604, 280, 6, 6], [618, 270, 4.5, 5], [688, 100, 5.5, 6], [668, 146, 4, 4.5], [420, 268, 5.5, 5.5], [760, 352, 5.5, 5.5]];
+  const HUTS = [[436, 192, 6, 6], [452, 180, 4.5, 5], [416, 184, 4, 4.5], [604, 280, 6, 6], [618, 270, 4.5, 5], [590, 104, 5.5, 6], [578, 148, 4, 4.5], [420, 268, 5.5, 5.5], [760, 352, 5.5, 5.5]];
   const nearHut = (p, q) => HUTS.some(h => Math.hypot(h[0] - p, h[1] - q) < 20);
   const fieldOK = cor => { const c0 = [(cor[0][0] + cor[2][0]) / 2, (cor[0][1] + cor[2][1]) / 2], smp = cor.concat([c0], cor.map((v, i) => [(v[0] + cor[(i + 1) % 4][0]) / 2, (v[1] + cor[(i + 1) % 4][1]) / 2]));
     return !smp.some(v => onHill(v[0], v[1], 1) || inRiver(v[0], v[1], 3) || onRoad(v[0], v[1], .5) || inSea(v[0], v[1], 30) || OCC.some(o => v[0] > o[0] && v[0] < o[2] && v[1] > o[1] && v[1] < o[3])) && !nearHut(c0[0], c0[1]); };
@@ -744,7 +744,7 @@ window.buildWorld = function (SP, opt) {
   paddies.forEach(cor => { out.fields.push(poly(cor, `fill="#bfe0cf" stroke="#9db27c" stroke-width="1.2" stroke-linejoin="round"`)); let s = ''; for (let i = 0; i < 9; i++) { const u = R(.15, .85), v = R(.15, .85), p = lerp(lerp(cor[0][0], cor[1][0], u), lerp(cor[3][0], cor[2][0], u), v), q = lerp(lerp(cor[0][1], cor[1][1], u), lerp(cor[3][1], cor[2][1], u), v), [x, y] = S(p, q); s += `M${f(x - 1)} ${f(y)}l-.5-2.5M${f(x)} ${f(y)}v-3M${f(x + 1)} ${f(y)}l.5-2.5`; } out.fields.push(`<path d="${s}" stroke="#5d8a4c" stroke-width=".5" stroke-linecap="round"/>`); });
   plots(722, 342, 872, 452, 4, 3, cor => !fieldOK(cor));
   HUTS.forEach(v => hut(v[0], v[1], v[2], v[3]));
-  [[352, 104], [398, 118], [356, 132], [594, 292], [628, 282], [698, 108], [680, 150], [410, 260], [432, 276], [748, 346], [772, 360]].forEach(v => banana(v[0], v[1], R(.8, 1)));
+  [[446, 204], [426, 198], [458, 194], [594, 292], [628, 282], [604, 114], [596, 152], [410, 260], [432, 276], [748, 346], [772, 360]].forEach(v => banana(v[0], v[1], R(.8, 1)));
   [[640, 236, '#f4efe4'], [652, 242, '#a97c50'], [648, 230, '#f4efe4'], [662, 234, '#5a3f28'], [630, 244, '#f4efe4']].forEach(v => goat(v[0], v[1], v[2]));
   put('pdman', 420, 150, .55); put('pkman', 610, 196, .55); put('pdman', 650, 250, .55); put('pkman', 780, 300, .55);
   spots.field = [470, 250, 6];
@@ -823,8 +823,8 @@ window.buildWorld = function (SP, opt) {
   // composting and the anaerobic digester, tucked between the hills on the far side of the open dump
   { const [p0, q0, p1, q1] = CMPY;
     out.fields.push(poly([[p0, q0], [p1, q0], [p1, q1], [p0, q1]], `fill="#d6cbb0" stroke="#b4a39c" stroke-width=".8"`) + line([[p0 - 2, q1 + 2], [p0 - 2, q0 - 2], [p1 + 2, q0 - 2], [p1 + 2, q1 + 2], [p0 - 2, q1 + 2]], `stroke="#808285" stroke-width=".8" stroke-dasharray="2 1.5"`));
-    put('comp', 572, 156, 1.2, 0, LIVE ? S(646, 157)[1] : null);
-    spots.comp = [600, 130, 14]; }
+    put('comp', 389, 108, 1.12, 0, LIVE ? S(458, 109)[1] : null);
+    spots.comp = [416, 84, 14]; }
   spots.plants = spots.inc;
 
   // ---------- the landfill, cut by the front-left edge so the section shows
@@ -861,15 +861,15 @@ window.buildWorld = function (SP, opt) {
   // ---------- informal dumping on the river bank by the mouth
   put('dump', 664, 730, 1); put('pileB', 688, 724, .75); claim(634, 704, 708, 754); spots.dump2 = [682, 714, 14];
   // ---------- the open dump upstream: heaps of her waste piles, litter, pickers, a flatbed tipping
-  { const hp = []; for (let i = 0; i < 22; i++) { const t = R(0, Math.PI * 2), d = Math.sqrt(rnd()) * .78; hp.push([DU.pc + Math.cos(t) * DU.rp * d, DU.qc + Math.sin(t) * DU.rq * d, R(.55, 1.05), pick(['pileA', 'pileB', 'pileA'])]); }
+  { const hp = []; for (let i = 0; i < 62; i++) { const t = R(0, Math.PI * 2), d = Math.sqrt(rnd()) * .8; hp.push([DU.pc + Math.cos(t) * DU.rp * d, DU.qc + Math.sin(t) * DU.rq * d, R(.55, 1.05), pick(['pileA', 'pileB', 'pileA'])]); }
     hp.forEach(v => put(v[3], v[0], v[1], v[2]));
-    put('dump', 748, 122, 1.25); put('dump', 770, 132, .95, 0, null, true);
-    [[724, 136, .5], [782, 118, .5], [760, 142, .45], [736, 112, .45]].forEach(v => put('litterbits', v[0], v[1], v[2]));
-    put('bagbits', 716, 124, .5); put('bagbits', 790, 136, .45);
-    put('pkman', 726, 144, .55); if (!LIVE) { put('pkman', 786, 146, .55); put('pdman', 770, 150, .55); }   // live: the brown cow grazes here
-    spots.dump = [756, 124, 16]; }
+    put('dump', 748, 122, 1.25); put('dump', 770, 132, .95, 0, null, true); put('dump', 668, 116, 1.15); put('dump', 694, 132, 1, 0, null, true); put('dump', 640, 128, .85);
+    [[724, 136, .5], [782, 118, .5], [760, 142, .45], [736, 112, .45], [650, 112, .5], [628, 132, .45], [676, 146, .5], [700, 100, .45]].forEach(v => put('litterbits', v[0], v[1], v[2]));
+    put('bagbits', 716, 124, .5); put('bagbits', 790, 136, .45); put('bagbits', 646, 140, .5); put('bagbits', 684, 104, .45);
+    put('pkman', 726, 144, .55); put('pkman', 660, 104, .55); put('pdman', 638, 140, .55, 0, null, true); if (!LIVE) { put('pkman', 786, 146, .55); put('pdman', 770, 150, .55); }   // live: the brown cow grazes here
+    spots.dump = [712, 124, 22]; }
   // pickers' shacks on the near side of the dump, between it and the hills
-  OCC.splice(SHI, 3); claim(681, 93, 696, 108); claim(662, 139, 675, 153);   // the huts
+  OCC.splice(SHI, 3); claim(583, 97, 598, 112); claim(572, 141, 585, 155);   // the huts
   for (const [Z, N] of [[SHZ, 6], [SHR, 2], [SHF, 4]]) for (let i = 0, n = 0; i < 400 && n < N; i++) {
     const w = R(8, 11), d = R(7, 9), h = R(4.8, 6.5), p = R(Z[0], Z[2] - w), q = R(Z[1], Z[3] - d);
     if (!free(p, q, p + w, q + d, 2.2) || inDump(p + w / 2, q + d / 2, 4) || inRiver(p + w / 2, q + d / 2, 7)) continue;
@@ -957,7 +957,7 @@ window.buildWorld = function (SP, opt) {
   fire(500, 690, .6); put('pileA', 492, 688, .45); spots.home = [500, 690, 8];     // backyard burning (uncollected waste)
   fire(562, 726, .5); put('pileA', 556, 724, .4);
   fire(682, 706, .55);                                     // informal dumping by the mouth, burning
-  fire(764, 120, .8); fire(732, 128, .55);                 // the open dump burning (uncontrolled disposal)
+  fire(764, 120, .8); fire(732, 128, .55); fire(666, 124, .7); fire(694, 108, .5); fire(642, 134, .45);                 // the open dump burning (uncontrolled disposal)
   put('deb5', 800, 140, .5);                                // and litter blowing off it toward the river
   fire(805, 427, .55);                                     // rejects burned at the sorting yard
   fire(470, 250, .45); put('pileA', 462, 250, .45);         // burning in a field

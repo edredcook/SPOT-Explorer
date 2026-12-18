@@ -1166,10 +1166,10 @@ window.startLife = function (svg, Wd, opt) {
   // the small green tipper: market food waste to the digester at the composting site
   Lorry('tipper', [
     {k: 'load', dur: 4800, from: [[420, 362], [436, 366], [404, 360]], share: .7},
-    drive([[430, 339], [463.5, 339], [463.5, 165], [652, 165]], {fout: true}),
-    backUp(revArc(652, 165, 0, Q4, 16).concat([[636, 141], [636, 135]])),   // right back off the track, so the bike and the flatbed can get by
-    {k: 'tip', dur: 5200, to: [634, 119, 3]},
-    drive([[636, 135], [636, 165], [309, 165], [309, 339], [430, 339]], {fin: true}),
+    drive([[430, 339], [463.5, 339], [463.5, 74]], {fout: true}),
+    backUp([0, 1, 2, 3, 4, 5, 6].map(k => { const t = k / 6 * Math.PI / 2; return [463.5 - 13 * (1 - Math.cos(t)), 74 + 13 * Math.sin(t)]; }).concat([[448, 87]])),   // back round into the yard at the top of the farm road
+    {k: 'tip', dur: 5200, to: [444, 70, 3]},
+    drive([[450, 87], [463.5, 87], [463.5, 339], [430, 339]], {fin: true}),
   ], {off: 30000});
 
   // a waste picker with a handcart: bottles and cans from the settlement, over the lower footbridge to the recycling yard
@@ -1184,7 +1184,7 @@ window.startLife = function (svg, Wd, opt) {
   ], {off: 0});
 
   // a farmer fills a sack at the windrows and carries the compost across the track to the field
-  Picker(null, [566, 140], [[566, 150], [566, 174], [574, 184]], null, [586, 192], {off: 12000, pick: 5200, sack: '#a98b6c', bits: [8, 8, 8, 8, 8]});
+  Picker(null, [390, 92], [[392, 112], [402, 124], [412, 136]], null, [418, 142], {off: 12000, pick: 5200, sack: '#a98b6c', bits: [8, 8, 8, 8, 8]});
 
   // a waste picker on a bicycle: from the open dump along the farm track and over the bridge to the recycling yard
   const BIKE = [[724, 152], [720, 165], [463.5, 165], [463.5, 466.5], [830, 466.5], [830, 445]];
@@ -1208,7 +1208,8 @@ window.startLife = function (svg, Wd, opt) {
 
   // cows grazing on the rubbish: two on the open dump, clear of the flatbed's tipping place and the bike's path, one at the dump behind the hotels
   Cow([[702, 128], [714, 132], [708, 120]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0});
-  Cow([[782, 146], [792, 140], [776, 139]], {body: '#a97c50', face: '#8a6240', off: 7000, graze: [10000, 8000, 6000], eats: 6});
+  Cow([[770, 140], [778, 134], [764, 132]], {body: '#a97c50', face: '#8a6240', off: 7000, graze: [10000, 8000, 6000], eats: 6});
+  Cow([[648, 116], [662, 124], [642, 130]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, graze: [8000, 9000, 10000], eats: 2});   // a red cow with a white face on the new side of the dump
   Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
   // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
   // on the sand for the tide to take
