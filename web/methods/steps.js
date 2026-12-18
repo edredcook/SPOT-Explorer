@@ -214,7 +214,7 @@ function panel(i) {
   }
   if (i === 3) x += `<div class="mfn">Where the world's municipal waste goes, 2020</div><div class="sbar">${sh.map((v, j) => `<i style="width:${v}%;background:${COL[j]}" title="${FATE[j]} ${pct(v)}"></i>`).join('')}</div>
     <div class="sleg">${FATE.map((n, j) => `<span><i style="background:${COL[j]}"></i>${n}<b>${pct(sh[j])}</b></span>`).join('')}</div><div class="mfn">The arrows on the town use the same colours, widths by share.</div>`;
-  if (i === 4) x += `<ol class="srcs">${SRC.map((v, j) => `<li>${j < 5 ? `<b class="no">${j + 1}</b>` : DEB()}<span><b>${v[2]}:</b> ${v[3][0].toLowerCase() + v[3].slice(1)}</span></li>`).join('')}</ol><div class="key"><i>${BURN()}Open burning</i><i>${DEB()}Debris</i></div>`;
+  if (i === 4) x += `<ol class="srcs">${SRC.map((v, j) => `<li>${j < 5 ? `<b class="no">${j + 1}</b>` : DEB()}<span><b>${v[2]}:</b> ${v[3][0].toLowerCase() + v[3].slice(1)}</span></li>`).join('')}</ol><div class="key"><i>${BURN()}Open burning</i><i>${DEB()}Debris</i></div><div class="mfn sh4">Worldwide, the paper finds uncollected waste gives 68% of plastic emissions, uncontrolled disposal 25% and sorting rejects about 2%. In richer countries littering is the biggest source.</div>`;
   if (i === 5) { const N = AGG.nga, S = AGG.ssa, Wd = AGG.world;
     const row = (name, v, n, b, d, j) => `<div class="r it" style="--d:${j}ms"><h5>${name} <span>${n}</span></h5><span class="v">${t(v)}</span><div class="hb"><i style="--w:${b / Wd.em * 100}%;--d:${j + 200}ms;background:${BURNC}"></i><i style="--w:${d / Wd.em * 100}%;--d:${j + 200}ms;background:${DEBC}"></i></div></div>`;
     x += `${lvsHTML('pn')}
