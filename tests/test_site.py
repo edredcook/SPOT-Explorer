@@ -850,6 +850,11 @@ class HomeTests(unittest.TestCase):
             self.assertIn(hook, steps)
         self.assertIn('<g class="isb"></g>', island)
         self.assertIn('<g id="twWash"></g>', world)
+        # Ed (18 Dec 2026): start the journey with the whole island, then the province, then the town, so the reader
+        # sees from the start that the town is a small part; each of those views is one click, like the steps
+        for hook in ('function setIntro(', 'function crumb(', 'function provRect(', 'Start with a whole country', 'Then one province',
+                     "if (cur === 0 && intro < 2) setIntro(intro + 1)"):
+            self.assertIn(hook, steps)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):

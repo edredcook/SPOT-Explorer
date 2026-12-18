@@ -347,3 +347,31 @@
 .mf .isum .pk i{display:block;width:17px;height:9px}
 .mf .isum .pk{flex-wrap:wrap}
 .mf .isum .pk span:first-child{margin-right:4px}.mf .isum .pk span:last-child{margin-left:4px}
+/* step 0 opens on the whole island country (data-in 0), then the town's province (1), then the town (2) */
+.mf .crumb{position:absolute;left:12px;top:12px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:0 2px;max-width:calc(100% - 70px);background:rgba(255,255,255,.95);border-radius:999px;padding:3px 8px;box-shadow:0 1px 6px rgba(22,39,58,.16),0 0 0 1px rgba(22,39,58,.1);font-size:12.5px;line-height:1.3;cursor:auto}
+.mf .crumb[hidden],.mf[data-s="5"] .crumb,.mf.real .crumb{display:none}
+.mf .crumb button{border:0;background:none;padding:3px 5px;border-radius:999px;color:var(--mut);font-weight:500}
+.mf .crumb button:hover{color:var(--ink);background:var(--soft)}
+.mf .crumb button[aria-current]{color:var(--ink);font-weight:700}
+.mf .crumb button[aria-current]:last-child{color:#8a4a00}
+.mf .crumb i{font-style:normal;color:#9aa7b4}
+@media (max-width:640px){.mf .crumb{left:8px;top:8px;font-size:11.5px;padding:2px 6px}.mf .crumb .lg{display:none}.mf .crumb button{padding:3px 4px}}
+.mf .panel .mfn+.start{margin-top:2px}
+/* the town's marker, the same size on screen at any zoom */
+.mf .ov .tlab{display:none;transform:scale(calc(1/var(--k)))}
+.mf[data-in="0"] .ov .tlab,.mf[data-in="1"] .ov .tlab{display:block}
+.mf .ov .tlab circle{fill:var(--or);stroke:#16273a;stroke-width:1.6}
+.mf .ov .tlab text{font:700 12.5px Poppins,system-ui,sans-serif;fill:#8a4a00;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+/* the country: each province in its own wash (the Provinces wash of step 5), named */
+.mf[data-in="0"] .ov .col.region .nm{font-size:13.5px}
+/* the province: its municipalities washed and named, the rest of the island veiled */
+.mf[data-in="1"] .gcell{animation:none}
+.mf[data-in="1"] .gcell.mine.rg0:not(.sel){fill:#a9d8f5;fill-opacity:.45}.mf[data-in="1"] .gcell.mine.rg1:not(.sel){fill:#ffd98f;fill-opacity:.45}
+.mf[data-in="1"] .gcell.mine.rg2:not(.sel){fill:#dcc4f2;fill-opacity:.5}.mf[data-in="1"] .gcell.mine.rg3:not(.sel){fill:#f7c1b3;fill-opacity:.45}
+.mf[data-in="1"] .gcell:not(.mine):not(.sel){fill:#fff;fill-opacity:.45}
+.mf[data-in="1"] .ov .col:not(.mine) .nm,.mf[data-in="1"] .ov .col.here{display:none}
+.mf[data-in="0"] .gcell.here,.mf[data-in="1"] .gcell.here,.mf[data-in="0"] .isb .gtown,.mf[data-in="1"] .isb .gtown{display:block}
+.mf[data-in="0"] .hint,.mf[data-in="1"] .hint{opacity:0}
+/* going into the town: the names and borders go first, the island fades once the camera has arrived */
+.mf.island.ilo .ov,.mf.island.ilo .isl .isb{opacity:0;transition:opacity .45s}
+@media (max-width:640px){.mf[data-in="1"] .ov .col.mine.rural .nm{display:block}}
