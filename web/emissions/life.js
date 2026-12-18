@@ -499,6 +499,37 @@
       return h;
     })();
 
+    /* ---------- small things for those who zoom in ---------- */
+    // gulls circling over the dumpsite and over the open ground
+    var gulls = [[ 'X', 196, 70, 58, 11, 0.5, 0, 1.35 ], [ 'X', 196, 70, 58, 11, 0.5, 2.6, 1.35 ], [ 'U', 318, 108, 62, 15, 0.38, 1.2, 1 ]].map(function (q) {
+      var g = mk('g', { 'class': 'ef-gull' }, $('ef-air-' + q[0]));
+      var w = mk('g', {}, g);
+      mk('path', { d: 'M-10,1Q-5,-6 0,0.5Q5,-6 10,1', fill: 'none', stroke: '#000', 'stroke-width': 2.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, w);
+      return { g: g, w: w, cx: q[1], cy: q[2], rx: q[3], ry: q[4], sp: q[5], ph: q[6], k: q[7] };
+    });
+    function stepGulls() {
+      gulls.forEach(function (b) {
+        var a = clock * b.sp + b.ph, x = b.cx + Math.cos(a) * b.rx, y = b.cy + Math.sin(a) * b.ry + Math.sin(clock * 1.3 + b.ph) * 3;
+        var flap = 0.55 + 0.45 * Math.sin(clock * 8 + b.ph * 3), dir = Math.sin(a) > 0 ? -1 : 1;
+        b.g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (dir * b.k) + ',' + b.k + ')');
+        b.w.setAttribute('transform', 'scale(1,' + flap.toFixed(2) + ')');
+      });
+    }
+    // now and then a fish jumps in the river, among the floating plastic
+    var fish = mk('g', { 'class': 'ef-fish', opacity: 0 }, $('ef-life-U')), fishT = 5, fishJ = null;
+    mk('path', { d: 'M-8,0C-4,-5.5 5,-5.5 9,0C5,5.5 -4,5.5 -8,0ZM-8,0L-14.5,-5.5L-13.5,5.5Z', fill: '#8FB9E3', stroke: '#000', 'stroke-width': 1.9, 'stroke-linejoin': 'round' }, fish);
+    mk('circle', { cx: 4.6, cy: -1.2, r: 1.1, fill: '#000' }, fish);
+    function stepFish(dt) {
+      fishT -= dt;
+      if (!fishJ && fishT <= 0) { var q = rivLocal.at(rnd(0.5, 0.92) * rivLocal.len); fishJ = { x: q[0], y: q[1], t: 0, dir: Math.random() < 0.5 ? -1 : 1 }; var s0 = A('U', q[0] - fishJ.dir * 12, q[1]); splash(s0[0], s0[1]); }
+      if (!fishJ) return;
+      fishJ.t += dt; var u = fishJ.t / 0.95;
+      if (u >= 1) { var s1 = A('U', fishJ.x + fishJ.dir * 13, fishJ.y); splash(s1[0], s1[1]); fishJ = null; fishT = rnd(6, 11); fish.setAttribute('opacity', 0); return; }
+      if (noDraw) return;
+      fish.setAttribute('opacity', 1);
+      fish.setAttribute('transform', 'translate(' + (fishJ.x + fishJ.dir * (u - 0.5) * 26).toFixed(1) + ',' + (fishJ.y - Math.sin(u * Math.PI) * 24).toFixed(1) + ') scale(' + fishJ.dir + ',1) rotate(' + (-55 + 110 * u).toFixed(0) + ')');
+    }
+
     /* ---------- the clock ---------- */
     var clock = 0, last = 0, running = false, raf = 0, spawnT = 0, deck = [], rate = opts.rate || 4, place = null, theMix = null, queue = [], demo = null, noDraw = false;
     function buildDeck(m) {
@@ -552,6 +583,8 @@
       });
       stepFrags(dt);
       walkers.forEach(function (w) { w.update(dt); });
+      if (!noDraw) stepGulls();
+      stepFish(dt);
       if (!noDraw) { var cg = Math.max(0, Math.sin(clock * 0.5)) * (0.75 + 0.25 * Math.sin(clock * 7)); cowHead.setAttribute('transform', 'rotate(' + (cg * 46).toFixed(1) + ' 51 13)'); }
       lorryAt(clock);
       if (litArm) {

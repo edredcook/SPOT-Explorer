@@ -179,6 +179,8 @@
     U += SB('bush_d', 342, 238, 60) + bushP(300, 246, 46, LG);
     U += SB('tree_d', 487, 244, 150) + bushP(512, 248, 38, DG);
     U += S('pile', 24, 210, 100);
+    // a sign at the edge of the dumping ground, readable only close up: with no collection, it does not stop anyone
+    U += noDumping(240, 452) + bit(258, 455, 6, 25) + bit(226, 458, 5, 60) + S('lit_cup', 247, 446, 11);
     U += label(82, 290, ['Uncollected', 'litter'], 21) + label(410, 404, ['Open burned'], 21) + label(330, 478, ['Informal (dispersed)', 'dumping'], 19);
     var Uf = SB('tree', 73, 264, 132);
     o += disc('U', [[0, 196], [60, 200], [120, 181], [170, 165], [215, 178], [250, 200], [300, 204], [345, 239], [400, 238], [450, 222], [500, 206], [0, 202]], U, Uf, { under: under });
@@ -199,6 +201,13 @@
     return { svg: o, G: G };
   }
 
+  // a small sign on a post (drawn in her line)
+  function noDumping(x, by) {
+    return '<g class="ef-sign"><line x1="' + f(x) + '" y1="' + f(by) + '" x2="' + f(x) + '" y2="' + f(by - 32) + '" stroke="' + INK + '" stroke-width="4.4" stroke-linecap="round"/>' +
+      '<line x1="' + f(x) + '" y1="' + f(by) + '" x2="' + f(x) + '" y2="' + f(by - 32) + '" stroke="#B98A56" stroke-width="2" stroke-linecap="round"/>' +
+      '<rect x="' + f(x - 26) + '" y="' + f(by - 47) + '" width="52" height="17" rx="2.5" fill="#fff" stroke="' + INK + '" stroke-width="2.4"/>' +
+      '<text class="ef-art-t" x="' + f(x) + '" y="' + f(by - 36.2) + '" font-size="6.8" font-weight="700" text-anchor="middle" fill="#E4292C" style="fill:#E4292C">NO DUMPING</text></g>';
+  }
   // a plain wheelie bin for the homes (drawn in her line)
   function wheelie(cx, by, h) {
     var w = h * 0.62, x = cx - w / 2, y = by - h;
