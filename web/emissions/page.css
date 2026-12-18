@@ -1,0 +1,9 @@
+/* /emissions: the page around the emission boundary figures. The figures themselves are styled by ef.css, which is
+   the same file as in the preview (project files emissions-concept/preview/). */
+.ef-page .wrap{max-width:1560px}
+.ef-page .band{padding-left:max(2.5vw,10px,env(safe-area-inset-left,0px));padding-right:max(2.5vw,10px,env(safe-area-inset-right,0px))}
+.ef-page .head{padding-block:26px 14px}
+.ef-page .lead{max-width:74ch}
+.ef-page .foot p{max-width:112ch;margin:0}
+.ef-page .foot a{color:inherit}
+@media(max-width:760px){.ef-page .band{padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}.ef-page .head{padding:18px 8px 10px}.ef-page .foot{padding-inline:8px}}

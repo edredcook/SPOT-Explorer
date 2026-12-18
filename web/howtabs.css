@@ -1,0 +1,7 @@
+/* "How it works" has two pages, /methods (how SPOT is built) and /emissions (what counts as an emission):
+   this strip of links sits under the masthead on both. */
+.howtabs{position:relative;z-index:2;display:flex;align-items:stretch;gap:2px;padding-top:4px;background:#fff;border-bottom:1px solid #c4ced9;overflow-x:auto;scrollbar-width:none}
+.howtabs a{display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;color:#46566a;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent;flex:none}
+.howtabs a:hover{color:#16273a;background:#f4f7fa}
+.howtabs a[aria-current]{color:#16273a;border-bottom-color:#f6a542}
+.howtabs a:focus-visible{outline:3px solid #1f5592;outline-offset:-3px}

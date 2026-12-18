@@ -143,6 +143,13 @@ def create_app(data_path: str | Path | None = None) -> Flask:
     def methods():
         return send_from_directory(BASE / 'web', 'methods.html')
 
+    # What counts as an emission: the emission boundary between contained plastic waste and the environment, drawn
+    # from Angeliki Savvantoglou's artwork for the Nature paper and set in motion, with SPOT's numbers for any place.
+    # A trial for colleagues' feedback; "How it works" opens /methods, and a strip under the masthead links the two.
+    @app.get('/emissions')
+    def emissions():
+        return send_from_directory(BASE / 'web', 'emissions.html')
+
     @app.get('/healthz')
     def health():
         args(set())
