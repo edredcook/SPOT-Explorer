@@ -878,6 +878,16 @@ class HomeTests(unittest.TestCase):
         self.assertIn("name: 'Selvara'", island)
         self.assertIn('const townName = ', steps)
         self.assertNotIn('This town', steps)
+        # speed (Ed, 18 Dec 2026: "lagging a lot"): the zoom never restyles the whole drawing (--k is set on the island and the
+        # overlay only, never on the moving camera); small moving things inside clipped or crowded parts of the town are moved
+        # by script, as CSS animations there redraw the whole town every frame; the land falls away as canvases the
+        # compositor moves, every animation starting in the same frame
+        mfcss = (ROOT / 'web' / 'methods' / 'mf.css').read_text(encoding='utf-8')
+        for hook in ('const setK = () =>', 'function deco(', 'const goingIn = ', "className = 'crumfx'", 'const TOT = C0 + SPAN + FALL'):
+            self.assertIn(hook, steps)
+        self.assertNotRegex(steps, r"cam\.style\.setProperty\('--k'")
+        for name in ('mfsink', 'mffish', 'mfpuff', 'mfbob', 'mflfc'):
+            self.assertNotRegex(mfcss, r'animation:[^;}]*' + name)
         for hook in ("const REG = ['Northern', 'Western', 'Southern', 'Eastern']", 'const calc = m =>', 'const addUp = (L, o) =>', 'regs, calc, sum,'):
             self.assertIn(hook, island)
         for page_url in ('/home-globe', '/credits'):
