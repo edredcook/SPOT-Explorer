@@ -34,7 +34,7 @@ const TEXT = [
   "Most places have never measured their waste. Machine learning models, trained on the places that have, predict the same figures for every municipality from social and economic indicators. Each prediction comes with a range, and that uncertainty is carried through every later step.",
   "For each municipality, a material flow model traces the waste, and the plastic in it, through 81 processes: collected or not, sorted, recycled, composted, incinerated or put in landfill. It runs 5,000 times with different plausible values, so every flow has a range.",
   "Five sub-models estimate the plastic that gets out of the waste system. Each source is split into plastic burned in the open, which goes up as smoke, and debris, which stays on land or washes into rivers and the sea.",
-  "The town is one of 31 municipalities on this invented island. Each one's emissions are worked out the same way, with a range, and added up into a national inventory. One municipality's range is wide; added together, the national range is much narrower."];
+  "The town is one of 31 municipalities on Calvessa, an invented island. Each one's emissions are worked out the same way, with a range, then added up by province or state and into a national inventory. One municipality's range is wide; added together, the national range is much narrower."];
 
 // camera: the part of the town (screen units of the town drawing) to fit in the stage
 const RECT = W => { const B = W.box; return [[B[0], B[1] + 50, B[2], B[3]], [300, 215, 800, 540], [180, 150, 920, 560], [B[0], B[1] + 70, B[2], B[3]], [360, 110, 1300, 560], IS ? IS.view : B]; };
@@ -200,7 +200,7 @@ function lines() {
 
 // ---------------------------------------------------------------- panel
 const lvsHTML = cls => { const b = (k, v, lab) => `<button type="button" data-${k}="${v}" aria-pressed="${(k === 'l' ? lvl : per) === v}">${lab}</button>`;
-  return `<div class="lvs ${cls}"><div class="sg" role="group" aria-label="Add up by">${b('l', 0, 'Municipalities')}${b('l', 1, 'Regions')}${b('l', 2, 'Island')}</div><div class="sg" role="group" aria-label="Show">${b('p', 0, 'Total')}${b('p', 1, 'Per person')}</div></div>`; };
+  return `<div class="lvs ${cls}"><div class="sg" role="group" aria-label="Add up by">${b('l', 0, 'Municipalities')}${b('l', 1, 'Provinces')}${b('l', 2, 'Island')}</div><div class="sg" role="group" aria-label="Show">${b('p', 0, 'Total')}${b('p', 1, 'Per person')}</div></div>`; };
 const wireSG = el => el.querySelectorAll('.sg button').forEach(b => b.onclick = () => { if (!IS) return; closeCard(); if (b.dataset.l) setView(+b.dataset.l, per); else setView(lvl, +b.dataset.p); });
 function panel(i) {
   const p = $('.panel'), sh = AGG.world.shares;
@@ -233,10 +233,36 @@ function panel(i) {
 }
 
 // ---------------------------------------------------------------- camera and labels
-function fit(r) {
+function fit0(r) {
   const st = $('.stage'), w = st.clientWidth, h = st.clientHeight, m = w < 600 ? 8 : 18;
   const k = Math.min((w - 2 * m) / (r[2] - r[0]), (h - 2 * m) / (r[3] - r[1]));
   return {k, tx: w / 2 - (r[0] + r[2]) / 2 * k, ty: h / 2 - (r[1] + r[3]) / 2 * k};
+}
+const fit = r => IS && r === IS.view && cur === 5 ? fitI(r) : fit0(r);
+// the whole island at step 5: the running total (top left), the switches (bottom) and the zoom buttons (top right) sit over the
+// picture, so the island is placed, and made smaller only if it must be, where none of them covers its land, a column or a name
+function fitI(r) {
+  const st = $('.stage'), w = st.clientWidth, h = st.clientHeight, b0 = fit0(r), sr = st.getBoundingClientRect(), K = IS.S(0, 1)[1];
+  const box = (el, grow) => { if (!el) return null; const a = el.getBoundingClientRect(); return a.width ? [a.left - sr.left - 8, a.top - sr.top - 8, a.right - sr.left + 8, a.bottom - sr.top + 8 + (grow || 0)] : null; };
+  const OB = [box($('.isum'), w < 600 ? 22 : 44), box($('.lvs.st')), box($('.zb'))].filter(Boolean);
+  const L = IS.land.map(v => IS.S(v[0], v[1]));
+  // each column with its name: [seat x, seat y, half width, height above, depth below], in pixels on screen
+  const c = colK(), Z = IS.muns.map(m => [...IS.S(m.c[0], m.c[1]), 32, 92 * c + 4, 18]).concat(IS.regs.map(m => [...IS.S(m.c[0], m.c[1]), 58, 118 * c + 22, 22]), [[...IS.S(IS.nat.c[0], IS.nat.c[1]), 44, 140 * c + 22, 22]]);
+  const bad = (k, tx, ty) => { let n = 0;
+    for (const v of L) { const x = v[0] * k + tx, y = v[1] * k + ty; if (x < 4 || y < 4 || x > w - 4 || y > h - 4) return 1e9; for (const o of OB) if (x > o[0] && x < o[2] && y > o[1] && y < o[3]) n++; }
+    for (const z of Z) { const x = z[0] * k + tx, y = z[1] * k + ty, a = [x - z[2], y - z[3], x + z[2], y + z[4]]; if (a[1] < 2) n += 5;
+      for (const o of OB) if (a[0] < o[2] && a[2] > o[0] && a[1] < o[3] && a[3] > o[1]) n += 5; }
+    for (const o of OB) if (IS.inLand(((o[0] + o[2]) / 2 - tx) / k, ((o[1] + o[3]) / 2 - ty) / k / K)) n += 50;   // a box wholly over the land
+    return n; };
+  let best = b0, bn = bad(b0.k, b0.tx, b0.ty);
+  for (let i = 0, k = b0.k; i < 24 && bn; i++, k *= .97) {
+    const xs = L.map(v => v[0] * k), ys = L.map(v => v[1] * k), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const tc = w / 2 - (r[0] + r[2]) / 2 * k, tyc = h / 2 - (r[1] + r[3]) / 2 * k, C = [];
+    for (let a = 0; a <= 16; a++) for (let b = 0; b <= 16; b++) { const tx = 6 - x0 + (w - 12 - (x1 - x0)) * a / 16, ty = 6 - y0 + (h - 12 - (y1 - y0)) * b / 16; C.push([Math.hypot(tx - tc, ty - tyc), tx, ty]); }
+    C.sort((p, q) => p[0] - q[0]);
+    for (const c of C) { const n = bad(k, c[1], c[2]); if (n < bn) { bn = n; best = {k, tx: c[1], ty: c[2]}; if (!n) break; } }
+  }
+  return best;
 }
 // the part of the town on screen, so the moving people and vehicles outside it can rest
 function seen() { const st = $('.stage'); return [-V.tx / V.k, -V.ty / V.k, (st.clientWidth - V.tx) / V.k, (st.clientHeight - V.ty) / V.k]; }
@@ -363,7 +389,9 @@ function flyTo(j) {
   const to = clampV(k, w * (w < 600 ? .5 : .4) - s[0] * k, hh * (w < 600 ? .36 : .5) - s[1] * k);
   glideTo(to, glideMs(to), () => openCard(j));
 }
-function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); if (ov) ov.querySelectorAll('.sel').forEach(b => b.classList.remove('sel')); }
+function closeCard() { card = -1; const c = $('.card'); if (c) c.hidden = true; root.querySelectorAll('.hs.sel').forEach(b => b.classList.remove('sel')); if (ov) cam.querySelectorAll('.ov .sel,.gcell.sel').forEach(b => b.classList.remove('sel')); }
+// mark a municipality, province or the island as picked: its column, and its patch of ground
+function pick(id) { ov.querySelectorAll(`[data-m="${id}"]`).forEach(b => b.classList.add('sel')); cam.querySelectorAll(`.gcell[data-g="${id}"]`).forEach(b => b.classList.add('sel')); }
 function cardAnchor() {
   if (card >= 1000) { const m = unit(card - 1000), s = IS.S(m.c[0], m.c[1]); return {p: [s[0] * V.k + V.tx, s[1] * V.k + V.ty], rx: 18}; }
   const H = HOT[card]; return {p: scr(...H.at), rx: Math.max(14, Math.min(130, H.r * V.k))};
@@ -391,45 +419,80 @@ function ensureIsland() {
 // the columns and names keep their size on screen at any zoom
 const unit = id => id >= 2999 ? IS.nat : id >= 2000 ? IS.regs[id - 2000] : IS.muns[id];
 const kg = v => (v >= 9.95 ? Math.round(v) : v.toFixed(1)) + ' kg';
-const RGC = ['#a9d8f5', '#ffd98f', '#dcc4f2', '#f7c1b3'];           // a wash for each region: north, west, south, east
+const RGC = ['#a9d8f5', '#ffd98f', '#dcc4f2', '#f7c1b3'];           // a wash for each province: north, west, south, east
+// on a phone the columns are shorter, so the island can stay large under them
+const colK = () => $('.stage').clientWidth < 600 ? .6 : 1;
 function colsHTML(re) {
-  const f = v => Math.round(v * 10) / 10, U = lvl === 0 ? IS.muns : lvl === 1 ? IS.regs : [IS.nat], H = [92, 118, 140][lvl], w = [11, 17, 24][lvl], h2 = w / 2;
+  const f = v => Math.round(v * 10) / 10, U = lvl === 0 ? IS.muns : lvl === 1 ? IS.regs : [IS.nat], H = [92, 118, 140][lvl] * colK(), w = [11, 17, 24][lvl], h2 = w / 2;
   const val = (m, k) => per ? m[k] * 1000 / m.pop : m[k], mx = Math.max(...U.map(m => val(m, 'hi')));
   let s = '';
   U.slice().sort((a, b) => a.c[1] - b.c[1]).forEach((m, j) => {
     const [x, y] = IS.S(m.c[0], m.c[1]), hb = f(val(m, 'burn') / mx * H), hd = f(val(m, 'deb') / mx * H), lo = f(val(m, 'lo') / mx * H), hi = f(val(m, 'hi') / mx * H);
-    const id = lvl === 0 ? m.id : lvl === 1 ? 2000 + m.id : 2999, nm = lvl === 1 ? m.name + ' region' : m.name;
+    const id = lvl === 0 ? m.id : lvl === 1 ? 2000 + m.id : 2999, nm = lvl === 1 ? m.name + ' province' : m.name;
     s += `<g transform="translate(${f(x)} ${f(y)})"><g class="col ${m.kind}${m.here ? ' here' : ''}" data-m="${id}" style="--d:${re ? j * (lvl ? 70 : 14) : m.d}ms"><g class="bar"><ellipse rx="${f(h2 * 1.6)}" ry="${f(h2 * .58)}" fill="rgba(22,39,58,.28)"/><rect x="${-h2}" y="${-hb}" width="${w}" height="${hb}" fill="${BURNC}"/><rect x="${-h2}" y="${f(-hb - hd)}" width="${w}" height="${hd}" fill="${DEBC}"/><rect class="ol" x="${-h2}" y="${f(-hb - hd)}" width="${w}" height="${f(hb + hd)}"/><path class="wh" d="M0 ${-lo}V${-hi}M-3.5 ${-lo}h7M-3.5 ${-hi}h7"/>${lvl ? `<text class="vl" y="${f(-hi - 5)}" text-anchor="middle">${per ? kg(m.pc) : t(m.em)}</text>` : ''}</g><text class="nm" y="${lvl ? 17 : 14}" text-anchor="middle">${esc(nm)}</text></g></g>`;
   });
   return s;
 }
-// municipal boundaries, a column of emissions on each seat (open burned below, debris above, a whisker for the range) and its name;
-// the columns and names keep their size on screen at any zoom
+// the municipalities and the province borders are drawn on the island's ground, under its houses and trees, and stay at every zoom
+// (the town's own wash goes on the town's ground). Over everything: an invisible shape per municipality to click, and on each seat
+// a column of emissions (open burned below, debris above, a whisker for the range) with its name, the same size on screen at any zoom
 function overlay() {
-  const B = IS.box, M = IS.muns, tc = IS.town.c, f = v => Math.round(v * 10) / 10;
+  const B = IS.box, M = IS.muns, T = IS.town, tc = T.c, f = v => Math.round(v * 10) / 10;
   M.slice().sort((a, b) => Math.hypot(a.c[0] - tc[0], a.c[1] - tc[1]) - Math.hypot(b.c[0] - tc[0], b.c[1] - tc[1])).forEach((m, j) => { m.d = 250 + j * 95; });   // from the town outwards
-  const townD = 'M' + W.net.OUT.map(v => { const q = W.S(v[0], v[1]); return f(q[0]) + ' ' + f(q[1]); }).join('L') + 'Z';
-  let cells = '';
-  for (const m of M) if (!m.here) cells += `<path class="cell rg${m.reg}" data-m="${m.id}" d="${IS.cell(m)}" style="--d:${m.d}ms"/>`;
+  const OUTS = W.net.OUT.map(v => W.S(v[0], v[1])), townD = 'M' + OUTS.map(q => f(q[0]) + ' ' + f(q[1])).join('L') + 'Z', pv = borders(OUTS);
+  let cells = '', hits = '';
+  for (const m of M) if (!m.here) { const d = IS.cell(m); cells += `<path class="gcell rg${m.reg}" data-g="${m.id}" d="${d}" style="--d:${m.d}ms"/>`; hits += `<path class="cell" data-m="${m.id}" d="${d}"/>`; }
+  cam.querySelector('.isl .isb').innerHTML = `<clipPath id="isOut"><path clip-rule="evenodd" d="M${B[0]} ${B[1]}H${B[2]}V${B[3]}H${B[0]}Z${townD}"/></clipPath>
+    <g clip-path="url(#isLand)"><g clip-path="url(#isOut)">${cells}<path class="pvc" d="${pv.a}"/><path class="pv" d="${pv.a}"/></g><path class="gtown" d="${townD}"/><path class="pvc te" d="${pv.t}"/><path class="pv te" d="${pv.t}"/></g>`;
+  const tg = svg.querySelector('#twWash'); if (tg) tg.innerHTML = `<path class="gcell here rg${T.reg}" data-g="${T.id}" d="${townD}" style="--d:${T.d}ms"/>`;
   cam.insertAdjacentHTML('beforeend', `<svg class="ov" xmlns="http://www.w3.org/2000/svg" viewBox="${B[0]} ${B[1]} ${B[2] - B[0]} ${B[3] - B[1]}" width="${B[2] - B[0]}" height="${B[3] - B[1]}" style="left:${B[0]}px;top:${B[1]}px" aria-hidden="true">
     <defs><clipPath id="ovLand"><path d="${IS.landD}"/></clipPath><clipPath id="ovOut"><path clip-rule="evenodd" d="M${B[0]} ${B[1]}H${B[2]}V${B[3]}H${B[0]}Z${townD}"/></clipPath></defs>
-    <g clip-path="url(#ovLand)"><g clip-path="url(#ovOut)">${cells}</g><path class="cell here rg${IS.town.reg}" data-m="${IS.town.id}" d="${townD}" style="--d:${IS.town.d}ms"/></g><g class="cols">${colsHTML()}</g></svg>`);
+    <g clip-path="url(#ovLand)"><g clip-path="url(#ovOut)">${hits}</g><path class="cell here" data-m="${T.id}" d="${townD}"/></g><g class="cols">${colsHTML()}</g></svg>`);
   ov = cam.querySelector('.ov');
   ov.addEventListener('click', e => { const c = e.target.closest('[data-m]'); if (c && !dragged) openMun(+c.dataset.m); });
+  const hov = id => cam.querySelectorAll('.gcell').forEach(g => g.classList.toggle('hov', +g.dataset.g === id));
+  ov.addEventListener('pointerover', e => { const c = e.target.closest('.cell'); hov(c ? +c.dataset.m : -1); });
+  ov.addEventListener('pointerout', e => { if (!(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.ov .cell'))) hov(-1); });
 }
-// what the columns stand for: each municipality, each region or the whole island (l), in total or per person (p)
+// the province borders: the edges two municipalities in different provinces share (their cells have the same points along a shared
+// edge), chained into lines (a); and the stretches of the town's edge that face a municipality in another province (t)
+function borders(OUTS) {
+  const f = v => Math.round(v * 10) / 10, key = v => Math.round(v[0] * 2) + ',' + Math.round(v[1] * 2), seen = new Map(), segs = [];
+  for (const m of IS.muns) { if (m.here || !m.poly) continue; const P = m.poly;
+    for (let i = 0; i < P.length; i++) { const A = P[i], Bp = P[(i + 1) % P.length], ka = key(A), kb = key(Bp); if (ka === kb) continue;
+      const k = ka < kb ? ka + '|' + kb : kb + '|' + ka, o = seen.get(k);
+      if (!o) seen.set(k, {reg: m.reg, A, B: Bp, ka, kb}); else if (o.reg !== m.reg) segs.push(o); } }
+  // chain the pieces end to end, so the line has proper joins
+  const ends = new Map(), add = (k, s) => { if (!ends.has(k)) ends.set(k, []); ends.get(k).push(s); };
+  segs.forEach(s => { add(s.ka, s); add(s.kb, s); });
+  const used = new Set(), lines = [];
+  for (const s0 of segs) { if (used.has(s0)) continue; used.add(s0);
+    const L = [s0.A, s0.B], grow = (atEnd) => { for (;;) { const tip = atEnd ? L[L.length - 1] : L[0], n = (ends.get(key(tip)) || []).find(s => !used.has(s)); if (!n) return; used.add(n); const nx = key(n.A) === key(tip) ? n.B : n.A; if (atEnd) L.push(nx); else L.unshift(nx); } };
+    grow(true); grow(false); lines.push(L); }
+  const S = v => IS.S(v[0], v[1]), a = lines.map(L => 'M' + L.map(v => { const q = S(v); return f(q[0]) + ' ' + f(q[1]); }).join('L')).join('');
+  // the town: for each stretch of its edge, whose land lies just outside it?
+  const inP = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const p = P[i], q = P[j]; if ((p[1] > y) !== (q[1] > y) && x < (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) + p[0]) c = !c; } return c; };
+  const SP = IS.muns.filter(m => !m.here && m.poly).map(m => ({m, P: m.poly.map(S)})), T = IS.town;
+  let t = '', open = false;
+  for (let i = 0; i < OUTS.length; i++) { const A = OUTS[i], Bq = OUTS[(i + 1) % OUTS.length], mx = (A[0] + Bq[0]) / 2, my = (A[1] + Bq[1]) / 2, L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]) || 1;
+    let nx = (Bq[1] - A[1]) / L * 6, ny = -(Bq[0] - A[0]) / L * 6; if (inP(OUTS, mx + nx, my + ny)) { nx = -nx; ny = -ny; }
+    const o = SP.find(c => inP(c.P, mx + nx, my + ny)), diff = o && o.m.reg !== T.reg;
+    if (diff) { t += (open ? '' : `M${f(A[0])} ${f(A[1])}`) + `L${f(Bq[0])} ${f(Bq[1])}`; open = true; } else open = false; }
+  return {a, t};
+}
+// what the columns stand for: each municipality, each province or the whole island (l), in total or per person (p)
 // per person at Municipalities: each municipality washed by its kg per person, in five steps fixed from the starting numbers
 const PPC = ['#fdebc8', '#f9c98d', '#f2a05f', '#e06a3c', '#b53b27'];
 let PPT = null;
 function tint() {
   if (!IS || !ov) return;
   if (!PPT) { const v = IS.muns.map(m => m.em0 * 1000 / m.pop).sort((a, b) => a - b); PPT = [.2, .4, .6, .8].map(u => v[Math.floor(u * (v.length - 1))]); }
-  ov.querySelectorAll('.cell[data-m]').forEach(c => { const m = IS.muns[+c.dataset.m]; if (!m) return; const j = PPT.filter(x => m.pc > x).length; c.style.setProperty('--pcf', PPC[j]); });
+  cam.querySelectorAll('.gcell[data-g]').forEach(c => { const m = IS.muns[+c.dataset.g]; if (!m) return; const j = PPT.filter(x => m.pc > x).length; c.style.setProperty('--pcf', PPC[j]); });
   const k = $('.isum .pk'); if (k) k.innerHTML = `<span>Under ${f1(PPT[0])} kg</span>${PPC.map(c => `<i style="background:${c}"></i>`).join('')}<span>over ${f1(PPT[3])} kg per person</span>`;
 }
 function setView(l, p, quiet) {
   lvl = l; per = p; root.dataset.lv = l; root.classList.toggle('pp', !!p); tint();
-  if (ov) { const g = ov.querySelector('.cols'); g.classList.toggle('re', !quiet); g.innerHTML = colsHTML(!quiet); if (card >= 1000) ov.querySelectorAll(`[data-m="${card - 1000}"]`).forEach(b => b.classList.add('sel')); }
+  if (ov) { const g = ov.querySelector('.cols'); g.classList.toggle('re', !quiet); g.innerHTML = colsHTML(!quiet); if (card >= 1000) pick(card - 1000); }
   root.querySelectorAll('.sg [data-l]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.l === l));
   root.querySelectorAll('.sg [data-p]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.p === p));
   hud();
@@ -447,10 +510,10 @@ function munBody(m) {
 function openMun(id) {
   const m = unit(id), c = $('.card'), mun = id < 2000;
   closeCard(); card = 1000 + id; hint(false);
-  ov.querySelectorAll(`[data-m="${id}"]`).forEach(b => b.classList.add('sel'));
+  pick(id);
   const kind = m.here ? 'the town in the steps' : m.kind === 'city' ? 'the capital' : m.kind === 'town' ? 'a town' : m.kind === 'rural' ? 'a rural municipality' : m.kind === 'region' ? `${m.n} municipalities` : `all ${m.n} municipalities`;
   const sl = (k, lab) => `<label><span>${lab} <b>${Math.round(m[k] * 100)}%</b></span><input type="range" min="0" max="100" step="1" value="${Math.round(m[k] * 100)}" data-k="${k}" aria-label="${lab}"></label>`;
-  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(m.kind === 'region' ? m.name + ' region' : m.name)} <span>${kind}</span></h4>
+  c.innerHTML = `<button class="x" type="button" aria-label="Close">×</button><h4>${esc(m.kind === 'region' ? m.name + ' province' : m.name)} <span>${kind}</span></h4>
     <div class="mb">${munBody(m)}</div>
     ${mun ? `<div class="wi"><div class="wk">What if? <button type="button" class="rs" hidden>Reset</button></div>${sl('cov', 'Waste collected')}${sl('ctrl', 'Of that, to controlled disposal')}</div>` : ''}
     <div class="nt inv">Invented numbers, worked out the way SPOT does it.</div>
@@ -465,7 +528,7 @@ function openMun(id) {
     const rs = c.querySelector('.rs'), ins = [...c.querySelectorAll('.wi input')];
     const upd = () => { IS.calc(m); IS.sum(); c.querySelector('.mb').innerHTML = munBody(m); rs.hidden = m.cov === m.cov0 && m.ctrl === m.ctrl0;
       ins.forEach(i => { i.value = Math.round(m[i.dataset.k] * 100); i.parentNode.querySelector('b').textContent = i.value + '%'; });
-      if (ov) { const g = ov.querySelector('.cols'); g.classList.remove('re'); g.innerHTML = colsHTML(); ov.querySelectorAll(`[data-m="${id}"]`).forEach(b => b.classList.add('sel')); }
+      if (ov) { const g = ov.querySelector('.cols'); g.classList.remove('re'); g.innerHTML = colsHTML(); pick(id); }
       tint(); hud(); };
     ins.forEach(i => { i.oninput = () => { m[i.dataset.k] = +i.value / 100; upd(); }; });
     rs.onclick = () => { m.cov = m.cov0; m.ctrl = m.ctrl0; upd(); };
@@ -476,11 +539,11 @@ function openMun(id) {
 // the running total at step 5: municipalities are added one by one, from the town outwards
 function sumHTML() {
   const N = IS.nat;
-  $('.isum').innerHTML = `<div class="kk">Invented island, illustrative numbers</div><div class="cnt"><b class="n">0</b> of ${N.n} municipalities added</div>
+  $('.isum').innerHTML = `<div class="kk">Calvessa, an invented island, with illustrative numbers</div><div class="cnt"><b class="n">0</b> of ${N.n} <span class="lg">municipalities </span>added</div>
     <div class="tot"><b class="v">0 t</b><span class="vu">of plastic emitted a year</span></div>
     <div class="hb2"><i class="b1" style="background:${BURNC}"></i><i class="b2" style="background:${DEBC}"></i><u></u></div>
     <div class="nt rg"></div><div class="pk"></div><div class="nt was" hidden></div>
-    <button class="real" type="button">See it with real data ›</button>`;
+    <button class="real" type="button"><span class="lg">See it with real data</span><span class="sm">Real data</span> ›</button>`;
   $('.isum .real').onclick = () => { root.classList.add('real'); closeCard(); requestAnimationFrame(lines); };
   hud();
 }
@@ -555,7 +618,7 @@ function go(i) {
   panel(i);
   camera(first);
   if (life) { if (i === 5) timers.push(setTimeout(() => { life.stop(); lifeOff = true; }, 900)); else if (!root.classList.contains('far')) { life.start(); lifeOff = false; } }
-  const wait = first || reduced ? 0 : i === 5 ? 1700 : 1150;
+  const wait = first || reduced ? 0 : i === 5 ? 2100 : 1150;          // at step 5 the count starts once the camera has arrived and the total is showing
   timers.push(setTimeout(() => {
     if (i >= 3) root.classList.add('go' + i);
     if (i === 5) { sum5(); return; }
