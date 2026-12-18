@@ -1244,11 +1244,11 @@ window.startLife = function (svg, Wd, opt) {
   Sweeper([270, 349], hdTo([0, 0], [1, 0]));
 
   // cows grazing on the rubbish round the foot of the open dump's mound, out where they can be seen (Ed, 18 Dec: they were lost
-  // among the heaps), wandering from bite to bite; clear of the flatbed's tipping place, the bike and the pickers' paths.
+  // among the heaps), wandering from bite to bite; clear of the flatbed's tipping place, the pickers' paths and the bike's track along the front.
   // One more at the dump behind the hotels.
-  Cow([[680, 154], [700, 156], [716, 152], [696, 150]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0, v: 4.6, graze: [3200, 2400, 3800, 2800]});
+  Cow([[684, 149], [700, 151], [714, 148], [698, 146]], {body: '#f4f1ea', patch: '#3b3a3c', off: 0, v: 4.6, graze: [3200, 2400, 3800, 2800]});
   Cow([[772, 140], [786, 133], [795, 121], [783, 127]], {body: '#a97c50', face: '#8a6240', off: 7000, v: 4.4, graze: [2800, 3600, 2600, 3400], eats: 6});
-  Cow([[648, 153], [661, 157], [674, 158], [658, 151]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, v: 4.2, graze: [3600, 2600, 3000, 2400], eats: 2});   // a red cow with a white face
+  Cow([[650, 149], [662, 152], [674, 151], [660, 147]], {body: '#b8673a', face: '#f4f1ea', ear: '#b8673a', tuft: '#f4f1ea', off: 4000, v: 4.2, graze: [3600, 2600, 3000, 2400], eats: 2});   // a red cow with a white face
   Cow([[854, 378], [864, 384], [850, 368]], {body: '#e6e1d3', zebu: true, off: 3000, graze: [8000, 12000, 7000], eats: 3});
   // the sea and the beach: two swimmers doing lengths, someone in a rubber ring, and beachgoers who leave their litter
   // on the sand for the tide to take
